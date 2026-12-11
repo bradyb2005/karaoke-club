@@ -1499,11 +1499,12 @@ function freeCrop(file, { alpha = true, title = 'Picture' } = {}) {
       const wrap = document.createElement('div');
       wrap.className = 'crop-modal';
       wrap.innerHTML = `<div class="crop-box" role="dialog" aria-modal="true" aria-label="Crop">
-        <h3>Crop <span class="muted small">${esc(title)}</span></h3>
+        <h3>Crop <span class="muted small"></span></h3>
         <div class="free-stage"><img alt="" draggable="false"><div class="free-clip"><div class="free-shade"></div></div><div class="free-rect">${['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'].map((h) => `<span class="free-h ${h}" data-h="${h}"></span>`).join('')}</div></div>
         <p class="hint">Drag the box to move it and its edges or corners to crop to any shape.</p>
         <div class="actions"><button class="btn sm ghost" data-crop="trim"${alpha ? '' : ' hidden'}>Trim empty space</button><button class="btn sm ghost" data-crop="all">Whole picture</button><span class="spacer"></span><button class="btn ghost" data-crop="cancel">Cancel</button><button class="btn primary" data-crop="save">Save</button></div>
       </div>`;
+      wrap.querySelector('h3 .muted').textContent = title;
       document.body.append(wrap);
       const stage = wrap.querySelector('.free-stage'), pic = stage.querySelector('img'), box = stage.querySelector('.free-rect'), shade = stage.querySelector('.free-shade');
       pic.src = url;
@@ -1579,12 +1580,14 @@ function cropImage(file, { aspect = 1, round = false, alpha = false, shrink = fa
       const wrap = document.createElement('div');
       wrap.className = 'crop-modal';
       wrap.innerHTML = `<div class="crop-box" role="dialog" aria-modal="true" aria-label="Move and scale">
-        <h3>Move and scale <span class="muted small">${esc(title)}</span></h3>
-        <div class="crop-frame${round ? ' round' : ''}" style="aspect-ratio:${aspect}"><img alt="" draggable="false"><span class="crop-guide"></span></div>
+        <h3>Move and scale <span class="muted small"></span></h3>
+        <div class="crop-frame${round ? ' round' : ''}"><img alt="" draggable="false"><span class="crop-guide"></span></div>
         <label class="crop-zoom"><span aria-hidden="true">−</span><input type="range" min="0" max="1000" value="0" aria-label="Zoom"><span aria-hidden="true">+</span></label>
         <p class="hint">Drag to move. Zoom with the slider, the scroll wheel or two fingers.</p>
         <div class="actions"><button class="btn ghost" data-crop="cancel">Cancel</button><button class="btn primary" data-crop="save">Save</button></div>
       </div>`;
+      wrap.querySelector('h3 .muted').textContent = title;
+      wrap.querySelector('.crop-frame').style.aspectRatio = String(aspect);
       document.body.append(wrap);
       const frame = wrap.querySelector('.crop-frame'), pic = frame.querySelector('img'), range = wrap.querySelector('input[type=range]');
       pic.src = url;
