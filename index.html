@@ -88,13 +88,14 @@
 
   section { scroll-margin-top: 24px; }
   h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 18px; font-weight: 900; color: var(--peach); letter-spacing: -.01em; }
-  h2 .club-accent { position: relative; display: inline-block; }
+  /* Placed like the flair on "karaoke" in the logo, measured in ex (the font's lowercase height):
+     1.9ex wide, its bottom 0.39ex above the baseline, starting 0.92ex before the end of the word.
+     Negative margins keep it from moving the text. */
   h2 .flair {
-    position: absolute;
-    width: 0.72em;
+    width: 1.9ex;
     height: auto;
-    right: -0.35em;
-    top: -0.32em;
+    vertical-align: 0.39ex;
+    margin: 0 -0.98ex 0 -0.92ex;
     pointer-events: none;
   }
 
@@ -228,7 +229,7 @@
 <div class="wrap">
   <section id="about">
     <div class="about reveal">
-      <h2>About the clu<span class="club-accent">b<img class="flair" src="img/logo-flair.png" alt=""></span></h2>
+      <h2>About the club<img class="flair" src="img/logo-flair.png" alt=""></h2>
       <p>We're a student club at <b>UBC Okanagan</b>, part of the <b>SUO</b>, and we exist for one reason: karaoke. Once a month we take over <b>The Well</b> on campus for a night of singing, cheering and questionable song choices.</p>
       <p>Most nights have a theme, like 2010s throwbacks, Y2K, Disney, country, or Christmas. You don't have to be a "good" singer, and you don't have to sing at all. Plenty of people come to hang out, cheer their friends on and come together through music!</p>
       <p>The club is run by a team of student volunteers who plan the events, design the posters and host the nights. Follow <a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a> to hear about the next event first.</p>
