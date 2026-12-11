@@ -46,11 +46,13 @@
   .part { border-top: 2px solid var(--orange); margin-top: 48px; }
   /* Every section has an id (privacy/#voice, #contact, …). When linked to, it lands lower on the screen and is highlighted. */
   .jump { scroll-margin-top: 25vh; border-radius: 14px; }
-  .jump:target { background: var(--blue-card); border: 1px solid var(--line); border-left: 4px solid var(--orange);
-    padding: 4px 20px 6px; margin: 0 -21px; animation: jump-flash 1.6s ease-out; }
+  /* The box grows outward by exactly its border + padding, so the text inside stays where it was */
+  .jump:target { --pad: 20px; background: var(--blue-card); border: 1px solid var(--line); border-left: 4px solid var(--orange);
+    padding: 2px calc(var(--pad) - 1px) 8px calc(var(--pad) - 4px); margin: 12px calc(-1 * var(--pad)) 0; animation: jump-flash 1.6s ease-out; }
   .jump:target > h2:first-child, .jump:target > h3:first-child { margin-top: 14px; }
+  .part + .jump:target { margin-top: 28px; } /* clear of the orange divider above it */
   @keyframes jump-flash { from { box-shadow: 0 0 0 6px rgba(255, 196, 149, .45); } to { box-shadow: 0 0 0 0 transparent; } }
-  @media (max-width: 600px) { .jump:target { margin: 0 -12px; padding: 4px 12px 6px; } }
+  @media (max-width: 600px) { .jump:target { --pad: 12px; } }
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
 </style>
