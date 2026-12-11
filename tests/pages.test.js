@@ -21,7 +21,9 @@ for (const page of ['index.html', 'privacy/index.html']) {
     const html = readFileSync(new URL(page, repo), 'utf8');
     const base = new URL(page, repo);
     for (const m of html.matchAll(/(?:src|href)="([^"#:?'+ ]+\.(?:js|css|png|webp|svg|jpg))(?:\?[^"]*)?"/g)) {
-      assert.ok(existsSync(new URL(m[1], base)), `${page} references missing ${m[1]}`);
+      // A path starting with / is from the site root, which is this repo's folder (karaokeclubsuo.ca serves it as-is)
+      const file = m[1].startsWith('/') ? new URL(m[1].slice(1), repo) : new URL(m[1], base);
+      assert.ok(existsSync(file), `${page} references missing ${m[1]}`);
     }
   });
 }
