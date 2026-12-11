@@ -88,19 +88,22 @@
 
   section { scroll-margin-top: 24px; }
   h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 18px; font-weight: 900; color: var(--peach); letter-spacing: -.01em; }
-  h2 .flair { width: 34px; height: auto; vertical-align: -2px; margin-left: 8px; }
+  h2 .club-accent { position: relative; display: inline-block; }
+  h2 .flair {
+    position: absolute;
+    width: 0.72em;
+    height: auto;
+    right: -0.35em;
+    top: -0.32em;
+    pointer-events: none;
+  }
 
-  #about { padding: 40px 0 64px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+  #about { padding: 40px 0 64px; }
   .about p { margin: 0 0 14px; color: var(--muted); font-size: 17px; line-height: 1.7; }
   .about p:last-child { margin-bottom: 0; }
   .about b { color: var(--cream); }
   .about a { color: var(--peach); font-weight: 700; text-decoration: none; }
   .about a:hover { text-decoration: underline; }
-  .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .facts li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: var(--blue-card); border: 1px solid var(--line); }
-  .facts img { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
-  .facts b { display: block; color: var(--cream); }
-  .facts span { color: var(--muted); font-size: 14px; }
 
   #events { padding: 24px 0 88px; }
   .upcoming {
@@ -160,7 +163,6 @@
   footer .signin-note { margin: 0; font-size: 13px; line-height: 1.6; max-width: 52ch; text-align: right; }
   footer a { color: var(--peach); }
 
-  @media (max-width: 860px) { #about { grid-template-columns: 1fr; gap: 28px; } }
   @media (max-width: 760px) {
     footer { flex-direction: column; }
     footer .signin-note { text-align: left; }
@@ -222,9 +224,9 @@
 <div class="wrap">
   <section id="about">
     <div class="about reveal">
-      <h2>About the club<img class="flair" src="img/logo-flair.png" alt=""></h2>
+      <h2>About the clu<span class="club-accent">b<img class="flair" src="img/logo-flair.png" alt=""></span></h2>
       <p>We're a student club at <b>UBC Okanagan</b>, part of the <b>SUO</b>, and we exist for one reason: karaoke. Once a month we take over <b>The Well</b> on campus for a night of singing, cheering and questionable song choices.</p>
-      <p>Most nights have a theme, like 2010s throwbacks, Y2K, Disney, country, or Christmas. You don't have to be a "good" singer, and you don't have to sing at all. Plenty of people come to hang out, cheer their friends on and come together through music!.</p>
+      <p>Most nights have a theme, like 2010s throwbacks, Y2K, Disney, country, or Christmas. You don't have to be a "good" singer, and you don't have to sing at all. Plenty of people come to hang out, cheer their friends on and come together through music!</p>
       <p>The club is run by a team of student volunteers who plan the events, design the posters and host the nights. Follow <a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a> to hear about the next event first.</p>
     </div>
   </section>
