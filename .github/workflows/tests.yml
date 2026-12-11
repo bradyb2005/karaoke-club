@@ -1,0 +1,94 @@
+# The Voice's tests, on GitHub's computers instead of your Mac.
+#   Every push: the unit tests (about 15 seconds).
+#   On demand: the browser tests too (about 3 minutes). Actions tab → "Tests" → "Run workflow",
+#   or from a terminal: gh workflow run tests.yml
+# Results: the Actions tab (✓/✗ and a summary); a browser run's screenshots and timed logs are under "Artifacts".
+# The Firestore rules come from brady-website (tests/firestore-rules.mjs fetches them).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer run of the same kind cancels one still going (a push never cancels a browser run)
+concurrency:
+  group: tests-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests (under a second)
+        run: node --test 'tests/*.test.js'
+
+  browser:
+    if: github.event_name == 'workflow_dispatch'
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: misc/tests/the-voice
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: misc/tests/the-voice/package-lock.json
+
+      # The Firestore emulator runs on Java
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Chrome and the database program are kept between runs (saved even when a run fails or is cancelled)
+      - name: Bring back saved downloads
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/firebase/emulators
+          key: test-downloads-${{ hashFiles('misc/tests/the-voice/package-lock.json') }}-pw1.66.0
+
+      - name: Install test tools
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright@1.66.0
+          npx playwright install --with-deps chromium
+          # Download the database program once here, so the 3 test databases don't all fetch it at the same moment
+          npx firebase setup:emulators:firestore
+
+      - name: Save downloads for next time
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/firebase/emulators
+          key: test-downloads-${{ hashFiles('misc/tests/the-voice/package-lock.json') }}-pw1.66.0
+        continue-on-error: true
+
+      - name: Browser tests
+        timeout-minutes: 10
+        run: JOBS=3 ./run.sh
+
+      - name: Keep screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-and-logs
+          path: |
+            misc/tests/the-voice/shots
+            misc/tests/the-voice/logs
+          retention-days: 14
+          if-no-files-found: ignore
