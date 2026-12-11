@@ -3,7 +3,6 @@
 #   On demand: the browser tests too (about 3 minutes). Actions tab → "Tests" → "Run workflow",
 #   or from a terminal: gh workflow run tests.yml
 # Results: the Actions tab (✓/✗ and a summary); a browser run's screenshots and timed logs are under "Artifacts".
-# The Firestore rules come from brady-website (tests/firestore-rules.mjs fetches them).
 name: Tests
 
 on:

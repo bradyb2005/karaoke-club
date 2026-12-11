@@ -12,4 +12,4 @@ node --test 'tests/*.test.js'
 - `quota.test.js`: Firestore quota error detection and midnight Pacific reset countdown.
 - `pages.test.js`: every script, stylesheet, import and image the pages load exists.
 
-The Firestore rules live in brady-website (`misc/firestore.rules`, shared by the whole Firebase project). `firestore-rules.mjs` reads them from a `brady-website` clone next to this repo, or from GitHub. They don't sign in, open a browser or touch the real Firebase data.
+They don't sign in, open a browser or touch the real Firebase data.

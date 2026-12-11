@@ -9,7 +9,7 @@ Automated checks for `the-voice/`. They run against the Firebase emulators, so t
 
 | File | What it checks |
 | --- | --- |
-| `rules.test.mjs` | The Voice parts of the Firestore rules (kept in brady-website's `misc/firestore.rules`, see `tests/firestore-rules.mjs`): who can check in, vote, score, and see the venue code |
+| `rules.test.mjs` | The Voice parts of the Firestore rules (`misc/firestore.rules`): who can check in, vote, score, and see the venue code |
 | `e2e.cjs` | A whole show: setup and photos, check-in, judges scoring, audience voting, score maths, reveal, timer, intermission, results, remove and block |
 | `e2e-rotate.cjs` | The venue code changing every minute, and the 30-second grace period |
 | `e2e-finale.cjs` | The results finale: no scores in the room, one reveal per click (top 10, top 5, 3rd, 2nd, 1st with confetti), the host's "next reveal" card, back and end |

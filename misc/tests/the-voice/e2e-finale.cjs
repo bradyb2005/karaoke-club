@@ -53,7 +53,7 @@ const ids = NAMES.map((_, i) => `p${String(i + 1).padStart(2, '0')}`);
   await mkUser('fan1', 'fan@example.com');
   const { initializeTestEnvironment } = await import('@firebase/rules-unit-testing');
   const F = await import('firebase/firestore');
-  const env = await initializeTestEnvironment({ projectId: 'bradywebsite-fdb45', firestore: { host: '127.0.0.1', port: Number(FS_PORT) } });
+  const env = await initializeTestEnvironment({ projectId: 'karaoke-club-suo-website', firestore: { host: '127.0.0.1', port: Number(FS_PORT) } });
   const img = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, 'fixtures/singer.jpg')).toString('base64');
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -67,7 +67,7 @@ const ids = NAMES.map((_, i) => `p${String(i + 1).padStart(2, '0')}`);
   });
   // Jump straight to a later point in the finale (the click-by-click order is checked in tests/voice-show.test.js)
   const jump = async (step, shown) => { await env.withSecurityRulesDisabled((ctx) => F.setDoc(F.doc(ctx.firestore(), 'voice/live'), { step, shown }, { merge: true })); await sleep(900); };
-  const chk = await (await fetch(`http://127.0.0.1:${FS_PORT}/v1/projects/bradywebsite-fdb45/databases/(default)/documents/voice/config`, { headers: { Authorization: 'Bearer owner' } })).text();
+  const chk = await (await fetch(`http://127.0.0.1:${FS_PORT}/v1/projects/karaoke-club-suo-website/databases/(default)/documents/voice/config`, { headers: { Authorization: 'Bearer owner' } })).text();
   if (!chk.includes('Finn Walsh')) throw new Error('seeding failed');
 
   const browser = await chromium.launch({ args: ['--no-proxy-server'] });

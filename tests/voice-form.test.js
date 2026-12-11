@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { firestoreRules } from './firestore-rules.mjs';
-const RULES = await firestoreRules();
+const RULES = readFileSync(new URL('../misc/firestore.rules', import.meta.url), 'utf8');
 import {
   splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText,
   kfNorm, parseSongList, findSong, suggestFor, igClean, igCheck, parseImport,

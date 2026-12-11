@@ -14,9 +14,8 @@ SERVER=$!
 trap 'kill $SERVER 2>/dev/null' EXIT
 sleep 1
 
-# The emulator only reads a rules file inside this folder, so use a fresh copy of the real one
-# (it lives in brady-website: see tests/firestore-rules.mjs)
-node ../../../tests/firestore-rules.mjs > firestore.rules
+# The emulator only reads a rules file inside this folder, so use a fresh copy of the real one (misc/firestore.rules)
+cp ../../firestore.rules firestore.rules
 
 TESTS=("$@")
 # Longest first, so the files spread evenly over the parallel runs
@@ -95,7 +94,7 @@ worker() {
     mv "$TMP/queue/$f" "$TMP/taken/$f" 2>/dev/null || continue
     t=$(cat "$TMP/taken/$f"); T0=$SECONDS
     # Empty this run's database and accounts (the pages use the site's project id, the rules tests demo-voice)
-    for proj in bradywebsite-fdb45 demo-voice; do
+    for proj in karaoke-club-suo-website demo-voice; do
       curl -s -o /dev/null -X DELETE "http://127.0.0.1:$fsp/emulator/v1/projects/$proj/databases/(default)/documents"
       curl -s -o /dev/null -X DELETE "http://127.0.0.1:$aup/emulator/v1/projects/$proj/accounts"
     done

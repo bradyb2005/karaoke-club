@@ -11,8 +11,8 @@ This repo is the source: edit here and push to `main`, and GitHub Pages publishe
 
 ## Behind the scenes
 
-- `misc/storage.rules` : Firebase Storage rules for singers' backing tracks (paste into the Firebase console to publish).
-- The Firestore rules are shared with Brady's site (one Firebase project), so they live in [brady-website](https://github.com/bradyb2005/brady-website) at `misc/firestore.rules`. The tests here read them from a `brady-website` clone next to this one, or from GitHub (`tests/firestore-rules.mjs`).
+- The Karaoke Club has its own Firebase project, `karaoke-club-suo-website` (Google sign-in, Firestore, Storage). Its config is in `the-voice/firebase-config.js`.
+- `misc/firestore.rules` and `misc/storage.rules` : its security rules. They don't publish themselves: paste each into the Firebase console (Firestore → Rules, Storage → Rules) and click Publish.
 - `misc/voice-mailer/` : the Cloudflare Worker that emails a singer when a host changes their details.
 - `the-voice/tools/now-playing.py` : the helper that lets the big screen show and fade the song playing in Music.
 
