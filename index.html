@@ -146,11 +146,25 @@
   @keyframes drift-two { from { transform: translate(0, 0) scale(1); } to { transform: translate(14vw, -12vh) scale(1.2); } }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
-  footer .signin-note { margin: 0 0 12px; font-size: 14px; line-height: 1.6; max-width: 70ch; }
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 24px 0 40px;
+    color: var(--muted);
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px 48px;
+  }
+  footer .copy { margin: 0; max-width: 44ch; }
+  footer .signin-note { margin: 0; font-size: 13px; line-height: 1.6; max-width: 52ch; text-align: right; }
   footer a { color: var(--peach); }
 
   @media (max-width: 860px) { #about { grid-template-columns: 1fr; gap: 28px; } }
+  @media (max-width: 760px) {
+    footer { flex-direction: column; }
+    footer .signin-note { text-align: left; }
+  }
   @media (max-width: 680px) {
     .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 30px; padding: 36px 0 80px; }
     .lede { margin-left: auto; margin-right: auto; }
@@ -210,7 +224,7 @@
     <div class="about reveal">
       <h2>About the club<img class="flair" src="img/logo-flair.png" alt=""></h2>
       <p>We're a student club at <b>UBC Okanagan</b>, part of the <b>SUO</b>, and we exist for one reason: karaoke. Once a month we take over <b>The Well</b> on campus for a night of singing, cheering and questionable song choices.</p>
-      <p>Most nights have a theme, from 2010s throwbacks and Disney to country and Christmas. You don't have to be a "good" singer, and you don't have to sing at all. Plenty of people come to hang out, cheer their friends on and join in on the choruses.</p>
+      <p>Most nights have a theme, like 2010s throwbacks, Y2K, Disney, country, or Christmas. You don't have to be a "good" singer, and you don't have to sing at all. Plenty of people come to hang out, cheer their friends on and come together through music!.</p>
       <p>The club is run by a team of student volunteers who plan the events, design the posters and host the nights. Follow <a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a> to hear about the next event first.</p>
     </div>
     <ul class="facts reveal">
@@ -235,8 +249,8 @@
   </section>
 
   <footer>
-    <p class="signin-note">The Voice UBCO lets you sign in with Google. It only uses your name, email address and profile picture to check what you're allowed to do, like voting on the night or filling in a singer's sign-up form. See the <a href="privacy/">Privacy Policy</a>.</p>
-    © 2026 SUO Karaoke Club · <a href="privacy/" style="color: inherit">Privacy Policy</a>
+    <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO) · <a href="privacy/" style="color: inherit">Privacy Policy</a></p>
+    <p class="signin-note">Our website lets you sign in with Google. It only uses your name, email address and profile picture to check what you're allowed to do, like voting on the night or filling in a singer's sign-up form. See the <a href="privacy/">Privacy Policy</a>.</p>
   </footer>
 </div>
 <script>
