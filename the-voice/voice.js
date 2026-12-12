@@ -3288,10 +3288,12 @@ function cycleSlide(id) {
   const foot = cycleFoot();
   if (id === 'welcome') {
     const sm = showMs();
-    const line = sm && !showStarted() ? (sm > Date.now() ? 'The show starts in <span class="show-cd" data-show-cd></span>' : 'The show will be starting shortly!')
+    // The countdown looks just like the one along the bottom of the other slides
+    const cd = sm && !showStarted();
+    const line = cd ? `<span class="cd-text">${sm > Date.now() ? 'Starts in: <b class="cd-time" data-show-cd></b>' : 'Starting shortly!'}</span>`
       : config.joinOpen ? 'Scan to check in and vote for your favourite singers.' : upNextText();
     return `<div class="screen-center"><p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p><h1 class="screen-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
-      ${line ? `<p class="lede">${line}</p>` : ''}</div>`;
+      ${line ? `<p class="lede${cd ? ' cd-line' : ''}">${line}</p>` : ''}</div>`;
   }
   if (id === 'singers') {
     // "14 AMAZING SINGERS" across the top, every singer's photo in rows below (sized by fitCycle)

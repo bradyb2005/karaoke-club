@@ -977,7 +977,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .jb-count { margin-top: 1vh; font-size: 2.2vh; color: var(--muted); white-space: nowrap; }
 .cyc-join .k { display: block; }
 /* Footer: [THE VOICE UBCO 2027] starts in: 1h 02m */
-.cd-foot { gap: 2vw; font-family: 'Oswald', 'Avenir Next Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; color: #fff; }
+.cd-foot, .cd-line { gap: 2vw; font-family: 'Oswald', 'Avenir Next Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; color: #fff; }
 .cd-logo { height: 7vh; width: auto; display: block; }
 .cd-text { font-size: 4.6vh; letter-spacing: .14em; white-space: nowrap; text-shadow: 0 0 .25em rgba(255, 255, 255, .3); }
 .cd-time { font-weight: 400; color: var(--gold); font-variant-numeric: tabular-nums; }
