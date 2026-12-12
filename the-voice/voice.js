@@ -694,9 +694,9 @@ function renderLive() {
     controls = `<button class="btn danger big-btn" data-act="close">Close voting</button>
       ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}
       <span class="break-group">${timerLabel(!!live.endsAt)}<label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${live.endsAt ? 'sec' : 'none'}" aria-label="Set voting time left in seconds"> sec</label>
-        <button class="btn sm" data-act="set-left" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span>`;
+        <button class="btn sm" data-act="set-left" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span><button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   } else if (phase === 'closed') {
-    controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}`;
+    controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}<button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   }
   const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(next.name)} ▶</button>` : '';
   const onSlide = onSingers() || onPrizes() || onJudges();
@@ -774,6 +774,7 @@ $('tab-live').addEventListener('click', (e) => {
     if (live.phase === 'voting' && !confirm('Voting is still open for the current singer. Close it and move on?')) return;
     startPerformer(b.dataset.pid);
   } else if (act === 'open') openVoting();
+  else if (act === 'performing') setLive({ phase: 'performing', endsAt: null }); // back to before voting opened; votes are kept
   else if (act === 'close') closeVoting();
   else if (act === 'set-left') setTimeLeft();
   else if (act === 'copy-helper') {
