@@ -136,6 +136,22 @@
   .team-in.title { color: var(--peach); font-weight: 700; }
   .team-in:focus { outline: 2px solid var(--peach); outline-offset: 1px; }
   .team-row { display: flex; justify-content: center; gap: 14px; margin-top: 8px; }
+  /* Move and scale (photo upload), like The Voice's */
+  .crop-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(8, 14, 50, .78);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .crop-box { width: min(440px, 100%); background: var(--blue-card); border: 1px solid var(--line); border-radius: 20px; padding: 18px;
+    box-shadow: 0 20px 60px rgba(5, 10, 40, .6); }
+  .crop-box h3 { margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px; color: var(--cream); font-weight: 900; }
+  .crop-sub { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .crop-frame { position: relative; width: 100%; aspect-ratio: 1; max-height: 60vh; overflow: hidden; border-radius: 14px; touch-action: none;
+    cursor: grab; user-select: none; background: var(--blue); }
+  .crop-frame:active { cursor: grabbing; }
+  .crop-frame img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; pointer-events: none; }
+  .crop-guide { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(8, 14, 50, .6); outline: 3px solid var(--orange); pointer-events: none; }
+  .crop-zoom { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--muted); font-size: 20px; }
+  .crop-zoom input { flex: 1; accent-color: var(--orange); }
+  .crop-hint { margin: 0; color: var(--muted); font-size: 14px; }
+  .crop-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
   .linkish { background: none; border: 0; padding: 2px; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
   .linkish.danger { color: var(--peach); }
   @media (max-width: 680px) {
@@ -381,6 +397,6 @@
     items.forEach(function (el) { io.observe(el); });
   })();
 </script>
-<script type="module" src="assets/team.js?v=4"></script>
+<script type="module" src="assets/team.js?v=5"></script>
 </body>
 </html>

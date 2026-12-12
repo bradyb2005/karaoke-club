@@ -3,6 +3,7 @@
 // right on the page: photos, names, titles, add, remove, and drag to reorder.
 import { firebaseConfig, OWNER_UID } from '../the-voice/firebase-config.js';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
+import { cropImage } from './crop.js?v=1';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const $ = (id) => document.getElementById(id);
@@ -127,7 +128,7 @@ grid.addEventListener('click', async (e) => {
   }
 });
 
-// A photo: cropped to a centred square and shrunk to 480 px, saved as a JPEG with the member
+// A photo: move and scale it in a round frame (like The Voice's), saved as a 480 px JPEG with the member
 function pickPhoto(m) {
   const input = document.createElement('input');
   input.type = 'file';
@@ -135,20 +136,16 @@ function pickPhoto(m) {
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
-    say('Uploading photo…');
     try {
       if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) throw new Error('That photo is HEIC (iPhone format), which this browser can\'t open. Export it as a JPEG or PNG first.');
       if (!f.size) throw new Error(`${f.name} is empty. If it's in OneDrive or iCloud, download it to the Mac first.`);
       // A OneDrive/iCloud file that's only in the cloud shows its size but can't be read
       await f.slice(0, 16).arrayBuffer().catch(() => { throw new Error(`Couldn't read ${f.name}: it's probably only in OneDrive or iCloud. In Finder, right-click it and choose "Always Keep on This Device" (or copy it to your Desktop), then try again.`); });
-      const bmp = await openImage(f);
-      const w = bmp.naturalWidth || bmp.width, h = bmp.naturalHeight || bmp.height;
-      const side = Math.min(w, h), size = Math.min(480, side);
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      c.getContext('2d').drawImage(bmp, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
-      let q = 0.86, url = c.toDataURL('image/jpeg', q);
-      while (url.length > PHOTO_MAX && q > 0.4) { q -= 0.12; url = c.toDataURL('image/jpeg', q); }
+      say('');
+      const url = await cropImage(f, { title: m.name || 'Photo', size: 480, maxLen: PHOTO_MAX }).catch(() => {
+        throw new Error(`Couldn't open ${f.name} (${f.type || 'unknown type'}, ${(f.size / 1048576).toFixed(1)} MB). Try saving it again as a JPEG or PNG.`);
+      });
+      if (!url) return; // cancelled
       if (!validPhoto(url)) throw new Error('That photo is too big even after shrinking it.');
       m.photo = url;
       render();
@@ -156,18 +153,6 @@ function pickPhoto(m) {
     } catch (err) { say(err.code ? `Couldn't save: ${err.code}` : err.message || "Couldn't read that photo.", true); }
   };
   input.click();
-}
-
-// Open a picked file as an image: the way the Voice page does (an <img>), then createImageBitmap as a backup
-async function openImage(f) {
-  const url = URL.createObjectURL(f);
-  try {
-    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-    if (img.naturalWidth) return img;
-  } catch { /* try the other way */ } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  try { return await createImageBitmap(f); } catch { /* fall through */ }
-  const mb = (f.size / 1048576).toFixed(1);
-  throw new Error(`Couldn't open ${f.name} (${f.type || 'unknown type'}, ${mb} MB). Try saving it again as a JPEG or PNG.`);
 }
 
 // Drag to reorder: grab the ⠿ handle (or anywhere on a card with a mouse) and drop it where it should go
