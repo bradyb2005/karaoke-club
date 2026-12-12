@@ -185,6 +185,7 @@ const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid &&
 let viewAs = ''; // '' = host, 'judge:<email>', 'singer:<pid>', 'audience'
 let previewVotes = {}; // audience votes the host tried in a preview, never saved
 let winnerUp = ''; // host: upload progress of the winner's song
+let liveShowAt = null; // host: the Live tab's "Show starts" while it's being changed (null = what's saved)
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
@@ -695,6 +696,7 @@ function renderLive() {
   setScene($('liveNow'), `<article class="card now">
       <div class="now-head">${modeSeg}
         ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onSingers() || onPrizes() || onJudges() || onBetween() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
+        <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
       </div>
       ${pre ? '' : `<div class="now-who">${cur ? avatar(cur.id, cur.name, 'lg') : ''}<h2 class="now-name">${cur ? esc(cur.name) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onBetween() && next ? `Next up: ${esc(next.name)}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
@@ -810,6 +812,7 @@ $('tab-live').addEventListener('click', (e) => {
 });
 $('tab-live').addEventListener('keydown', (e) => { if (e.target.id === 'setLeft' && e.key === 'Enter') { e.preventDefault(); setTimeLeft(); } });
 $('tab-live').addEventListener('input', (e) => {
+  if (e.target.id === 'liveShowAt') { liveShowAt = e.target.value; return; }
   if (e.target.id === 'voteSeconds') {
     const n = cleanVoteSecs(e.target.value);
     if (n != null) voteSeconds = n;
@@ -826,6 +829,13 @@ $('tab-live').addEventListener('keydown', (e) => {
   if (e.target.id === 'voteSeconds' && e.key === 'Enter') { e.target.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('[data-act="open"]')?.click(); }
 });
 $('tab-live').addEventListener('change', (e) => {
+  if (e.target.id === 'liveShowAt') { // saved straight away (Setup → The show has the same date)
+    const v = e.target.value;
+    fs.setDoc(fs.doc(db, 'voice', 'config'), { showAt: v ? fs.Timestamp.fromDate(new Date(v)) : null }, { merge: true })
+      .then(() => { liveShowAt = null; if (draft && !draftDirty) draft.showAt = v; notice(v ? `Show starts ${esc(showWhenText())}.` : 'No start time set.', '', 3000); })
+      .catch(fail("Couldn't save the start time"));
+    return;
+  }
   if (e.target.id === 'breakMins') {
     const n = cleanBreakMins(e.target.value);
     if (n) e.target.value = n;
