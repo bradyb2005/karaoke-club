@@ -3485,7 +3485,7 @@ $('singerNotes').addEventListener('click', (e) => {
     formHighlight = new Set(mine.flatMap((n) => n.fields || []));
     editingDetails = true; $('sform')._for = null;
   }
-  for (const n of mine) { n.seen = true; fs.updateDoc(fs.doc(db, 'voiceNotes', n.id), { seen: true }).catch(() => {}); }
+  for (const n of mine) { n.seen = true; fs.updateDoc(fs.doc(db, 'voiceNotes', n.id), { seen: true }).catch((err) => { n.seen = false; render(); notice(`Couldn't mark that as seen: ${esc(err.code || err.message)}`, 'err'); }); }
   render();
   if (b.dataset.note === 'ok') notice('Thanks!', '', 2000);
 });

@@ -223,7 +223,8 @@ service cloud.firestore {
         && ((isVoiceHost() && request.resource.data.from == 'host')
             || (isVoiceSinger() && request.resource.data.from == 'singer' && request.resource.data.pid == singerPid()));
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']) && request.resource.data.seen == true
-        && ((isVoiceHost() && resource.data.from == 'singer')
+        // the host marks either kind seen (a singer's from the Performers tab, a host's from "View as" that singer)
+        && (isVoiceHost()
             || (isVoiceSinger() && resource.data.from == 'host' && resource.data.pid == singerPid()));
       allow delete: if isVoiceHost();
     }
