@@ -3652,70 +3652,64 @@ function singersSlide(foot) {
     ${foot || `<div class="slide-foot">${followFoot()}</div>`}
   </div>`;
 }
-// Photos go in frames around the title: a row along the top and bottom and a column down each side, in running order
-// clockwise from the top left. With lots of singers there can be two or three frames, one inside the other, so the photos
-// stay big and the title gets smaller. The biggest photo size that still fits everyone wins.
+// Photos go in tightly packed rows along the top and bottom (one, two or three deep), with a column down each side only
+// when there are lots of singers, in running order clockwise from the top left. The title fills the middle and always
+// keeps a good share of the screen. The biggest photo size that still fits everyone wins.
 function layoutSingers() {
   const ring = document.querySelector('#screen .sing-ring');
   if (!ring) return;
   const pics = [...ring.querySelectorAll('.sing-pic')], n = pics.length;
   const W = ring.clientWidth, H = ring.clientHeight;
   if (!n || !W || !H) return;
-  const GAP = 0.14; // space between photos, as a share of a photo
+  const GAP = 0.06; // space between photos, as a share of a photo
+  const MIN_H = H * 0.32, MIN_W = W * 0.55; // the title's room in the middle
   // On the pre-show slides the QR corner sits over the top-right: top rows that reach it stop short of it
   const box = document.querySelector('#screen .cyc-join'), rr = ring.getBoundingClientRect(), br = box?.getBoundingClientRect();
   const cutX = br ? Math.max(0, rr.right - br.left) : 0, cutY = br ? Math.max(0, br.bottom - rr.top) : 0;
-  // The title keeps at least this much room in the middle
-  const MIN_W = W * 0.4, MIN_H = H * 0.22;
-  const frameOf = (j, d) => {
-    const step = d * (1 + GAP), o = j * step, w = W - 2 * o, h = H - 2 * o;
-    const across = Math.floor((w + d * GAP) / step), down = Math.floor((h - 2 * step + d * GAP) / step);
-    const cut = cutX && o < cutY ? Math.max(0, cutX - o) : 0, topW = w - (cut ? cut + d * GAP : 0);
-    return { o, w, h, across, down, topW, acrossTop: Math.floor((topW + d * GAP) / step) };
-  };
   let best = null;
-  for (let d = Math.min(H * 0.24, W * 0.16); d > 8 && !best; d *= 0.98) {
-    const step = d * (1 + GAP);
-    for (let k = 1; k <= 3; k++) {
-      if (W - 2 * k * step < MIN_W || H - 2 * k * step < MIN_H) break;
-      const frames = Array.from({ length: k }, (_, j) => frameOf(j, d));
-      if (frames.some((f) => f.across < 2 || f.acrossTop < 1 || f.down < 0)) break;
-      const caps = frames.map((f) => f.acrossTop + f.across + 2 * f.down);
-      if (caps.reduce((a, b) => a + b, 0) >= n) { best = { d, step, frames, caps }; break; }
+  for (let d = Math.min(H * 0.3, W * 0.2); d > 8 && !best; d *= 0.98) {
+    const step = d * (1 + GAP), fits = (w) => Math.max(0, Math.floor((w + d * GAP) / step));
+    for (let k = 1; k <= 3 && !best; k++) {
+      const ih = H - 2 * k * step;
+      if (ih < MIN_H) break;
+      // Each row: its y, how wide it can be, how many fit
+      const rows = [];
+      for (let j = 0; j < k; j++) { const y = d / 2 + j * step, w = cutX && y - d / 2 < cutY ? W - cutX - d * GAP : W; rows.push({ y, w, cap: fits(w) }); }
+      for (let j = k - 1; j >= 0; j--) rows.push({ y: H - d / 2 - j * step, w: W, cap: fits(W), bottom: true });
+      for (const sides of [false, true]) {
+        if (sides && W - 2 * step < MIN_W) continue;
+        const down = sides ? fits(ih) : 0, cap = rows.reduce((t, r) => t + r.cap, 0) + 2 * down;
+        if (cap >= n && rows.every((r) => r.cap >= 1)) { best = { d, step, k, rows, down, sides }; break; }
+      }
     }
   }
   if (!best) return;
-  const { d, step, frames, caps } = best, r = d / 2;
-  // Share the singers between the frames in proportion to their room (outside first), then place each frame's share
-  let left = n, capLeft = caps.reduce((a, b) => a + b, 0);
+  const { d, step, k, rows, down } = best, r = d / 2;
+  // Side columns take a share in proportion to their room; the rest are shared evenly between the rows
+  const rowCap = rows.reduce((t, x) => t + x.cap, 0);
+  let perSide = down ? Math.min(down, Math.max(1, Math.round((n * down) / (rowCap + 2 * down)))) : 0;
+  while (n - 2 * perSide > rowCap && perSide < down) perSide++;
+  let left = n - 2 * perSide;
+  rows.forEach((x, i) => { const m = Math.min(x.cap, Math.ceil(left / (rows.length - i))); x.m = m; left -= m; });
+  // Packed side by side and centred in the room each row has
+  const packed = (m, from, to) => { const mid = (from + to) / 2; return Array.from({ length: m }, (_, i) => mid + (i - (m - 1) / 2) * step); };
+  const top = rows.filter((x) => !x.bottom), bottom = rows.filter((x) => x.bottom);
   const spots = [];
-  const line = (m, from, to) => Array.from({ length: m }, (_, i) => (m === 1 ? (from + to) / 2 : from + ((to - from) * i) / (m - 1)));
-  frames.forEach((f, j) => {
-    const m = j === frames.length - 1 ? left : Math.min(caps[j], Math.round((left * caps[j]) / capLeft));
-    left -= m; capLeft -= caps[j];
-    if (!m) return;
-    // Both side columns get the same number (at least one each from 6 singers up, so the words are surrounded)
-    let perSide = Math.min(f.down, Math.max(m >= 6 && f.down ? 1 : 0, Math.round((m * f.down) / caps[j])));
-    while (m - 2 * perSide > f.acrossTop + f.across && perSide < f.down) perSide++;
-    const rows = m - 2 * perSide, top = Math.min(f.acrossTop, Math.ceil(rows / 2)), bottom = rows - top;
-    const { o, w, h } = f;
-    for (const x of line(top, o + r, o + f.topW - r)) spots.push([x, o + r]);
-    // Side columns share the space between the top and bottom rows evenly (each photo gets a whole cell, so they never overlap)
-    const sideLine = (c) => (c ? Array.from({ length: c }, (_, i) => o + step + ((h - 2 * step) * (i + 0.5)) / c) : []);
-    for (const y of sideLine(perSide)) spots.push([o + w - r, y]);
-    for (const x of line(bottom, o + r, o + w - r).reverse()) spots.push([x, o + h - r]);
-    for (const y of sideLine(perSide).reverse()) spots.push([o + r, y]);
-  });
+  for (const x of top) for (const cx of packed(x.m, 0, x.w)) spots.push([cx, x.y]);
+  const colY = packed(perSide, k * step, H - k * step);
+  for (const y of colY) spots.push([W - r, y]);
+  for (const x of [...bottom].reverse()) for (const cx of packed(x.m, 0, x.w).reverse()) spots.push([cx, x.y]);
+  for (const y of [...colY].reverse()) spots.push([r, y]);
   pics.forEach((p, i) => {
     const [x, y] = spots[i] || [-d, -d];
     Object.assign(p.style, { width: `${d}px`, height: `${d}px`, left: `${x - r}px`, top: `${y - r}px`, fontSize: `${d * 0.32}px` });
   });
-  // The title fills the space inside the frames
+  // The title fills the space in the middle
   const title = ring.querySelector('.sing-title');
-  const k = frames.length, padY = k * step + d * 0.15, padX = k * step + d * 0.2; // breathing room around the words
+  const padY = k * step + d * 0.08, padX = perSide ? step + d * 0.12 : d * 0.12;
   const innerW = W - 2 * padX, innerH = H - 2 * padY;
   title.style.inset = `${padY}px ${padX}px`;
-  let fs = Math.min(innerH / 2.6, innerW / 6.5, H * 0.17);
+  let fs = Math.min(innerH / 2.4, innerW / 6, H * 0.2);
   title.style.fontSize = `${fs}px`;
   for (let t = 0; t < 40 && (title.scrollWidth > innerW + 1 || title.scrollHeight > innerH + 1); t++) { fs *= 0.95; title.style.fontSize = `${fs}px`; }
   ring.classList.add('ready');
