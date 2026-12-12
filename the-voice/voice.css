@@ -1329,3 +1329,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* 1st place: the light rays sit behind the winner's picture, centred on it */
 .place-1 .fin-winner > .win-rays { right: auto; left: 50%; top: 31vh; margin: -60vh 0 0 -60vh; z-index: -1; }
+
+/* Between singers (stage cleared): everything but the code box a size up */
+.preshow-mode .between .presents-logo img, .between .presents-logo img { height: 15vh; margin: -2.8vh; }
+.preshow-mode .between .presents-logo span, .between .presents-logo span { font-size: 3.9vh; }
+.preshow-mode:has(.join-box) .between .screen-logo img, .between .screen-logo img { height: 63vh; margin: -2vh 0 -3vh; }
+.between .next-up { font-size: 5.6vh; margin-top: 1.5vh; }
