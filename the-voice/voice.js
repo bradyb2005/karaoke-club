@@ -15,7 +15,7 @@
 //   voiceAudience/{uid}   { name, email, code, joinedAt }  checked-in audience members    self + host read
 //   voiceSingerAccess/{email} { pid, first, last }  singers the host added by email        self + host read
 //   voiceSingers/{pid}    sign-up form answers (student number etc.)                       self + host read
-//   voiceSingerPhotos/{pid}-{1..3}  their photos for the introduction                      self + host read
+//   voiceSingerPhotos/{pid}-1       their photo for the introduction (one each)              self + host read
 //   voiceVotes/{pid_uid}  { pid, uid, score 1-10, at }  only while voting is open        self + host read
 //   voiceJudgeScores/{pid_uid} { pid, uid, email, score 0-10, note, at }                  self + host read
 //   voicePhotos/{id}      { data: "data:image/jpeg;base64,…", updatedAt }  photo of a singer (performer id) or judge
@@ -2468,8 +2468,8 @@ function renderSingerForm() {
     </div>
     ${sq('about', 'Please tell us something (or things) about yourself that we can use to introduce you.', `<textarea name="about" rows="5" maxlength="2000">${esc(v.about || '')}</textarea>`,
       { req: true, hint: 'We may pick only some of your response to use for your introduction. Some ideas: your singing experience, what you\'re studying, a random fun fact, why you want to win. Please also include why you chose your song!' })}
-    ${sq('photos', 'Please upload photo(s) of yourself that we can use for your introduction.', '<div id="sPhotos" class="s-photos"></div>',
-      { req: true, hint: 'Your face should be in frame, have your body from your head to your chest in frame, and have decent lighting. Please do not crop the image you submit. Also, the higher resolution the image is, the better. If we deem the photo not appropriate, we will email and ask for a different one. Up to 3 photos; they save as soon as you pick them.' })}
+    ${sq('photos', 'Please upload a photo of yourself that we can use for your introduction.', '<div id="sPhotos" class="s-photos"></div>',
+      { req: true, hint: 'Your face should be in frame, have your body from your head to your chest in frame, and have decent lighting. Please do not crop the image you submit. Also, the higher resolution the image is, the better. If we deem the photo not appropriate, we will email and ask for a different one. One photo; it saves as soon as you pick it. To change it, remove it and add a new one.' })}
     ${sq('timing', "What's your preference on when you perform?", radios('timing', SQ.timing, v.timing, true), { req: true })}
     ${sq('instagram', "What's your Instagram?", `<div class="ig-box"><span class="ig-at">@</span>${text('instagram', { max: 31, ph: 'yourname' })}</div><p class="ig-status" id="igStatus" role="status"></p>`,
       { hint: 'We will use this to <b>tag you in a post with our event order</b> before the event starts. This is not required if you don\'t want to share.' })}
@@ -2651,12 +2651,13 @@ function readSingerForm() {
   return out;
 }
 
+const SINGER_PHOTOS = [1]; // each singer uploads one photo (the rules allow only {pid}-1)
 function drawMyPhotos() {
   const box = $('sPhotos');
   if (!box) return;
-  const have = [1, 2, 3].filter((n) => /^data:image\/(jpeg|png|webp);base64,/i.test(myPhotos[n] || ''));
+  const have = SINGER_PHOTOS.filter((n) => /^data:image\/(jpeg|png|webp);base64,/i.test(myPhotos[n] || ''));
   const ro = !!myDetails && !previewing() && singerLocked();
-  const free = ro ? 0 : [1, 2, 3].find((n) => !myPhotos[n]);
+  const free = ro ? 0 : SINGER_PHOTOS.find((n) => !myPhotos[n]);
   const html = ro ? have.map((n) => `<span class="s-photo"><img src="${esc(myPhotos[n])}" alt="Photo ${n}"></span>`).join('') : `${have.map((n) => `<span class="s-photo"><img src="${esc(myPhotos[n])}" alt="Photo ${n}"><button type="button" class="photo-del" data-sphoto-del="${n}" title="Remove photo" aria-label="Remove photo ${n}">✕</button></span>`).join('')}
     ${free ? `<button type="button" class="s-photo-add" data-sphoto-add="${free}">${sPhotoBusy ? 'Uploading…' : '+ Add photo'}</button>` : ''}`;
   if (box._html !== html) { box._html = html; box.innerHTML = html; }
@@ -2801,7 +2802,7 @@ $('sform').addEventListener('submit', async (e) => {
   if (a.groupSize === SQ.groupSize[1]) { need('captain', a.captain); if (a.captain === 'No') need('captainName', a.captainName); }
   need('studentNumber', a.studentNumber); need('song', a.song); need('karafun', a.karafun);
   if (a.karafun === SQ.karafun[1]) need('trackLink', !trackBusy && (/^https?:\/\/\S+$/.test(a.trackLink) || (previewing() && a.trackLink === 'preview')));
-  need('about', a.about); need('photos', [1, 2, 3].some((n) => myPhotos[n])); need('timing', a.timing);
+  need('about', a.about); need('photos', SINGER_PHOTOS.some((n) => myPhotos[n])); need('timing', a.timing);
   need('consentShare', a.consentShare); need('consentRules', a.consentRules);
   need('instagram', checkInstagram());
   if (missing.length) {
@@ -2818,7 +2819,7 @@ $('sform').addEventListener('submit', async (e) => {
   $('sSubmit').disabled = true;
   try {
     await fs.setDoc(fs.doc(db, 'voiceSingers', myPid()), {
-      ...a, pid: myPid(), uid: user.uid, loginEmail: myEmail(), photos: [1, 2, 3].filter((n) => myPhotos[n]).length,
+      ...a, pid: myPid(), uid: user.uid, loginEmail: myEmail(), photos: SINGER_PHOTOS.filter((n) => myPhotos[n]).length,
       submittedAt: myDetails?.submittedAt || fs.serverTimestamp(), updatedAt: fs.serverTimestamp(),
     });
     localStorage.removeItem(formKey());
@@ -3960,7 +3961,7 @@ function listenForRole() {
       notes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
       scheduleRender();
     }, () => {}));
-    for (const n of [1, 2, 3]) on(fs.doc(db, 'voiceSingerPhotos', `${pid}-${n}`), (s) => { myPhotos[n] = s.data()?.data || ''; drawMyPhotos(); }, 'your photos');
+    for (const n of SINGER_PHOTOS) on(fs.doc(db, 'voiceSingerPhotos', `${pid}-${n}`), (s) => { myPhotos[n] = s.data()?.data || ''; drawMyPhotos(); }, 'your photos');
     on(fs.query(fs.collection(db, 'voiceVotes'), fs.where('uid', '==', user.uid)), (s) => {
       myVotes = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().score]));
       scheduleRender();

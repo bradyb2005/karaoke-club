@@ -169,10 +169,10 @@ service cloud.firestore {
 
     // A singer's photos for their introduction, id "<pid>-1" to "<pid>-3" (shrunk JPEGs as data URLs)
     match /voiceSingerPhotos/{photoId} {
-      allow read: if isVoiceHost() || (isVoiceSinger() && photoId.matches(singerPid() + '-[123]'));
+      allow read: if isVoiceHost() || (isVoiceSinger() && photoId == singerPid() + '-1');
       // Singers: only before the lock date, unless they haven't sent their form yet
-      allow delete: if isVoiceHost() || (isVoiceSinger() && photoId.matches(singerPid() + '-[123]') && singerPhotosOpen());
-      allow create, update: if (isVoiceHost() || (isVoiceSinger() && photoId.matches(singerPid() + '-[123]') && singerPhotosOpen()))
+      allow delete: if isVoiceHost() || (isVoiceSinger() && photoId == singerPid() + '-1' && singerPhotosOpen());
+      allow create, update: if (isVoiceHost() || (isVoiceSinger() && photoId == singerPid() + '-1' && singerPhotosOpen()))
         && request.resource.data.keys().hasOnly(['data', 'updatedAt'])
         && request.resource.data.data is string
         && request.resource.data.data.size() < 1000000

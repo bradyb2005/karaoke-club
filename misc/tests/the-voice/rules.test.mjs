@@ -151,6 +151,7 @@ await t('after the lock, the host still can', assertSucceeds(setDoc(doc(owner, '
 await t('host sets a lock date in the future', assertSucceeds(setDoc(doc(owner, 'voice/config'), { singerLockAt: new Date(Date.now() + 86400000) }, { merge: true })));
 await t('before the lock, a singer can change their details', assertSucceeds(form({ song: 'Something else' })));
 await t('before the lock, a singer can add a photo', assertSucceeds(setDoc(doc(singer, 'voiceSingerPhotos/p9-1'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
+await t('a singer cannot add a second photo', assertFails(setDoc(doc(singer, 'voiceSingerPhotos/p9-2'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
 await t('host clears the lock date', assertSucceeds(setDoc(doc(owner, 'voice/config'), { singerLockAt: null }, { merge: true })));
 await t('with no lock date, a singer can change their details', assertSucceeds(form({ song: 'Toes' })));
 console.log(`${pass} passed, ${failN} failed`);
