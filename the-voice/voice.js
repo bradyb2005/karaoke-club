@@ -450,9 +450,9 @@ function finaleSlide() {
       <div class="fin-cup">${trophy}<span class="fin-rank">${PLACE[n].toUpperCase()}</span></div>${prize}
     </div>
     <div class="fin-winner${k ? (fresh === 0 ? ' pop' : '') : ' hidden'}">
-      ${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(p.name)}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
+      ${n === 1 && k ? '<div class="win-rays" aria-hidden="true"></div>' : ''}${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(p.name)}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
     </div>
-    ${n === 1 && k ? `<div class="win-rays" aria-hidden="true"></div><i class="confetti-mark" hidden></i>` : ''}
+    ${k && (n === 1 || fresh === 0) ? `<i class="confetti-mark" data-level="${n}" hidden></i>` : ''}
   </div>`;
 }
 // The winner's celebration, for as long as the slide is up: confetti cannons from both bottom corners, fireworks,
@@ -461,6 +461,8 @@ function startConfetti() {
   // The slide holds a marker; the canvas itself sits on <body> so the slide's shake and scene change can't shrink or box it in
   const mark = document.querySelector('#screen .confetti-mark');
   if (!mark || mark._running) return;
+  // 1st: non-stop for as long as the slide is up. 2nd: one big burst. 3rd: a smaller one.
+  const level = Number(mark.dataset.level) || 1, once = level > 1;
   mark._running = true;
   const c = document.createElement('canvas');
   c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
@@ -495,19 +497,21 @@ function startConfetti() {
     len: H * (0.1 + R() * 0.1), age: 0, life: 9 });
   const rain = (n) => { for (let i = 0; i < n; i++) piece(W * R(), -H * (0.02 + R() * 0.5), (R() - 0.5) * H * 0.1, H * (0.05 + R() * 0.15)); };
   // The opening blast
-  cannon(0, 200); cannon(1, 200); rain(160);
-  for (let i = 0; i < 4; i++) setTimeout(() => c.isConnected && firework(), 150 + i * 220);
-  for (let i = 0; i < 10; i++) streamer();
+  const blast = level === 1 ? 200 : level === 2 ? 130 : 70;
+  cannon(0, blast); cannon(1, blast); if (level === 1) rain(160);
+  for (let i = 0; i < (level === 1 ? 4 : level === 2 ? 2 : 0); i++) setTimeout(() => c.isConnected && firework(), 150 + i * 220);
+  for (let i = 0; i < (level === 1 ? 10 : level === 2 ? 6 : 3); i++) streamer();
   let last = performance.now(), tCannon = 1.2, tFire = 0.9, tStream = 0.5, side = 0;
   const frame = (now) => {
-    if (!mark.isConnected) { c.remove(); return; }
+    // 1st place's runs while its slide is up; a 2nd/3rd burst plays out to the end even if the slide redraws
+    if (once ? !P.length : !mark.isConnected) { c.remove(); return; }
     if (innerWidth !== W || innerHeight !== H) size();
     const dt = Math.min(50, now - last) / 1000; last = now;
-    // Keep it going
-    if ((tCannon -= dt) <= 0) { cannon(side ^= 1, 90); tCannon = 1.1 + R() * 0.6; }
-    if ((tFire -= dt) <= 0) { firework(); if (R() < 0.3) firework(); tFire = 0.55 + R() * 0.5; }
-    if ((tStream -= dt) <= 0) { streamer(); tStream = 0.35; }
-    if (P.length < 500) rain(10);
+    // Keep it going (1st place only)
+    if (!once && (tCannon -= dt) <= 0) { cannon(side ^= 1, 90); tCannon = 1.1 + R() * 0.6; }
+    if (!once && (tFire -= dt) <= 0) { firework(); if (R() < 0.3) firework(); tFire = 0.55 + R() * 0.5; }
+    if (!once && (tStream -= dt) <= 0) { streamer(); tStream = 0.35; }
+    if (!once && P.length < 500) rain(10);
     ctx.clearRect(0, 0, W, H);
     const s = H / 900, g = H * 1.15;
     for (let i = P.length - 1; i >= 0; i--) {

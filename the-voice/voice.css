@@ -1326,3 +1326,6 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 31vh; height: 31vh; }
 .fin-top.n5 .fin-name { font-size: 4vh; min-height: 1.2em; }
 .fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 16.5vh); align-content: center; gap: 2vh .4vw; }
+
+/* 1st place: the light rays sit behind the winner's picture, centred on it */
+.place-1 .fin-winner > .win-rays { right: auto; left: 50%; top: 31vh; margin: -60vh 0 0 -60vh; z-index: -1; }
