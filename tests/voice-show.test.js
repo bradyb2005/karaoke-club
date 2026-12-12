@@ -448,3 +448,36 @@ test('a walk-on start time can be typed as minutes:seconds or seconds', () => {
   assert.equal(L.parseClipTime('abc'), null);
   assert.equal(L.parseClipTime(''), null);
 });
+
+// ---------------------------------------------------------------- show order
+test('song lengths: the host\'s, else the one looked up, else a 4-minute estimate', () => {
+  const so = { lens: { a: 200 }, auto: { a: { secs: 150 }, b: { k: 'x', secs: 210 } } };
+  assert.deepEqual(L.songSecs(so, 'a'), { secs: 200, from: 'host' });
+  assert.deepEqual(L.songSecs(so, 'b'), { secs: 210, from: 'found' });
+  assert.deepEqual(L.songSecs(so, 'c'), { secs: L.UNKNOWN_SONG, from: 'guess' });
+  assert.equal(L.tempoSecs(220, 10), 200, '10% faster is shorter');
+  assert.equal(L.tempoSecs(180, -10), 200);
+  assert.equal(L.tempoSecs(180, 0), 180);
+});
+
+test('the schedule adds each transition, song and intermission in order', () => {
+  const so = { gap: 120, gaps: { b: 60 }, lens: { a: 200, b: 180, c: 240 }, breaks: { b: 15 } };
+  const { rows, end } = L.buildSchedule(['a', 'b', 'c'], so, 1000000);
+  assert.equal(rows[0].start, 1000000 + 120000, 'the first act waits one transition');
+  assert.equal(rows[0].end, rows[0].start + 200000);
+  assert.equal(rows[1].start, rows[0].end + 60000, "b's own transition");
+  assert.deepEqual(rows[1].brk, { mins: 15, start: rows[1].end, end: rows[1].end + 15 * 60000 });
+  assert.equal(rows[2].start, rows[1].brk.end + 120000, 'after the intermission, the default transition');
+  assert.equal(end, rows[2].end);
+  assert.equal(L.buildSchedule(['a'], {}).rows[0].gap, L.DEFAULT_GAP, '3 minutes unless changed');
+  assert.equal(L.buildSchedule(['a'], { gap: 0 }).rows[0].gap, 0, 'a zero transition is allowed');
+});
+
+test('ahead or behind schedule, to the nearest minute', () => {
+  assert.deepEqual(L.scheduleStatus(-45), { cls: 'ahead', text: '1 min ahead of schedule' });
+  assert.deepEqual(L.scheduleStatus(29), { cls: 'on', text: 'On schedule' });
+  assert.deepEqual(L.scheduleStatus(-29), { cls: 'on', text: 'On schedule' });
+  assert.deepEqual(L.scheduleStatus(150), { cls: 'behind', text: '3 min behind schedule' });
+  assert.equal(L.clock(185), '3:05');
+  assert.equal(L.clock(3725), '1:02:05');
+});

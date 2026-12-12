@@ -216,6 +216,45 @@ export function parseClipTime(v) {
   return Number.isFinite(secs) && secs >= 0 ? secs : null;
 }
 
+// ---------------------------------------------------------------- show order (schedule)
+// config.showOrder: { gap: default transition before each act (seconds), gaps: {pid: secs}, lens: {pid: secs} (the
+// host's song lengths), auto: {pid: {k, secs}} (looked up), breaks: {pid: minutes} (an intermission after that act) }
+export const DEFAULT_GAP = 180, UNKNOWN_SONG = 240;
+export const orderGap = (so = {}, id) => { const g = Number(so.gaps?.[id] ?? so.gap); return Number.isFinite(g) && g >= 0 ? g : DEFAULT_GAP; };
+// An act's song length: the host's, else the one looked up, else an estimate (4 minutes, the longest allowed)
+export function songSecs(so = {}, id) {
+  const own = Number(so.lens?.[id]), found = Number(so.auto?.[id]?.secs);
+  if (own > 0) return { secs: own, from: 'host' };
+  if (found > 0) return { secs: found, from: 'found' };
+  return { secs: UNKNOWN_SONG, from: 'guess' };
+}
+// A song at a different tempo: +10% is 10% faster, so shorter
+export const tempoSecs = (secs, tempo) => Math.round(secs / (1 + (Number(tempo) || 0) / 100));
+// Each act's planned start and end (ms from startMs, or from 0 with no start time), with any intermission after it
+export function buildSchedule(ids, so = {}, startMs = 0) {
+  let t = startMs || 0;
+  const rows = ids.map((id) => {
+    const gap = orderGap(so, id), song = songSecs(so, id);
+    const start = t + gap * 1000, end = start + song.secs * 1000;
+    const mins = Number(so.breaks?.[id]);
+    const brk = mins > 0 ? { mins, start: end, end: end + mins * 60000 } : null;
+    t = brk ? brk.end : end;
+    return { id, gap, ...song, start, end, brk };
+  });
+  return { rows, end: t };
+}
+// How far ahead or behind the show is, rounded to the nearest minute: delta = actual start − planned start (seconds)
+export function scheduleStatus(deltaSecs) {
+  const mins = Math.round(Math.abs(deltaSecs) / 60);
+  if (!mins) return { cls: 'on', text: 'On schedule' };
+  return deltaSecs < 0 ? { cls: 'ahead', text: `${mins} min ahead of schedule` } : { cls: 'behind', text: `${mins} min behind schedule` };
+}
+// "3:05" for 185 seconds; "1:02:05" past an hour
+export function clock(secs) {
+  const s = Math.max(0, Math.round(secs)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
 // ---------------------------------------------------------------- flags
 export const hasFlag = (t) => /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(t);
 export const codeToFlag = (code) => String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));

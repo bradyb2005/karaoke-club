@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=17';
+import * as L from './show-logic.js?v=18';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -370,6 +370,7 @@ const setLive = (data) => fs.setDoc(fs.doc(db, 'voice', 'live'), data, { merge: 
 const setConfig = (data) => fs.setDoc(fs.doc(db, 'voice', 'config'), data, { merge: true }).catch(fail("Couldn't save"));
 
 function startPerformer(pid) {
+  if (!(live.opened || []).includes(pid)) noteSchedule(pid); // the first time they go on, not when brought back
   const opened = [...new Set([...(live.opened || []), pid])];
   return setLive({ current: pid, phase: 'performing', opened, endsAt: null, resumeAt: null });
 }
@@ -736,7 +737,13 @@ function renderLive() {
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}<button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   }
-  const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(actName(next))} ▶</button>` : '';
+  // An intermission from the Show order tab after this act (or the last one, once the stage is cleared)
+  const dueId = cur ? cur.id : !onBreak() && !inFinale() ? (live.opened || []).at(-1) : null;
+  const dueMins = showSec && dueId && secret?.breakTaken !== dueId ? Number(config.showOrder?.breaks?.[dueId]) || 0 : 0;
+  const dueNow = dueMins > 0 && (!cur || phase === 'closed');
+  const nextBtn = next ? `<button class="btn ${(cur && phase !== 'closed') || dueNow ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(actName(next))} ▶</button>` : '';
+  const dueBtn = dueNow ? `<button class="btn primary" data-act="intermission" data-mins="${dueMins}" data-after="${esc(dueId)}" title="From the Show order tab">☕ Scheduled intermission (${dueMins} min)</button>` : '';
+  const dueNote = dueMins > 0 && !dueNow ? `<p class="sched-due">☕ The show order has a ${dueMins}-minute intermission after this singer.</p>` : '';
   const toPreshow = inFinale() ? '<button class="btn ghost" data-act="clear" title="Back to the show with an empty stage">End finale</button>'
     : cur || onBreak() ? `<button class="btn ghost" data-act="clear" title="The big screen shows the logo and who's next">${onBreak() ? 'End intermission' : 'Clear stage'}</button>` : '';
   const breakBtn = onBreak() || inFinale() || phase === 'voting' || !acts().length ? '' : `<span class="break-group"><button class="btn" data-act="intermission">Intermission ☕</button>
@@ -746,13 +753,14 @@ function renderLive() {
   setScene($('liveNow'), `<article class="card now">
       <div class="now-head">${modeSeg}
         ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onSingers() || onPrizes() || onJudges() || onBetween() || onScan() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
+        ${pre ? '' : schedPill()}
         <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
       </div>
       ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? esc(actName(cur)) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
-      ${pre ? '' : `<div class="actions sub-actions">${intro ? '' : showSec ? `${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
+      ${pre ? '' : `${showSec ? dueNote : ''}<div class="actions sub-actions">${intro ? '' : showSec ? `${dueBtn}${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
       ${musicRow()}
     </article>`, `${pre ? 'preshow' : inFinale() ? 'finale' : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? 'judges' : onScan() ? 'scan' : cur?.id || (intro ? 'intro' : 'empty')}|${phase}`, placeSegs);
   placeSegs();
@@ -877,7 +885,9 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'fin-back') finaleMove(-1);
   else if (act === 'intermission') {
     if (live.phase === 'voting' && !confirm('Voting is still open for the current singer. Close it and start the intermission?')) return;
-    setLive({ current: null, phase: 'intermission', endsAt: null, resumeAt: fs.Timestamp.fromMillis(Date.now() + breakMins * 60000),
+    const mins = Number(b.dataset.mins) || breakMins; // the show order's intermission, or the length typed here
+    if (b.dataset.after) fs.setDoc(fs.doc(db, 'voice', 'secret'), { breakTaken: b.dataset.after }, { merge: true }).catch(() => {});
+    setLive({ current: null, phase: 'intermission', endsAt: null, resumeAt: fs.Timestamp.fromMillis(Date.now() + mins * 60000),
       soundAt: fs.Timestamp.now() });
   } else if (act === 'sound') {
     setLive({ soundAt: fs.Timestamp.now() });
@@ -2318,7 +2328,7 @@ async function restoreSetup() {
 }
 
 // Host tabs: the open tab is remembered, so a reload comes back to it
-const HOST_TABS = ['live', 'results', 'audience', 'singers', 'judges', 'audio', 'setup'];
+const HOST_TABS = ['live', 'results', 'audience', 'singers', 'judges', 'audio', 'order', 'setup'];
 function showTab(name) {
   tab = HOST_TABS.includes(name) ? name : 'live';
   localStorage.setItem('voice-host-tab', tab);
@@ -2346,10 +2356,114 @@ function renderHost() {
   renderResults();
   renderAudience();
   renderAudio();
+  renderOrder();
   // Don't rebuild the setup form while someone is typing in it (a focused button, like a photo's ✕, doesn't count)
   const a = document.activeElement;
   if (!dragRow && !(inSetup(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) renderSetup();
 }
+
+// ---------------------------------------------------------------- show order (host)
+// The running order (from Performers) with each song's length, the transitions between singers and any intermissions,
+// timed from the show's start. Saved in config.showOrder (see show-logic.js). Song lengths are looked up here: KaraFun
+// songs from MusicBrainz (at the singer's tempo), uploaded backing tracks from the file. A host can type their own.
+const showOrder = () => config.showOrder || {};
+const saveOrder = (data) => setConfig({ showOrder: data });
+const orderSchedule = () => L.buildSchedule(acts().map((p) => p.id), showOrder(), showMs() || 0);
+// What an act's song length depends on, so it's looked up again when that changes
+function lenSource(p) {
+  const d = singerDetails[p.id] || {};
+  if (d.karafun === SQ.karafun[1] && /^https?:\/\//i.test(d.trackLink || '')) return { k: `track|${d.trackName || d.trackLink}`, url: d.trackLink };
+  const song = String(d.song || p.song || '').trim(), artist = String(d.artist || p.artist || '').trim();
+  return song && artist ? { k: `kf|${song}|${artist}|${tempoNum(d.tempo)}`.toLowerCase(), song, artist, tempo: tempoNum(d.tempo) } : null;
+}
+const lenTried = new Set();
+let lenBusy = false;
+async function ensureLengths() {
+  if (lenBusy || !isOwner()) return;
+  const todo = acts().map((p) => ({ p, src: lenSource(p) })).filter(({ p, src }) => src && showOrder().auto?.[p.id]?.k !== src.k && !lenTried.has(`${p.id}|${src.k}`));
+  if (!todo.length) return;
+  lenBusy = true;
+  try {
+    for (const { p, src } of todo) {
+      lenTried.add(`${p.id}|${src.k}`);
+      let secs;
+      if (src.url) {
+        secs = await new Promise((res) => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => res(Number.isFinite(a.duration) ? Math.round(a.duration) : undefined); a.onerror = () => res(undefined); a.src = src.url; setTimeout(() => res(undefined), 15000); });
+      } else {
+        const found = await musicBrainzLength(src.song, src.artist);
+        secs = found == null ? found : L.tempoSecs(found, src.tempo);
+      }
+      if (secs !== undefined) await saveOrder({ auto: { [p.id]: { k: src.k, secs: secs || 0 } } }); // 0: not found, so it isn't asked again
+    }
+  } finally { lenBusy = false; }
+}
+// Host only: how far ahead or behind the show is, checked when each singer first goes on stage
+function noteSchedule(pid) {
+  const ms = showMs();
+  if (!ms) return;
+  const row = L.buildSchedule(acts().map((p) => p.id), showOrder(), ms).rows.find((r) => r.id === pid);
+  if (row) fs.setDoc(fs.doc(db, 'voice', 'secret'), { sched: { pid, delta: Math.round((Date.now() - row.start) / 1000) } }, { merge: true }).catch(() => {});
+}
+function schedPill() {
+  const s = secret?.sched;
+  if (!s || !(live.opened || []).includes(s.pid) || !perfById(s.pid)) return '';
+  const st = L.scheduleStatus(s.delta);
+  return `<span class="sched-pill sched-${st.cls}" title="Checked when ${esc(actName(perfById(s.pid)))} went on stage (${Math.abs(s.delta)} seconds ${s.delta < 0 ? 'early' : 'late'})">${st.text}</span>`;
+}
+function renderOrder() {
+  const el = $('tab-order');
+  if (!el || el.hidden || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // not under someone typing
+  ensureLengths();
+  const so = showOrder(), ms = showMs(), { rows, end } = orderSchedule(), list = acts();
+  const at = (t) => (ms ? clockAt(t) : `+${L.clock(t / 1000)}`);
+  const gapDefault = L.orderGap({ gap: so.gap }, '');
+  const from = (r) => (r.from === 'host' ? 'yours' : r.from === 'found' ? (lenSource(perfById(r.id))?.url ? 'from the backing track' : 'from MusicBrainz') : so.auto?.[r.id] ? 'not found: a guess' : lenSource(perfById(r.id)) ? 'looking it up…' : 'no song yet: a guess');
+  const body = rows.map((r, i) => {
+    const p = perfById(r.id), own = so.lens?.[r.id] > 0, ownGap = so.gaps?.[r.id] != null;
+    const brk = r.brk
+      ? `<li class="order-break"><span class="o-time">${at(r.brk.start)}</span><b>☕ Intermission</b>
+          <label class="o-in"><input type="number" min="1" max="180" step="1" data-so="brk" data-id="${esc(r.id)}" value="${r.brk.mins}" aria-label="Intermission length in minutes"> min</label>
+          <span class="muted small">until ${at(r.brk.end)}</span><button class="btn sm ghost" data-so-del="${esc(r.id)}">Remove</button></li>`
+      : i < rows.length - 1 ? `<li class="order-add"><button class="btn sm ghost" data-so-add="${esc(r.id)}">+ Intermission</button></li>` : '';
+    return `<li class="order-gap"><label class="o-in">Transition <input type="text" inputmode="decimal" maxlength="5" data-so="gap" data-id="${esc(r.id)}" value="${ownGap ? L.clock(r.gap) : ''}" placeholder="${L.clock(gapDefault)}" aria-label="Transition before ${esc(p.name)}, m:ss"></label>${ownGap ? '<span class="muted small">changed</span>' : ''}</li>
+      <li class="order-row"><span class="o-time">${at(r.start)}</span>${actAvatar(p, 'sm')}
+        <span class="o-who"><b>${i + 1}. ${esc(actName(p))}</b>${p.song ? `<span class="muted small">“${esc(p.song)}”${p.artist ? ` · ${esc(p.artist)}` : ''}</span>` : ''}</span>
+        <label class="o-in o-len">Song <input type="text" inputmode="decimal" maxlength="5" data-so="len" data-id="${esc(r.id)}" value="${own ? L.clock(r.secs) : ''}" placeholder="${L.clock(r.secs)}" aria-label="Song length for ${esc(p.name)}, m:ss"></label>
+        <span class="muted small o-from">${from(r)}</span></li>${brk}`;
+  }).join('');
+  const html = `<article class="card order-card">
+      <div class="order-head"><h2>Show order</h2>${schedPill()}</div>
+      <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b>` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.clock(end / 1000)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
+      <label class="o-in o-default">Transition between singers <input type="text" inputmode="decimal" maxlength="5" data-so="gapAll" value="${L.clock(gapDefault)}" aria-label="Default transition between singers, m:ss"></label>
+      <p class="hint">The order comes from <b>Performers</b>. Type times as <b>3:30</b> (or <b>3.5</b> minutes); clear a box to go back to the default or the looked-up length. While the show runs, the status up top checks the schedule each time a singer goes on stage.</p>
+      ${list.length ? `<ol class="order-list">${body}<li class="order-end"><span class="o-time">${at(end)}</span><span class="muted">Last song ends (then the results finale)</span></li></ol>` : '<p class="muted">Add your performers in <b>Performers</b> first.</p>'}
+    </article>`;
+  setHtml(el, html);
+}
+$('tab-order').addEventListener('change', (e) => {
+  const t = e.target.closest('input[data-so]');
+  if (!t) return;
+  const id = t.dataset.id, v = t.value.trim(), kind = t.dataset.so;
+  if (kind === 'brk') {
+    const n = Math.round(Number(v));
+    if (!(n >= 1 && n <= 180)) { notice('An intermission is 1 to 180 minutes.', 'err', 3000); return renderOrder(); }
+    saveOrder({ breaks: { [id]: n } });
+  } else {
+    const secs = v === '' ? null : L.parseBreakLeft(v);
+    if (v !== '' && secs == null) { notice('Type a time like 3:30 (or 3.5 minutes).', 'err', 3000); t.blur(); return renderOrder(); }
+    if (kind === 'gapAll') saveOrder({ gap: secs ?? L.DEFAULT_GAP });
+    else if (kind === 'gap') saveOrder({ gaps: { [id]: secs == null ? fs.deleteField() : secs } });
+    else if (kind === 'len') saveOrder({ lens: { [id]: secs ? secs : fs.deleteField() } });
+  }
+  t.blur();
+});
+$('tab-order').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-so]')) e.target.blur(); });
+$('tab-order').addEventListener('focusout', () => setTimeout(() => { if (!$('tab-order').contains(document.activeElement)) renderOrder(); }, 0));
+$('tab-order').addEventListener('click', (e) => {
+  const add = e.target.closest('[data-so-add]'), del = e.target.closest('[data-so-del]');
+  if (add) saveOrder({ breaks: { [add.dataset.soAdd]: cleanBreakMins(breakMins) || 15 } });
+  if (del) saveOrder({ breaks: { [del.dataset.soDel]: fs.deleteField() } });
+});
 
 // ---------------------------------------------------------------- audio balance (host)
 function audioClips() {
@@ -3126,8 +3240,8 @@ function scheduleLength() {
   out.textContent = '';
   lengthTimer = setTimeout(() => lookUpLength(song, artist, key), 900); // wait until they stop typing
 }
-async function lookUpLength(song, artist, key) {
-  let sec = null;
+// The original recording's length in seconds, null if MusicBrainz doesn't know it, undefined if it couldn't be asked
+async function musicBrainzLength(song, artist) {
   for (let tries = 0; tries < 3; tries++) {
     const wait = lengthLastAt + 1100 - Date.now(); // MusicBrainz allows about one lookup a second
     if (wait > 0) await new Promise((res) => setTimeout(res, wait));
@@ -3135,12 +3249,15 @@ async function lookUpLength(song, artist, key) {
     try {
       const res = await fetch(musicBrainzUrl(song, artist), { headers: { Accept: 'application/json' } });
       if (res.status === 503) { await new Promise((r2) => setTimeout(r2, 1500)); continue; }
-      if (!res.ok) break;
-      sec = pickLength((await res.json()).recordings, song, artist);
-      lengthCache.set(key, sec);
-      break;
-    } catch { break; } // offline or blocked: say nothing
+      if (!res.ok) return undefined;
+      return pickLength((await res.json()).recordings, song, artist);
+    } catch { return undefined; } // offline or blocked
   }
+  return undefined;
+}
+async function lookUpLength(song, artist, key) {
+  const found = await musicBrainzLength(song, artist), sec = found ?? null;
+  if (found !== undefined) lengthCache.set(key, sec);
   const f = $('sform');
   if (f.elements.song && `${f.elements.song.value.trim()}|${f.elements.artist.value.trim()}`.toLowerCase() === key) $('kfLength').textContent = lengthWarning(sec);
 }
