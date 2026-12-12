@@ -258,7 +258,8 @@
   </footer>
 </div>
 <script>
-  // Bokeh dots down both edges: long and short strips in a random mix, flipped at random, on each load
+  // Bokeh dots down both edges: long and short strips in a random mix, flipped at random, end to end so each edge is
+  // one continuous trail (they all bob together so no gaps open up)
   (function () {
     var box = document.querySelector('.doodles');
     var PIECES = [['bokeh-long', 1014 / 180], ['bokeh-small', 382 / 180]]; // name, height ÷ width
@@ -266,12 +267,12 @@
     function make(h) {
       var out = [];
       ['l', 'r'].forEach(function (side, si) {
-        var y = si ? 220 : 40;
-        while (y < h - 120) {
+        var y = si ? -Math.round(Math.random() * 120) : 0, x = Math.round(Math.random() * 20);
+        while (y < h) {
           var p = PIECES[Math.random() < .45 ? 0 : 1];
-          out.push({ side: side, name: p[0], ratio: p[1], y: y, x: Math.round(Math.random() * 28),
-            fx: Math.random() < .5 ? -1 : 1, fy: Math.random() < .5 ? -1 : 1, d: -(Math.random() * 7).toFixed(1) });
-          y += 64 * p[1] + 90 + Math.random() * 180; // gaps measured at the 64px size; they stretch with it
+          out.push({ side: side, name: p[0], ratio: p[1], y: y, x: x,
+            fx: Math.random() < .5 ? -1 : 1, fy: Math.random() < .5 ? -1 : 1, d: 0 });
+          y += Math.round(64 * p[1]) - 6; // measured at the 64px size, stretches with it; a slight overlap hides the seam
         }
       });
       return out;
@@ -282,7 +283,7 @@
       box.style.height = h + 'px';
       if (!plan || plan.h < h) plan = { h: h, items: make(h) };
       var w = document.querySelector('.doodle') ? document.querySelector('.doodle').offsetWidth : 64, k = (w || 64) / 64;
-      box.innerHTML = plan.items.filter(function (it) { return it.y * k < h - 60; }).map(function (it) {
+      box.innerHTML = plan.items.filter(function (it) { return it.y * k < h; }).map(function (it) {
         return '<img class="doodle ' + it.side + '" src="img/' + it.name + '.png" alt="" style="top:' + Math.round(it.y * k) +
           'px; --x:' + it.x + 'px; --fx:' + it.fx + '; --fy:' + it.fy + '; --d:' + it.d + 's">';
       }).join('');
