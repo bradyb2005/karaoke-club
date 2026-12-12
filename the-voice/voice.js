@@ -3700,18 +3700,21 @@ function singerSlide(cur, phase) {
     cur.artist && ['person', cur.artist],
     cur.hometown && ['pin', placeWithFlag(cur)],
   ].filter(Boolean);
-  const nameSize = Math.min(9.5, Math.max(7, 145 / Math.max(8, cur.name.length))); // long names start smaller; fitSlide() does the rest
+  const nameSize = 0.7 * Math.min(9.5, Math.max(7, 145 / Math.max(8, cur.name.length))); // long names start smaller; fitSlide() does the rest
   const pic = photo(cur.id);
-  let foot;
+  // Straight under the heading: "Vote now on your phone" with the timer and votes under it, or "Voting closed"
+  const votes = `${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'}`;
+  let call;
   if (phase === 'voting') {
-    foot = `<div class="slide-vote"><span class="pulse vote-wave" aria-label="Vote now on your phone">${voteWave('Vote now on your phone')}</span>
-      ${live.endsAt ? '<span class="countdown" data-countdown></span>' : ''}
-      <span class="votes-in">${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'} in</span></div>`;
+    call = `<div class="slide-vote"><span class="pulse vote-wave" aria-label="Vote now on your phone">${voteWave('Vote now on your phone')}</span>
+      <div class="vote-sub">${live.endsAt ? '<span class="countdown" data-countdown></span>' : ''}<span class="votes-in">${votes} in</span></div></div>`;
   } else if (phase === 'closed') {
-    foot = `<div class="slide-vote quiet">Voting closed · thanks for voting! · ${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'} total</div>`;
-  } else foot = followFoot();
-  return `<div class="slide">
+    call = `<div class="slide-vote quiet"><span>Voting closed · thanks for voting!</span><span class="vote-total">${votes} total</span></div>`;
+  } else call = followFoot();
+  // The bottom strip is kept free for the "Now playing" bar
+  return `<div class="slide singer">
     <h2 class="slide-num">Performance #${perfNumber(cur.id)}:</h2>
+    <div class="slide-call">${call}</div>
     <div class="slide-body">
       <div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(cur.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
       <div class="slide-info">
@@ -3719,7 +3722,7 @@ function singerSlide(cur, phase) {
         <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span class="dash">-</span><span>${keepFlag(text)}</span></li>`).join('')}</ul>
       </div>
     </div>
-    <div class="slide-foot">${foot}</div>
+    <div class="np-room"></div>
   </div>`;
 }
 
@@ -4083,11 +4086,13 @@ function showNowPlaying() {
   // Only on the title page, the intermission and the finale's thank-you slide: never over a singer, the singers slide or the results
   const steps = inFinale() ? finaleSteps() : null;
   const onThanks = !!steps && steps[Math.min(live.step || 0, steps.length - 1)] === 'thanks';
-  const on = !!np?.playing && isOwner() && !live.current && !onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks);
+  const singer = !!live.current && !inFinale();
+  const on = !!np?.playing && isOwner() && (singer || (!onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks)));
   el.classList.toggle('on', on);
-  // The big card on the welcome slide and between singers; a small strip on the other pre-show slides
+  // The big card on the welcome slide and between singers; a small strip on the other pre-show slides;
+  // a wide bar centred at the bottom of a singer's slide
   const cid = on && onCycle() ? cycleNow().id : '';
-  el._compact = !!cid && cid !== 'welcome';
+  el._compact = singer ? 'wide' : !!cid && cid !== 'welcome' ? 'compact' : '';
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
   el.classList.toggle('fading', on && !!np?.fading && !fadingIn);
@@ -4109,8 +4114,9 @@ function showNowPlaying() {
 function npSize() {
   const el = $('nowPlaying');
   // Big → strip starts with the slide change (the card has its own live layer then); strip → big waits for the new slide
-  if (!el || (npHold && !el._compact) || el.classList.contains('compact') === !!el._compact) return;
-  const swap = () => { el.classList.toggle('compact', !!el._compact); npMarquee(el); npFit(el); };
+  const mode = () => (el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '');
+  if (!el || (npHold && !el._compact) || mode() === el._compact) return;
+  const swap = () => { el.classList.toggle('compact', el._compact === 'compact'); el.classList.toggle('wide', el._compact === 'wide'); npMarquee(el); npFit(el); };
   el._morph?.forEach((a) => a.cancel());
   const parts = [...el.children];
   if (!canAnimate || !el.classList.contains('on') || document.hidden) { el._morph = null; parts.forEach((p) => { p.style.opacity = ''; }); return swap(); }
@@ -4151,8 +4157,9 @@ const NP_BLOCKERS = '#screen img, #screen h1, #screen h2, #screen p, #screen .sl
 function npFit(el = $('nowPlaying')) {
   if (!el?.classList.contains('on')) return;
   // About to reshape (big card → strip after a slide change): don't shrink the old size first; npSize fits it once it's changed
-  if (el.classList.contains('compact') !== !!el._compact) return;
+  if ((el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '') !== el._compact) return;
   el.classList.remove('blocked');
+  if (el.classList.contains('wide')) return; // the singer's slide keeps its bottom strip free for it
   const range = document.createRange();
   const rects = [];
   for (const b of document.querySelectorAll(NP_BLOCKERS)) {
