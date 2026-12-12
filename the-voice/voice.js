@@ -419,12 +419,13 @@ function finaleSlide() {
   const foot = `<div class="slide-foot">${followFoot()}</div>`;
   if (step === 'st') {
     const list = secret.finale.thanks || [];
-    const card = (x, cls) => (x ? `<div class="st-card ${cls}">${photo(`ft-${x.id}`) ? `<img class="st-pic" src="${photo(`ft-${x.id}`)}" alt="">` : ''}
-      <h1 class="st-title">${esc(x.title)}</h1>${x.sub ? `<p class="st-sub">${esc(x.sub)}</p>` : ''}</div>` : '');
+    // Picture on the left, name (a word per line) and the line under it on the right, the pair centred
+    const card = (x, cls) => (x ? `<div class="st-card ${cls}${photo(`ft-${x.id}`) ? ' has-pic' : ''}">${photo(`ft-${x.id}`) ? `<img class="st-pic" src="${photo(`ft-${x.id}`)}" alt="">` : ''}
+      <div class="st-text"><h1 class="st-title">${esc(x.title)}</h1>${x.sub ? `<p class="st-sub">${esc(x.sub)}</p>` : ''}</div></div>` : '');
     // The heading stays put; the last person fades away as the next one stomps in
     return `<div class="slide fin fin-st${entering ? ' enter' : ''}">
       <h2 class="fin-head st-head">But first,<br>some special thanks:</h2>
-      <div class="st-stage${fresh >= 0 ? ' stomped' : ''}">${fresh >= 1 ? card(list[fresh - 1], 'out') : ''}${k ? card(list[k - 1], fresh === k - 1 ? 'stomp' : '') : ''}</div>${foot}</div>`;
+      <div class="st-stage${fresh >= 0 ? ' stomped' : ''}">${fresh >= 1 ? card(list[fresh - 1], 'out') : ''}${k ? card(list[k - 1], fresh === k - 1 ? 'stomp' : '') : ''}</div></div>`;
   }
   if (step === 'soon' || step === 'thanks') {
     return `<div class="slide fin fin-${step}${entering ? ' enter' : ''}"><div class="fin-center">
