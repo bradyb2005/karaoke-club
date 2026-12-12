@@ -1315,3 +1315,10 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* Special thanks: the stomp ring can spread past the slide area to the screen edges (the page itself still never scrolls) */
 .finale-mode main:has(.fin-st) { overflow: visible; }
+
+/* Top 10: bigger pictures, packed closer together, using the room down to the bottom */
+.fin-top.n10 { padding-bottom: 1.5vh; }
+.fin-top.n10 .fin-grid { grid-template-columns: repeat(5, min(33vh, 17.6vw)); gap: 1.5vh .6vw; margin-top: 1vh; align-content: space-evenly; }
+.fin-top.n10 .avatar.fin-pic, .fin-top.n10 .fin-pic.q { width: min(33vh, 17.6vw); height: min(33vh, 17.6vw); font-size: 9vh; }
+.fin-top.n10 .fin-cell { gap: .8vh; }
+.fin-top.n10 .fin-name { min-height: 1.2em; }
