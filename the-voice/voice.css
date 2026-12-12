@@ -1359,7 +1359,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 /* ---------- A singer's slide: "Vote now on your phone" straight under the heading, the singer 30% smaller below it,
    and a strip kept free at the bottom for the wide "Now playing" bar */
 .slide.singer { padding-bottom: 2.5vh; }
-.slide-call { display: flex; justify-content: center; min-height: 8vh; margin-bottom: 1.5vh; }
+.slide-call { display: flex; justify-content: center; min-height: 8vh; margin: 5vh 0 1.5vh; } /* down a little from the heading */
 .singer .slide-vote { flex-direction: column; gap: 1.2vh; }
 .singer .slide-vote .vote-wave { font-size: 6.4vh; margin-right: 0; }
 .vote-sub { display: flex; align-items: center; gap: 3.5vh; }
@@ -1367,9 +1367,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .singer .slide-vote .votes-in { font-size: 3.8vh; }
 .singer .slide-vote.quiet { font-size: 4.6vh; gap: .8vh; }
 .singer .slide-vote .vote-total { font-size: 3.8vh; }
-.singer .slide-photo { width: 38vh; height: 38vh; }
-.singer .slide-photo span { font-size: 11vh; }
-.singer .slide-info { max-width: calc(90vw - 38vh - 4.5vw); } /* the words keep the same room to run across */
+.singer .slide-photo { width: 33vh; height: 33vh; } /* a little smaller, to make room for the vote call above */
+.singer .slide-photo span { font-size: 9.5vh; }
+.singer .slide-info { max-width: calc(90vw - 33vh - 4.5vw); } /* the words keep the same room to run across */
 .singer .slide-name { margin-bottom: 1.75vh; }
 .singer .slide-info li { font-size: calc(5.75vh * var(--fit)); }
 .np-room { flex: none; height: 15.2vh; } /* room for the wide Now playing bar (12.65vh) */
