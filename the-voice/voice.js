@@ -372,6 +372,8 @@ const ranking = () => L.ranking(performers(), live.opened || [], scoreFor);
 const buildFinale = () => L.buildFinale(performers().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
 const finaleSteps = () => L.finaleSteps(secret?.finale);
+// The finale's first slide, "Results coming shortly"
+const finaleSoon = () => inFinale() && finaleSteps()[live.step || 0] === 'soon';
 // Special thanks for the finale (Setup → Results finale), kept with the ranking when the finale starts
 const finThanks = () => (config.finThanks || []).filter((x) => String(x.title || '').trim()).map((x) => ({ id: x.id, title: x.title.trim(), sub: String(x.sub || '').trim() }));
 const finaleItems = (step) => L.finaleItems(secret?.finale, step);
@@ -3887,7 +3889,7 @@ function renderScreen() {
   const cyc = onCycle() ? cycleNow() : null;
   el._cycle = cyc?.id || '';
   // The check-in box tucks into the top corner (and steps aside for the results finale)
-  const join = cyc ? (cyc.id === 'scan' ? '' : cycleJoin()) : onBetween() ? cycleJoin() : config.joinOpen && code && !finale && !onSingers() && !onPrizes() && !onJudges() ? `<aside class="join-box corner">
+  const join = cyc ? (cyc.id === 'scan' ? '' : cycleJoin()) : onBetween() || finaleSoon() ? cycleJoin() : config.joinOpen && code && !finale && !onSingers() && !onPrizes() && !onJudges() ? `<aside class="join-box corner">
       <div class="qr">${qrSvg(joinUrl(code))}</div>
       <div><span class="k">Code</span><div class="code">${esc(code)}</div>
       ${rotating() ? '<div class="rotate-bar"><span data-rotate-bar></span></div>' : ''}</div>
@@ -4096,13 +4098,15 @@ function showNowPlaying() {
   // Only on the title page, the intermission and the finale's thank-you slide: never over a singer, the singers slide or the results
   const steps = inFinale() ? finaleSteps() : null;
   const onThanks = !!steps && steps[Math.min(live.step || 0, steps.length - 1)] === 'thanks';
+  const soon = finaleSoon(); // "Results coming shortly": the small strip, top left
   const singer = !!live.current && !inFinale();
-  const on = !!np?.playing && isOwner() && (singer || (!onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks)));
+  const on = !!np?.playing && isOwner() && (singer || (!onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon)));
   el.classList.toggle('on', on);
   // The big card on the welcome slide and between singers; a small strip on the other pre-show slides;
   // a wide bar centred at the bottom of a singer's slide
   const cid = on && onCycle() ? cycleNow().id : '';
-  el._compact = singer ? 'wide' : !!cid && cid !== 'welcome' ? 'compact' : '';
+  el._compact = singer ? 'wide' : soon || (!!cid && cid !== 'welcome') ? 'compact' : '';
+  el.classList.toggle('top', soon);
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
   el.classList.toggle('fading', on && !!np?.fading && !fadingIn);

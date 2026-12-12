@@ -1366,3 +1366,6 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 /* Audience tab: how long each code lasts */
 .code-secs { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .code-secs input { width: 72px; }
+
+/* "Results coming shortly": the small Now playing strip sits top left, the check-in code top right */
+.np.compact.top { bottom: auto; top: 2.5vh; }
