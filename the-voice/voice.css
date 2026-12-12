@@ -1359,9 +1359,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 /* ---------- A singer's slide: "Vote now on your phone" straight under the heading, the singer 30% smaller below it,
    and a strip kept free at the bottom for the wide "Now playing" bar */
 .slide.singer { padding-bottom: 2.5vh; }
-.slide-call { display: flex; justify-content: center; min-height: 8vh; margin: 5vh 0 1.5vh; } /* down a little from the heading */
+.slide-call { display: flex; justify-content: center; min-height: 8vh; margin-bottom: 1.5vh; }
 .singer .slide-vote { flex-direction: column; gap: 1.2vh; }
-.singer .slide-vote .vote-wave { font-size: 6.4vh; margin-right: 0; }
+.singer .slide-vote .vote-wave { font-size: 6.4vh; margin-right: 0; position: relative; top: 2.5vh; } /* just the words, a bit lower: nothing else moves */
 .vote-sub { display: flex; align-items: center; gap: 3.5vh; }
 .singer .slide-vote .countdown { font-size: 6.4vh; }
 .singer .slide-vote .votes-in { font-size: 3.8vh; }
