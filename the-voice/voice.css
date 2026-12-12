@@ -187,7 +187,25 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--red); marg
 .pick.mid { color: #fff; }
 .jcard.unscored .picker-wrap::before { background: var(--card2); box-shadow: 0 0 0 1px var(--line); }
 .jcard.unscored .pick { color: var(--muted); }
-.jcard.locked .picker { pointer-events: none; overflow: hidden; }
+.jcard.locked .picker { pointer-events: none; overflow: hidden; filter: saturate(.4) brightness(.7); }
+/* Locked: two chains cross the numbers and a padlock drops onto them */
+.picker-wrap { position: relative; }
+.chains { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; border-radius: 12px; }
+.chain { position: absolute; left: -6%; right: -6%; top: 50%; height: 16px; margin-top: -8px;
+  background: radial-gradient(ellipse 9px 6px at 50% 50%, transparent 52%, #c9ccd3 56%, #8d929c 72%, transparent 76%) 0 0 / 22px 16px repeat-x;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); animation: chain-in .5s cubic-bezier(.2, .8, .3, 1) both; }
+.chain.c1 { transform: rotate(9deg); }
+.chain.c2 { transform: rotate(-9deg); animation-delay: .12s; }
+.padlock { position: absolute; left: 50%; top: 50%; font-size: 34px; line-height: 1; transform: translate(-50%, -50%);
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .8)); animation: padlock-in .55s .3s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes chain-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes padlock-in { from { opacity: 0; transform: translate(-50%, -160%) scale(.6); } }
+/* The lock banner drops in from the top of the screen */
+.lock-banner { position: fixed; left: 50%; top: 12px; z-index: 60; max-width: calc(100vw - 24px); padding: 12px 18px; border-radius: 14px;
+  background: #2a1016; border: 1px solid rgba(255, 196, 0, .45); color: #fff; font-weight: 600; box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+  transform: translate(-50%, calc(-100% - 20px)); transition: transform .45s cubic-bezier(.2, .9, .3, 1.15); }
+.lock-banner.in { transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .chain, .padlock { animation: none; } .lock-banner { transition: none; } }
 .jscore-input { width: 88px; flex: 0 0 88px; text-align: center; font-size: 28px; font-weight: 900; font-style: italic; color: var(--gold);
   padding: 8px 4px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .jscore-input::-webkit-outer-spin-button, .jscore-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -1127,3 +1145,11 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .name-link { all: unset; cursor: pointer; border-radius: 4px; }
 .name-link:hover b, .name-link:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
 .name-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Audience: a comment on the singer they voted for */
+.vote-comment { margin-top: 12px; display: grid; gap: 8px; }
+.vote-comment textarea { width: 100%; resize: vertical; }
+/* Host: audience comments on a singer */
+.comment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.comment-list li { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(255, 255, 255, .04)); }
+.comment-list p { margin: 4px 0 0; white-space: pre-wrap; }

@@ -53,6 +53,8 @@ await t('vote for other performer fails', assertFails(vote(aud, 'aud1', 'p2', 8)
 await t('not checked in cannot vote', assertFails(vote(aud2, 'aud2', 'p1', 8)));
 await t('vote as someone else fails', assertFails(setDoc(doc(aud, 'voiceVotes', 'p1_aud2'), { pid: 'p1', uid: 'aud2', score: 5, at: serverTimestamp() })));
 await t('client time fails', assertFails(vote(aud, 'aud1', 'p1', 5, { at: Timestamp.fromMillis(Date.now()) })));
+await t('audience adds a comment to their vote', assertSucceeds(updateDoc(doc(aud, 'voiceVotes/p1_aud1'), { comment: 'Loved it!', at: serverTimestamp() })));
+await t('audience comment over 300 characters fails', assertFails(updateDoc(doc(aud, 'voiceVotes/p1_aud1'), { comment: 'x'.repeat(301), at: serverTimestamp() })));
 await t('read own vote', assertSucceeds(getDoc(doc(aud, 'voiceVotes/p1_aud1'))));
 await t('read own missing vote', assertSucceeds(getDoc(doc(aud, 'voiceVotes/p2_aud1'))));
 await t('cannot read others vote', assertFails(getDoc(doc(aud2, 'voiceVotes/p1_aud1'))));
@@ -78,6 +80,8 @@ await t('audience cannot read judge score', assertFails(getDoc(doc(aud, 'voiceJu
 await setDoc(doc(owner, 'voice/config'), { judgingLocked: true }, { merge: true });
 await t('locked: judge cannot change', assertFails(js(judge, 'j1', 'judge1@example.com', 'p1', 2)));
 await t('locked: judge cannot delete', assertFails(deleteDoc(doc(judge, 'voiceJudgeScores/p1_j1'))));
+await t('locked: judge can still change their note', assertSucceeds(updateDoc(doc(judge, 'voiceJudgeScores/p1_j1'), { note: 'Great pitch', at: serverTimestamp() })));
+await t('locked: judge cannot change the score with the note', assertFails(updateDoc(doc(judge, 'voiceJudgeScores/p1_j1'), { note: 'x', score: 3, at: serverTimestamp() })));
 await setDoc(doc(owner, 'voice/config'), { judgeEmails: [] }, { merge: true });
 await setDoc(doc(owner, 'voice/config'), { judgingLocked: false }, { merge: true });
 await t('removed judge cannot score', assertFails(js(judge, 'j1', 'judge1@example.com', 'p1', 2)));

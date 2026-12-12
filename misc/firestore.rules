@@ -87,8 +87,9 @@ service cloud.firestore {
       // Checked-in audience, and singers (on everyone but themselves)
       allow create, update: if ((isVoiceAudience() && !isVoiceSinger()) || (isVoiceSinger() && request.resource.data.pid != singerPid()))
         && voteId == request.resource.data.pid + '_' + request.auth.uid
-        && request.resource.data.keys().hasOnly(['pid', 'uid', 'score', 'at'])
+        && request.resource.data.keys().hasOnly(['pid', 'uid', 'score', 'comment', 'at'])
         && request.resource.data.uid == request.auth.uid
+        && (!('comment' in request.resource.data) || (request.resource.data.comment is string && request.resource.data.comment.size() <= 300))
         && request.resource.data.score is int
         && request.resource.data.score >= 1 && request.resource.data.score <= 10
         && request.resource.data.at == request.time
@@ -115,7 +116,9 @@ service cloud.firestore {
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
         && request.resource.data.at == request.time
         && request.resource.data.pid in voiceDoc('live').get('opened', [])
-        && voiceDoc('config').get('judgingLocked', false) != true;
+        && (voiceDoc('config').get('judgingLocked', false) != true
+          // once scoring is locked, a judge can still change the note on a score they'd already given
+          || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'at'])));
       // Test data: the host may add pretend scores from "test-" judges
       allow create, update: if isVoiceHost() && scoreId.matches('^[A-Za-z0-9]+_test-[a-z0-9-]+$');
       allow delete: if isVoiceHost()

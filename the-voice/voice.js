@@ -55,6 +55,7 @@ let user = null;
 let config = {}, live = {}, secret = null;
 // Host only
 let audience = [], votes = [], jscores = [];
+let myComments = {}; // audience/singer: { pid: their comment on that singer }
 // Judge / audience: their own docs
 let myJoin = undefined; // undefined = loading, null = not checked in
 let myVotes = {}; // pid -> score
@@ -343,6 +344,14 @@ function openVoting() {
   return setLive({ phase: 'voting', endsAt: voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null });
 }
 const closeVoting = () => setLive({ phase: 'closed', endsAt: null });
+// Host, while voting is open: the countdown restarts from any number of seconds (0 takes the timer away)
+function setTimeLeft() {
+  const input = $('setLeft'), n = cleanVoteSecs(input?.value);
+  if (n == null || live.phase !== 'voting') { input?.focus(); return; }
+  fs.setDoc(fs.doc(db, 'voice', 'live'), { endsAt: n ? fs.Timestamp.fromMillis(Date.now() + n * 1000) : null }, { merge: true })
+    .then(() => { input.value = ''; notice(n ? `Voting now closes in ${n} seconds.` : 'Timer removed: close voting when you are ready.', '', 3000); })
+    .catch(fail("Couldn't change the timer"));
+}
 // The welcome screen's line when check-in is closed: before anyone has sung it's the start of the show;
 // once the show is under way (the stage was just cleared), it names who's singing next, and says nothing once everyone has sung
 function upNextText() {
@@ -482,7 +491,7 @@ function musicRow() {
   if (!m.title) return note('Music: connected. Nothing playing in the Music app.');
   return m.playing
     ? `<div class="music-row"><span class="np-mini">♪ <b>${esc(m.title)}</b>${m.artist ? ` · ${esc(m.artist)}` : ''}</span>
-      <button class="btn" data-act="music-out"${m.fading ? ' disabled' : ''}>${m.fading ? 'Fading out…' : 'Fade out music'}</button></div>`
+      <button class="btn" data-act="music-out"${m.fading ? ' disabled' : ''}>${m.fading ? (live.musicCmd?.cmd === 'fade-in' ? 'Fading in…' : 'Fading out…') : 'Fade out music'}</button></div>`
     : `<div class="music-row"><span class="np-mini muted">♪ Paused: ${esc(m.title)}</span>
       <button class="btn" data-act="music-in">Fade music in</button></div>`;
 }
@@ -595,7 +604,9 @@ function renderLive() {
     controls = `<button class="btn primary big-btn" data-act="open">Song's over: open audience voting</button>${timerPick()}`;
   } else if (phase === 'voting') {
     controls = `<button class="btn danger big-btn" data-act="close">Close voting</button>
-      ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}`;
+      ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}
+      <span class="break-group"><label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${live.endsAt ? 'sec' : 'none'}" aria-label="Set voting time left in seconds"> sec</label>
+        <button class="btn sm" data-act="set-left" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span>`;
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}`;
   }
@@ -675,6 +686,7 @@ $('tab-live').addEventListener('click', (e) => {
     startPerformer(b.dataset.pid);
   } else if (act === 'open') openVoting();
   else if (act === 'close') closeVoting();
+  else if (act === 'set-left') setTimeLeft();
   else if (act === 'singers') setLive({ current: null, phase: 'singers', endsAt: null, resumeAt: null, step: null, shown: null });
   else if (act === 'judges') setLive({ current: null, phase: 'judges', step: 0, endsAt: null, resumeAt: null, shown: null });
   else if (act === 'judges-next') judgesMove(1);
@@ -719,6 +731,7 @@ $('tab-live').addEventListener('click', (e) => {
     setLive({ resumeAt: fs.Timestamp.fromMillis(base + 60000) });
   }
 });
+$('tab-live').addEventListener('keydown', (e) => { if (e.target.id === 'setLeft' && e.key === 'Enter') { e.preventDefault(); setTimeLeft(); } });
 $('tab-live').addEventListener('input', (e) => {
   if (e.target.id === 'voteSeconds') {
     const n = cleanVoteSecs(e.target.value);
@@ -767,10 +780,10 @@ function renderResults() {
       <tbody>${rows.map(({ p, s }, i) => `<tr>
         <td>${i + 1}</td><td><b>${esc(p.name)}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
         <td class="num strong">${fmt(s.final)}${s.complete ? '' : '*'}</td>
-        <td class="num">${fmt(s.audienceAvg)} <span class="muted small">(${s.audienceVotes})</span></td>
+        <td class="num">${fmt(s.audienceAvg)} <span class="muted small">(${s.audienceVotes})</span>${(() => { const n = commentsFor(p.id).length; return n ? ` <button class="btn sm ghost" data-comments="${esc(p.id)}" title="Audience comments">💬 ${n}</button>` : ''; })()}</td>
         ${s.judges.map((j) => `<td class="num" title="${esc(j.note)}">${fmtScore(j.score)}${j.note ? ' 📝' : ''}</td>`).join('')}
       </tr>`).join('')}</tbody></table></div>
-      <p class="hint">* still waiting on a judge or the audience. Hover a judge's score to see their note. Only you see these: the room never sees a score.</p>
+      <p class="hint">* still waiting on a judge or the audience. Hover a judge's score to see their note; 💬 shows the audience's comments. Only you see these: the room never sees a score.</p>
       <button class="btn" id="csv">Download CSV</button>`
     : '<p class="hint">Scores show up here once singers have been on stage.</p>'}`);
 }
@@ -779,13 +792,32 @@ $('tab-results').addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'lockToggle') setConfig({ judgingLocked: t.checked });
 });
+const commentsFor = (pid) => votes.filter((v) => v.pid === pid && (v.comment || '').trim())
+  .map((v) => ({ name: audience.find((a) => a.id === v.uid)?.name || 'Someone', score: v.score, comment: v.comment.trim() }));
+function openComments(pid) {
+  const p = perfById(pid), list = commentsFor(pid);
+  const wrap = document.createElement('div');
+  wrap.className = 'crop-modal';
+  wrap.innerHTML = `<div class="crop-box details-box" role="dialog" aria-modal="true" aria-label="Audience comments">
+    <h3>${esc(p?.name || 'Singer')} <span class="muted small">${list.length} comment${list.length === 1 ? '' : 's'} from the audience</span></h3>
+    <div class="d-body"><ul class="comment-list">${list.map((c) => `<li><b>${esc(c.name)}</b> <span class="muted small">gave ${c.score}</span><p>${esc(c.comment)}</p></li>`).join('')}</ul></div>
+    <div class="actions d-actions"><span class="spacer"></span><button class="btn primary" data-close>Close</button></div></div>`;
+  document.body.append(wrap);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+}
 $('tab-results').addEventListener('click', (e) => {
+  const cb = e.target.closest('[data-comments]');
+  if (cb) return openComments(cb.dataset.comments);
   if (e.target.id !== 'csv') return;
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Singer', 'Song', 'Final', 'Audience average', 'Audience votes', ...judges().flatMap((j) => [j.name, `${j.name} note`])];
+  const head = ['Singer', 'Song', 'Final', 'Audience average', 'Audience votes', ...judges().flatMap((j) => [j.name, `${j.name} note`]), 'Audience comments'];
   const lines = performers().filter((p) => (live.opened || []).includes(p.id)).map((p) => {
     const s = scoreFor(p.id);
-    return [p.name, p.song, r2(s.final), r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note])].map(q).join(',');
+    return [p.name, p.song, r2(s.final), r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note]),
+      commentsFor(p.id).map((c) => `${c.name} (${c.score}): ${c.comment}`).join(' | ')].map(q).join(',');
   });
   const blob = new Blob([[head.map(q).join(','), ...lines].join('\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'the-voice-ubco-results.csv' });
@@ -2076,8 +2108,7 @@ function renderJudge() {
   const list = $('judgeList');
   if (list._sig !== sig) {
     list._sig = sig;
-    list.innerHTML = `${locked ? '<p class="notice">The host has locked scoring. Your scores are final.</p>' : ''}
-      ${order.length ? '' : `<article class="card center"><h3>${showMs() && !showStarted() ? waitingHeadline(false) : 'Nobody has performed yet.'}</h3>${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}<p class="muted">Each singer appears here as they take the stage.</p></article>`}
+    list.innerHTML = `${order.length ? '' : `<article class="card center"><h3>${showMs() && !showStarted() ? waitingHeadline(false) : 'Nobody has performed yet.'}</h3>${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}<p class="muted">Each singer appears here as they take the stage.</p></article>`}
       ${order.map((p) => `<article class="card jcard${p.id === live.current ? ' live' : ''}${locked ? ' locked' : ''}" data-pid="${p.id}">
         <div class="jhead">${avatar(p.id, p.name, 'md')}<div class="jname"><h3>${esc(p.name)}</h3>${songLine(p) ? `<p class="muted">${songLine(p)}</p>` : ''}</div>
           ${p.id === live.current ? '<span class="phase phase-performing">On stage</span>' : ''}</div>
@@ -2086,16 +2117,18 @@ function renderJudge() {
             <div class="picker" tabindex="${locked ? -1 : 0}" role="slider" aria-valuemin="0" aria-valuemax="10" aria-label="Score for ${esc(p.name)}">
               ${SCORES.map((v) => `<button type="button" class="pick" data-v="${v}" tabindex="-1">${fmtScore(v)}</button>`).join('')}
             </div>
+            ${locked ? '<div class="chains" aria-hidden="true"><span class="chain c1"></span><span class="chain c2"></span><span class="padlock">🔒</span></div>' : ''}
           </div>
           <input class="jscore-input" type="number" min="0" max="10" step="0.5" inputmode="decimal" placeholder="–"
             aria-label="Type a score for ${esc(p.name)}"${locked ? ' disabled' : ''}>
         </div>
-        <textarea maxlength="500" rows="2" placeholder="Private notes (optional)"${locked ? ' disabled' : ''}></textarea>
+        <textarea maxlength="500" rows="2" placeholder="Private notes (optional)"></textarea>
         <span class="save-status" role="status"></span>
       </article>`).join('')}
       ${upcoming ? `<p class="hint center-text">${upcoming} more singer${upcoming === 1 ? '' : 's'} to come.</p>` : ''}`;
     for (const card of list.querySelectorAll('.jcard')) setupPicker(card);
   }
+  lockBanner(locked);
   // Fill in saved values, except in cards with an unsaved edit
   for (const card of list.querySelectorAll('.jcard')) {
     const pid = card.dataset.pid;
@@ -2154,9 +2187,25 @@ function setupPicker(card) {
   }, { passive: true });
 }
 
+// Scoring locked: a banner drops in from the top (when it locks, and once when the page opens locked)
+let lockShown = null;
+function lockBanner(locked) {
+  if (locked === lockShown) return;
+  const first = lockShown === null;
+  lockShown = locked;
+  let el = $('lockBanner');
+  if (!locked) { el?.classList.remove('in'); return; }
+  if (!el) { el = Object.assign(document.createElement('div'), { id: 'lockBanner', className: 'lock-banner', role: 'status' }); document.body.append(el); }
+  el.innerHTML = '<span aria-hidden="true">🔒</span> The host has locked scoring. Your scores are final. You can still edit your notes.';
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('in'), first ? 5000 : 7000);
+}
+
 function queueScore(card, score) {
   const pid = card.dataset.pid;
-  if (card.classList.contains('locked')) return;
+  // Locked: the score stays as it is, but notes on a scored singer can still change
+  if (card.classList.contains('locked')) { if (score === undefined) saveLockedNote(card); return; }
   dirtyScores.add(pid);
   if (score !== undefined) showScore(card, score, true);
   if (card._score == null) { // a note before any score: wait for the score
@@ -2183,6 +2232,21 @@ function queueScore(card, score) {
       card.querySelector('.save-status').textContent = `Not saved: ${err.code === 'permission-denied' ? 'scoring is locked or you are not a judge' : err.code || err.message}`;
     }
     dirtyScores.delete(pid);
+  }, 500);
+}
+
+function saveLockedNote(card) {
+  const pid = card.dataset.pid, status = card.querySelector('.save-status');
+  const saved = judgeScores()[pid];
+  if (viewRole()) { status.textContent = 'Preview: not saved'; return; }
+  if (!saved) { status.textContent = "Scoring is locked: notes only save for singers you'd scored."; return; }
+  status.textContent = 'Saving…';
+  clearTimeout(saveTimers[pid]);
+  saveTimers[pid] = setTimeout(async () => {
+    try {
+      await fs.updateDoc(fs.doc(db, 'voiceJudgeScores', `${pid}_${user.uid}`), { note: card.querySelector('textarea').value.slice(0, 500), at: fs.serverTimestamp() });
+      status.textContent = '✓ Note saved';
+    } catch (err) { status.textContent = `Not saved: ${err.code || err.message}`; }
   }, 500);
 }
 
@@ -2276,8 +2340,47 @@ function renderAudienceStage() {
       <p class="muted">${mine ? `You gave <b>${mine}</b>. Thanks for voting!` : "You didn't vote for this one."}</p>`;
   }
   setScene($('stage'), html, `${inFinale() ? 'finale' : onBreak() ? 'break' : cur?.id || 'pre'}|${phase}`, tick);
+  renderVoteComment(cur, phase, mine);
 
 }
+
+// A comment on the singer they just voted for, editable until voting closes. Kept outside the voting card so a
+// redraw of the card never wipes what they're typing.
+function renderVoteComment(cur, phase, mine) {
+  let box = $('voteComment');
+  const show = !!cur && phase === 'voting' && cur.id !== myPid() && !!mine && secondsLeft() !== 0 && !inFinale() && !onBreak();
+  if (!show) { if (box) box.hidden = true; return; }
+  if (!box) {
+    box = Object.assign(document.createElement('div'), { id: 'voteComment', className: 'card vote-comment' });
+    box.innerHTML = `<label for="voteCommentText">Leave a comment for <b class="vc-name"></b> <span class="muted small">(optional)</span></label>
+      <textarea id="voteCommentText" maxlength="300" rows="2" placeholder="What did you love about it?"></textarea>
+      <span class="muted small vc-status" role="status">Only the hosts see comments. You can change it until voting closes.</span>`;
+    $('stage').after(box);
+  }
+  box.hidden = false;
+  box.querySelector('.vc-name').textContent = cur.name;
+  const ta = box.querySelector('textarea');
+  if (ta.dataset.pid !== cur.id) { ta.dataset.pid = cur.id; ta.value = (viewRole() ? '' : myComments[cur.id]) || ''; }
+  else if (document.activeElement !== ta && !box._dirty) ta.value = myComments[cur.id] || ta.value;
+}
+let commentTimer = 0;
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'voteCommentText') return;
+  const box = $('voteComment'), ta = e.target, pid = ta.dataset.pid, status = box.querySelector('.vc-status');
+  if (viewRole()) { status.textContent = 'Preview: not saved'; return; }
+  box._dirty = true; status.textContent = 'Saving…';
+  clearTimeout(commentTimer);
+  commentTimer = setTimeout(async () => {
+    const comment = ta.value.trim().slice(0, 300);
+    try {
+      await fs.updateDoc(fs.doc(db, 'voiceVotes', `${pid}_${user.uid}`), { comment, at: fs.serverTimestamp() });
+      myComments[pid] = comment; status.textContent = '✓ Saved';
+    } catch (err) {
+      status.textContent = err.code === 'permission-denied' ? "Voting has closed, so the comment couldn't be changed." : `Not saved: ${err.code || err.message}`;
+    }
+    box._dirty = false;
+  }, 700);
+});
 
 $('stage').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-vote]');
@@ -2288,7 +2391,7 @@ $('stage').addEventListener('click', async (e) => {
   pendingVote = { pid, score };
   renderAudienceStage();
   try {
-    await fs.setDoc(fs.doc(db, 'voiceVotes', `${pid}_${user.uid}`), { pid, uid: user.uid, score, at: fs.serverTimestamp() });
+    await fs.setDoc(fs.doc(db, 'voiceVotes', `${pid}_${user.uid}`), { pid, uid: user.uid, score, at: fs.serverTimestamp() }, { merge: true }); // keeps their comment
     myVotes[pid] = score;
     notice('');
   } catch (err) {
@@ -4056,6 +4159,7 @@ function listenForRole() {
     for (const n of SINGER_PHOTOS) on(fs.doc(db, 'voiceSingerPhotos', `${pid}-${n}`), (s) => { myPhotos[n] = s.data()?.data || ''; drawMyPhotos(); }, 'your photos');
     on(fs.query(fs.collection(db, 'voiceVotes'), fs.where('uid', '==', user.uid)), (s) => {
       myVotes = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().score]));
+      myComments = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().comment || '']));
       scheduleRender();
     }, 'your votes');
   } else if (role === 'audience') {
@@ -4069,6 +4173,7 @@ function listenForRole() {
     }, 'your check-in');
     on(fs.query(fs.collection(db, 'voiceVotes'), fs.where('uid', '==', user.uid)), (s) => {
       myVotes = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().score]));
+      myComments = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().comment || '']));
       scheduleRender();
     }, 'your votes');
   }
