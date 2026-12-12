@@ -105,6 +105,46 @@
   .about a { color: var(--peach); font-weight: 700; text-decoration: none; }
   .about a:hover { text-decoration: underline; }
 
+  /* Our Team: round photos in the logo's orange ring, name and title under them */
+  #team { padding: 8px 0 72px; }
+  .team-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+  .team-tools { display: flex; gap: 10px; align-items: center; }
+  .team-status { font-size: 14px; color: var(--muted); min-height: 1.4em; margin: -8px 0 10px; }
+  .team-status.bad { color: var(--peach); font-weight: 700; }
+  .team-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 34px 24px; }
+  .team-card { text-align: center; position: relative; }
+  .team-ring { position: relative; display: block; width: 168px; height: 168px; margin: 0 auto 16px; border-radius: 50%; padding: 0; border: 0;
+    background: conic-gradient(from 200deg, var(--orange), var(--peach), var(--orange-2), var(--orange)); }
+  .team-pic { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 50%; object-fit: cover;
+    border: 5px solid var(--blue); background: var(--blue-card); box-sizing: border-box; }
+  .team-initials { display: grid; place-items: center; font-size: 46px; font-weight: 900; color: var(--peach); }
+  .team-card h3 { margin: 0; font-size: 22px; font-weight: 900; color: var(--cream); line-height: 1.25; }
+  .team-card p { margin: 4px 0 0; color: var(--peach); font-weight: 700; }
+  .team-empty { grid-column: 1 / -1; color: var(--muted); }
+  .btn.sm { padding: 7px 13px; font-size: 14px; border-radius: 10px; }
+  /* Editing (site owner): drag the ⠿ handle (or the card, with a mouse) to reorder */
+  .team-card.edit { padding: 16px 12px 12px; border-radius: 18px; background: var(--blue-card); border: 1px dashed var(--line); cursor: grab; user-select: none; }
+  .team-card.edit.dragging { cursor: grabbing; opacity: .85; border: 2px solid var(--peach); box-shadow: 0 14px 34px rgba(10, 20, 70, .5); transform: scale(1.03); z-index: 2; }
+  .team-handle { position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue);
+    color: var(--muted); font-size: 18px; cursor: grab; touch-action: none; }
+  .team-photo-btn { cursor: pointer; }
+  .team-cam { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 800;
+    background: var(--orange); color: #fff; padding: 3px 9px; border-radius: 999px; }
+  .team-in { display: block; width: 100%; margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue);
+    color: var(--text); font: inherit; text-align: center; user-select: text; }
+  .team-in.name { font-weight: 900; color: var(--cream); font-size: 18px; }
+  .team-in.title { color: var(--peach); font-weight: 700; }
+  .team-in:focus { outline: 2px solid var(--peach); outline-offset: 1px; }
+  .team-row { display: flex; justify-content: center; gap: 14px; margin-top: 8px; }
+  .linkish { background: none; border: 0; padding: 2px; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .linkish.danger { color: var(--peach); }
+  @media (max-width: 680px) {
+    .team-grid { grid-template-columns: repeat(2, 1fr); gap: 26px 14px; }
+    .team-ring { width: 128px; height: 128px; }
+    .team-card h3 { font-size: 18px; }
+    .team-card p { font-size: 14px; }
+  }
+
   #events { padding: 24px 0 88px; }
   .upcoming {
     display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding: 26px; border-radius: 20px;
@@ -160,6 +200,8 @@
     gap: 24px 48px;
   }
   footer .copy { margin: 0; max-width: 38ch; line-height: 1.6; }
+  footer .organizer { margin: 8px 0 0; }
+  footer .organizer a { font-weight: 700; }
   footer .signin-note { margin: 0; font-size: 13px; line-height: 1.6; max-width: 56ch; }
   footer a { color: var(--peach); white-space: nowrap; }
 
@@ -239,6 +281,12 @@
     </div>
   </section>
 
+  <section id="team" hidden>
+    <div class="team-head"><h2>Our Team</h2><div class="team-tools" id="teamTools"></div></div>
+    <p class="team-status" id="teamStatus" role="status"></p>
+    <ul class="team-grid" id="teamGrid"></ul>
+  </section>
+
   <section id="events">
     <h2 class="reveal">Upcoming events</h2>
     <a class="upcoming reveal" href="the-voice/">
@@ -253,7 +301,10 @@
   </section>
 
   <footer>
-    <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
+    <div class="copy-wrap">
+      <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
+      <p class="organizer" id="organizer"></p>
+    </div>
     <p class="signin-note">Our website lets you sign in with Google. It only uses your name, email address and profile picture to check what you're allowed to do, like voting on the night or filling in a singer's sign-up form. See the <a href="privacy/">Privacy Policy</a>.</p>
   </footer>
 </div>
@@ -330,5 +381,6 @@
     items.forEach(function (el) { io.observe(el); });
   })();
 </script>
+<script type="module" src="assets/team.js?v=1"></script>
 </body>
 </html>
