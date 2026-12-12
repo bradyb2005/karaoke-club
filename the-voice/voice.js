@@ -856,7 +856,7 @@ $('tab-live').addEventListener('change', (e) => {
 // ---------------------------------------------------------------- host: Results tab
 // Results: sorted by any column (click a heading; again to flip). # is the running-order number, not the placing.
 let resSort = { col: 'final', dir: -1 };
-const perfOpen = new Set(); // phones: performer rows opened up to edit
+const perfOpen = new Set(); // phones: performer and judge rows opened up to edit
 function renderResults() {
   const val = (r) => (resSort.col === 'num' ? perfNumber(r.p.id) : resSort.col === 'name' ? r.p.name.toLowerCase() : resSort.col === 'final' ? r.s.final
     : resSort.col === 'aud' ? r.s.audienceAvg : r.s.judges[Number(resSort.col.slice(1))]?.score);
@@ -1229,9 +1229,10 @@ function renderSetup() {
     <article class="card">
       <h3>Judges and weights</h3>
       <p class="hint">Judges sign in with Google using the email you put here. Weight is how much each one counts. The audience's average counts as one more judge. Title and logo are for the "Introducing your judges" slides.</p>
-      <ol class="edit-list judges perf-list">${draft.judges.map((j, i) => `<li data-row="${i}">
+      <ol class="edit-list judges perf-list">${draft.judges.map((j, i) => `<li data-row="${i}"${perfOpen.has(j.id) ? ' class="open"' : ''}>
         <button class="drag-handle" data-drag="${i}" data-kind="judges" title="Drag to reorder (or use the arrow keys). This is the order they're introduced in." aria-label="Move ${esc(j.name || 'judge')}: drag, or press the up and down arrow keys">${GRIP}</button>
         <span class="order-num" aria-hidden="true">${i + 1}</span>
+        <span class="perf-sum"><button class="perf-sum-name" data-perf-open="${esc(j.id)}" aria-expanded="${perfOpen.has(j.id)}">${esc(j.name || 'New judge')} <span aria-hidden="true">${perfOpen.has(j.id) ? '▴' : '▾'}</span></button></span>
         <span class="photo-slot"><button class="photo-btn" data-photo="${j.id}" title="${photo(j.id) ? 'Change photo' : 'Add a photo'}">${photo(j.id) ? `<img src="${photo(j.id)}" alt="">` : '<span>+ Photo</span>'}</button>${photo(j.id) ? `<button class="photo-del" data-photo-del="${j.id}" title="Remove photo" aria-label="Remove photo">✕</button>` : ''}</span>
         <input data-k="judges" data-i="${i}" data-f="name" value="${esc(j.name)}" placeholder="Name" maxlength="40" aria-label="Judge ${i + 1} name">
         <input data-k="judges" data-i="${i}" data-f="email" value="${esc(j.email)}" placeholder="Google email" type="email" maxlength="120" aria-label="Judge ${i + 1} email">
@@ -1281,7 +1282,7 @@ function renderSetup() {
       <div class="actions"><button class="btn sm" data-add="sponsors">+ Add a sponsor logo</button></div>
       <h4 class="sub-head">Special thanks</h4>
       <p class="hint">Slide 6: a column each, like "PRIZES · Provided by: [logo]". Picture and logo are cropped to circles.</p>
-      <ul class="edit-list">${draft.thanks.map((x, i) => `<li>${photoSlot(`th-${x.id}`, 'Picture')}
+      <ul class="edit-list thx-list">${draft.thanks.map((x, i) => `<li>${photoSlot(`th-${x.id}`, 'Picture')}
         <input data-k="thanks" data-i="${i}" data-f="what" value="${esc(x.what || '')}" placeholder="${['Prizes', 'Food', 'Drinks'][i % 3]}" maxlength="24" aria-label="What they provided">
         ${photoSlot(`th-${x.id}-logo`, 'Logo')}
         <input data-k="thanks" data-i="${i}" data-f="by" value="${esc(x.by || '')}" placeholder="Who (only for you)" maxlength="60" aria-label="Who provided it">
@@ -1308,7 +1309,7 @@ function renderSetup() {
     <article class="card">
       <h3>Results finale: special thanks</h3>
       <p class="hint">Straight after "Results coming shortly": the screen says "But first, some special thanks", then each click stomps in the next one. A title is needed; the circle picture and the line under it are optional. They're locked in when you start the finale.</p>
-      <ul class="edit-list">${draft.finThanks.map((x, i) => `<li>${photoSlot(`ft-${x.id}`, 'Picture')}
+      <ul class="edit-list thx-list ft-list">${draft.finThanks.map((x, i) => `<li>${photoSlot(`ft-${x.id}`, 'Picture')}
         <input data-k="finThanks" data-i="${i}" data-f="title" value="${esc(x.title || '')}" placeholder="${['Mike Ouellet', 'UBCO Students\' Union'][i % 2]}" maxlength="50" aria-label="Title">
         <input data-k="finThanks" data-i="${i}" data-f="sub" value="${esc(x.sub || '')}" placeholder="${['for providing an amazing venue!', 'for the sound system'][i % 2]}" maxlength="80" aria-label="Line under the title (optional)">
         <button class="btn sm ghost trash" data-del="finThanks" data-i="${i}" title="Remove" aria-label="Remove this special thanks">${TRASH}</button></li>`).join('')}</ul>

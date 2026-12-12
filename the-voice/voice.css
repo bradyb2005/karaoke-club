@@ -881,7 +881,17 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
   .perf-line > input { flex-basis: 40%; }
   .perf-line > .perf-email { flex-basis: 100%; }
   /* Closed rows are one line: grip, number, name, details, delete. Tap the name to open the rest */
-  .perf-list:not(.judges) .perf-sum { display: flex; }
+  .perf-list .perf-sum { display: flex; }
+  /* Judges the same way: closed rows are grip, number, name, delete */
+  .perf-list.judges li:not(.open):not(.aud-row) > :not(.drag-handle):not(.order-num):not(.perf-sum):not(.trash) { display: none; }
+  .perf-list.judges li.open > .trash { margin-left: auto; order: 1; }
+  .perf-list.judges li.open > :not(.drag-handle):not(.order-num):not(.perf-sum):not(.trash) { order: 2; }
+  /* Setup's slide list: one line each, the note under the name and the seconds on the right */
+  .slide-list li { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; row-gap: 0; }
+  .slide-list .switch { grid-column: 1; min-width: 0; }
+  .slide-list .slide-note { grid-column: 1; grid-row: 2; min-width: 0; padding-left: 34px; }
+  .slide-list .slide-secs { grid-column: 2; grid-row: 1 / span 2; }
+  .slide-list .slide-secs input { width: 64px; }
   .perf-list:not(.judges) li:not(.open) > .photo-slot, .perf-list:not(.judges) li:not(.open) > .perf-fields { display: none; }
   .perf-list:not(.judges) li.open .perf-line > .details-btn, .perf-list:not(.judges) li.open .perf-line > .details-chip { display: none; } /* already in the top line */
 }
@@ -1247,3 +1257,13 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .th-sort { all: unset; cursor: pointer; white-space: nowrap; }
 .th-sort:hover { color: var(--text); }
 .th-sort:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+
+/* Special thanks (pre-show and finale): picture and its text on one line, the logo (or the line under the title) beneath,
+   the logo nudged right to show it belongs to the entry; both text boxes the same width, one above the other */
+.thx-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; }
+.thx-list li > .photo-slot:first-child { grid-column: 1; grid-row: 1; }
+.thx-list li > input:nth-of-type(1) { grid-column: 2; grid-row: 1; }
+.thx-list li > .photo-slot + input + .photo-slot { grid-column: 1; grid-row: 2; margin-left: 12px; }
+.thx-list li > input:nth-of-type(2) { grid-column: 2; grid-row: 2; }
+.thx-list li > .trash { grid-column: 3; grid-row: 1 / span 2; }
+.thx-list li + li { padding-top: 8px; border-top: 1px solid var(--line); }
