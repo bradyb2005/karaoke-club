@@ -1322,3 +1322,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .fin-top.n10 .avatar.fin-pic, .fin-top.n10 .fin-pic.q { width: min(33vh, 17.6vw); height: min(33vh, 17.6vw); font-size: 9vh; }
 .fin-top.n10 .fin-cell { gap: .8vh; }
 .fin-top.n10 .fin-name { min-height: 1.2em; }
+/* Top 5: names a bit bigger, pictures sized so both rows and their names fit above the bottom edge */
+.fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 31vh; height: 31vh; }
+.fin-top.n5 .fin-name { font-size: 4vh; min-height: 1.2em; }
+.fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 16.5vh); align-content: center; gap: 2vh .4vw; }
