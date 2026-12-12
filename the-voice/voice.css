@@ -1503,3 +1503,14 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
   .duo-av.po { --d: 64px; flex-direction: column; align-items: flex-start; width: 64px; }
   .duo-av.po > .avatar.duo-av-mate { margin: calc(var(--d) * -.06) 0 0 calc(var(--d) * .38); }
 }
+
+/* Host Live tab: key/tempo changes and the Bio button */
+.now-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.kt-chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;
+  background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); }
+.now-extra .kt-chip { font-size: 15px; padding: 4px 12px; }
+li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
+.crop-box.bio-box { width: min(640px, 100%); max-height: 85dvh; overflow-y: auto; }
+.bio-one + .bio-one { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line, rgba(255,255,255,.12)); }
+.bio-one h3 { margin: 0 0 8px; }
+.bio-one p { margin: 0; font-size: 19px; line-height: 1.55; white-space: pre-wrap; }

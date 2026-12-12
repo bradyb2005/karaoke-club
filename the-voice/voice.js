@@ -48,7 +48,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
 const SCREEN = params.has('screen');
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // letters only, no I/L/O (they look like 1 and 0)
 
 let fs, db, authApi, authObj, fbApp;
 let user = null;
@@ -676,6 +676,32 @@ function syncSlideSeg() {
   if (bar) bar.style.width = `${(on.paused ? 0 : on.into) * 100}%`;
 }
 
+// Host only: a key or tempo change the singer asked for (from their form), as chips; nothing when it's the original
+function keyTempoChips(pid) {
+  const d = singerDetails[pid];
+  if (!d) return '';
+  const k = keyNum(d.key), t = tempoNum(d.tempo);
+  return `${k ? `<span class="kt-chip" title="Key change">Key ${keyText(k)}</span>` : ''}${t ? `<span class="kt-chip" title="Tempo change">Tempo ${tempoText(t)}</span>` : ''}`;
+}
+// Who in this act wrote something in "About them"
+const bioIds = (p) => [p, ...L.teammatesOf(performers(), p.id)].filter((x) => String(singerDetails[x.id]?.about || '').trim()).map((x) => x.id);
+// Just the bio (About them) of whoever's on stage, big and easy to read out
+function openBio(pid) {
+  const p = perfById(pid);
+  if (!p) return;
+  const people = bioIds(p).map((id) => { const d = singerDetails[id], x = perfById(id);
+    return `<section class="bio-one"><h3>${esc(`${d.first || ''} ${d.last || ''}`.trim() || x?.name || 'Singer')}</h3><p>${esc(String(d.about).trim())}</p></section>`; }).join('');
+  const wrap = document.createElement('div');
+  wrap.className = 'crop-modal';
+  wrap.innerHTML = `<div class="crop-box bio-box" role="dialog" aria-modal="true" aria-label="Bio">${people}
+    <div class="actions"><span class="spacer"></span><button class="btn primary" data-close>Close</button></div></div>`;
+  document.body.append(wrap);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+  wrap.querySelector('[data-close]').focus();
+}
 // The name of whoever's on stage: each singer's name opens what they filled in (their bio, song, details)
 function nowNameLinks(p) {
   return [p, ...L.teammatesOf(performers(), p.id)].map((x) => singerDetails[x.id]
@@ -764,6 +790,7 @@ function renderLive() {
       </div>
       ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
+      ${cur && (keyTempoChips(cur.id) || bioIds(cur).length) ? `<p class="now-extra">${keyTempoChips(cur.id)}${bioIds(cur).length ? `<button class="btn sm" data-bio="${esc(cur.id)}">📝 Bio</button>` : ''}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
       ${pre ? '' : `${showSec ? dueNote : ''}<div class="actions sub-actions">${intro ? '' : showSec ? `${dueBtn}${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
@@ -797,6 +824,7 @@ function renderLive() {
       return `<li class="${now ? 'now' : done ? 'done' : ''}">
         ${avatar(p.id, p.name, 'sm')}<span class="who-name">${singerDetails[p.id]?.submittedAt
           ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${L.teammatesOf(performers(), p.id).map((t) => `<b> &amp; ${esc(t.name || 'teammate')}</b>`).join('')}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
+        ${keyTempoChips(p.id)}
         <span class="mini">${now ? 'On stage' : done ? `${fmt(s.final)}${s.complete ? '' : '*'}` : ''}</span>
         ${now ? '' : `<button class="btn sm" data-act="start" data-pid="${p.id}">${done ? 'Bring back' : 'Start'}</button>`}
       </li>${brkRow}`;
@@ -817,6 +845,8 @@ $('tab-live').addEventListener('click', (e) => {
   // A singer's name in the running order opens what they filled in
   const n = e.target.closest('[data-details]');
   if (n) { openDetails(n.dataset.details); return; }
+  const bio = e.target.closest('[data-bio]');
+  if (bio) { openBio(bio.dataset.bio); return; }
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const act = b.dataset.act;
