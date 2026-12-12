@@ -1454,6 +1454,8 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .po-act.done { opacity: .6; }
 .avatar.po { width: 84px; height: 84px; font-size: 26px; border: 2px solid rgba(255, 255, 255, .85); box-shadow: 0 0 18px rgba(255, 31, 61, .45); }
 .duo-av.po { --d: 84px; }
+/* Show order: the teammate further down, overlapping the captain less */
+.duo-av.po > .avatar.duo-av-mate { margin: calc(var(--d) * .62) 0 0 calc(var(--d) * -.04); }
 .po-text { flex: 1; min-width: 0; }
 .po-top { display: flex; align-items: flex-start; gap: 8px; }
 .po-name { flex: 1; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .08em; font-size: 17px; line-height: 1.2;
@@ -1492,5 +1494,5 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
   .po-act { gap: 12px; }
   .avatar.po { width: 64px; height: 64px; font-size: 20px; }
   .duo-av.po { --d: 64px; flex-direction: column; align-items: flex-start; width: 64px; }
-  .duo-av.po > .avatar.duo-av-mate { margin: calc(var(--d) * -.2) 0 0 calc(var(--d) * .3); }
+  .duo-av.po > .avatar.duo-av-mate { margin: calc(var(--d) * -.06) 0 0 calc(var(--d) * .38); }
 }
