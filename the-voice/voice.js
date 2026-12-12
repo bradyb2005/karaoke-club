@@ -1943,9 +1943,10 @@ async function saveSetup() {
   if (new Set(sEmails).size !== sEmails.length) { setupStatus = 'Two singers have the same email.'; return renderSetup(); }
   const js = draft.judges.map((j) => ({ id: judgeId(j), name: j.name.trim(), email: j.email.trim().toLowerCase(), weight: Math.max(0, Number(j.weight) || 0), title: (j.title || '').trim() }))
     .filter((j) => j.name || j.email);
-  const bad = js.find((j) => !j.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(j.email));
-  if (bad) { setupStatus = `Each judge needs a name and a valid email (check "${bad.name || bad.email}").`; return renderSetup(); }
-  const emails = js.map((j) => j.email);
+  // A judge needs a name; the email can wait (until it's added they can't sign in, but a host can score for them with View as)
+  const bad = js.find((j) => !j.name || (j.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(j.email)));
+  if (bad) { setupStatus = !bad.name ? `Each judge needs a name (check the judge with ${bad.email}).` : `${bad.name}: that email doesn't look right.`; return renderSetup(); }
+  const emails = js.map((j) => j.email).filter(Boolean);
   if (new Set(emails).size !== emails.length) { setupStatus = 'Two judges have the same email.'; return renderSetup(); }
   const both = ps.find((p) => p.email && emails.includes(p.email));
   if (both) { setupStatus = `${both.email} is both a singer and a judge. Use a different email for one of them.`; return renderSetup(); }
