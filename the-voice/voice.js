@@ -162,6 +162,11 @@ const perfById = (id) => performers().find((p) => p.id === id);
 // The acts that go on stage and get scored: every singer but the teammates (their captain's act is the one scored)
 const acts = () => L.acts(performers());
 const actName = (p) => L.actName(performers(), p);
+// A round picture for an act: a duo shows the captain's with their teammate's smaller, down and to the right
+function actAvatar(p, cls = '') {
+  const mate = L.teammatesOf(performers(), p.id)[0];
+  return mate ? `<span class="duo-av ${cls}">${avatar(p.id, p.name, cls)}${avatar(mate.id, mate.name, `${cls} duo-av-mate`)}</span>` : avatar(p.id, p.name, cls);
+}
 // The main host (the site owner) plus anyone they add in Setup → Hosts. Everything host-only checks isOwner();
 // only the main host can change who the hosts are.
 const isMainHost = () => !!user && user.uid === OWNER_UID;
@@ -365,7 +370,7 @@ function setTimeLeft() {
 function upNextText() {
   if (!(live.opened || []).length) return 'The show is about to begin.';
   const nxt = nextPerformer();
-  return nxt ? `Up next: ${esc(nxt.name)}` : '';
+  return nxt ? `Up next: ${esc(actName(nxt))}` : '';
 }
 const nextPerformer = () => L.nextPerformer(acts(), live.current, live.opened || []);
 
@@ -450,7 +455,7 @@ function finaleSlide() {
       <div class="fin-grid">${list.map((pid, j) => {
         const p = perfById(pid);
         if (j >= k || !p) return '<div class="fin-cell hidden"><span class="fin-pic q">?</span><span class="fin-name">&nbsp;</span></div>';
-        return `<div class="fin-cell${j === fresh ? ' pop' : ''}">${avatar(p.id, p.name, 'fin-pic')}<span class="fin-name">${esc(p.name)}</span></div>`;
+        return `<div class="fin-cell${j === fresh ? ' pop' : ''}">${avatar(p.id, p.name, 'fin-pic')}<span class="fin-name">${esc(actName(p))}</span></div>`;
       }).join('')}</div></div>`;
   }
   const n = Number(step[1]), p = perfById(finalePid(step, 0));
@@ -461,7 +466,7 @@ function finaleSlide() {
       <div class="fin-cup">${trophy}<span class="fin-rank">${PLACE[n].toUpperCase()}</span></div>${prize}
     </div>
     <div class="fin-winner${k ? (fresh === 0 ? ' pop' : '') : ' hidden'}">
-      ${n === 1 && k ? '<div class="win-rays" aria-hidden="true"></div>' : ''}${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(p.name)}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
+      ${n === 1 && k ? '<div class="win-rays" aria-hidden="true"></div>' : ''}${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(actName(p))}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
     </div>
     ${k && (n === 1 || fresh === 0) ? `<i class="confetti-mark" data-level="${n}" hidden></i>` : ''}
   </div>`;
@@ -690,7 +695,7 @@ function renderLive() {
       <button class="btn primary big-btn" data-act="judges-next">Reveal ${esc(nx.name)} ▶</button>` : '<p class="muted">Every judge has been introduced.</p>'}
       <button class="btn" data-act="judges-back"${i ? '' : ' disabled'}>◀ Back</button>`;
   } else if (onBetween()) {
-    controls = `<p class="muted">The big screen shows the welcome slide${next ? ` with <b>Next up: ${esc(next.name)}</b>` : ''}.</p>`;
+    controls = `<p class="muted">The big screen shows the welcome slide${next ? ` with <b>Next up: ${esc(actName(next))}</b>` : ''}.</p>`;
     if (!performers().length) controls = `<p class="muted">Add your performers in <b>Performers</b> first.</p>`;
   } else if (!cur) {
     controls = acts().length
@@ -706,7 +711,7 @@ function renderLive() {
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}<button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   }
-  const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(next.name)} ▶</button>` : '';
+  const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(actName(next))} ▶</button>` : '';
   const onSlide = onSingers() || onPrizes() || onJudges();
   const started = showStarted();
   const toPreshow = inFinale() ? '<button class="btn ghost" data-act="clear" title="Back to the show with an empty stage">End finale</button>'
@@ -724,7 +729,7 @@ function renderLive() {
         ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onSingers() || onPrizes() || onJudges() || onBetween() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
         <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
       </div>
-      ${pre ? '' : `<div class="now-who">${cur ? avatar(cur.id, cur.name, 'lg') : ''}<h2 class="now-name">${cur ? esc(cur.name) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onBetween() && next ? `Next up: ${esc(next.name)}` : '—'}</h2></div>`}
+      ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? esc(actName(cur)) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
@@ -911,7 +916,7 @@ function renderResults() {
     ${rows.length ? `<div class="table-wrap"><table class="results">
       <thead><tr>${th('num', '#')}${th('name', 'Singer')}${th('final', 'Final')}${th('aud', 'Audience')}${judges().map((j, i) => th(`j${i}`, esc(j.name))).join('')}</tr></thead>
       <tbody>${rows.map(({ p, s }) => `<tr>
-        <td>${perfNumber(p.id)}</td><td><b>${esc(p.name)}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
+        <td>${perfNumber(p.id)}</td><td><b>${esc(actName(p))}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
         <td class="num strong">${fmt(s.final)}${s.complete ? '' : '*'}</td>
         <td class="num">${fmt(s.audienceAvg)} <span class="muted small">(${s.audienceVotes})</span>${(() => { const n = commentsFor(p.id).length; return n ? ` <button class="btn sm ghost" data-comments="${esc(p.id)}" title="Audience comments">💬 ${n}</button>` : ''; })()}</td>
         ${s.judges.map((j) => `<td class="num" title="${esc(j.note)}">${fmtScore(j.score)}${j.note ? ' 📝' : ''}</td>`).join('')}
@@ -2394,17 +2399,17 @@ function renderJudge() {
     list._sig = sig;
     list.innerHTML = `${order.length ? '' : `<article class="card center"><h3>${showMs() && !showStarted() ? waitingHeadline(false) : 'Nobody has performed yet.'}</h3>${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}<p class="muted">Each singer appears here as they take the stage.</p></article>`}
       ${order.map((p) => `<article class="card jcard${p.id === live.current ? ' live' : ''}${locked ? ' locked' : ''}" data-pid="${p.id}">${locked ? '<span class="padlock corner" aria-hidden="true">🔒</span>' : ''}
-        <div class="jhead">${avatar(p.id, p.name, 'md')}<div class="jname"><h3>${esc(p.name)}</h3>${songLine(p) ? `<p class="muted">${songLine(p)}</p>` : ''}</div>
+        <div class="jhead">${actAvatar(p, 'md')}<div class="jname"><h3>${esc(actName(p))}</h3>${songLine(p) ? `<p class="muted">${songLine(p)}</p>` : ''}</div>
           ${p.id === live.current ? '<span class="phase phase-performing">On stage</span>' : ''}</div>
         <div class="picker-row">
           <div class="picker-wrap">
-            <div class="picker" tabindex="${locked ? -1 : 0}" role="slider" aria-valuemin="0" aria-valuemax="10" aria-label="Score for ${esc(p.name)}">
+            <div class="picker" tabindex="${locked ? -1 : 0}" role="slider" aria-valuemin="0" aria-valuemax="10" aria-label="Score for ${esc(actName(p))}">
               ${PICKS.map((v) => `<button type="button" class="pick" data-v="${v ?? ''}" tabindex="-1">${fmtScore(v)}</button>`).join('')}
             </div>
             ${locked ? '<div class="chains" aria-hidden="true"><span class="chain c1"></span><span class="chain c2"></span><span class="padlock">🔒</span></div>' : ''}
           </div>
           <input class="jscore-input" type="number" min="0" max="10" step="0.5" inputmode="decimal" placeholder="–"
-            aria-label="Type a score for ${esc(p.name)}"${locked ? ' disabled' : ''}>
+            aria-label="Type a score for ${esc(actName(p))}"${locked ? ' disabled' : ''}>
         </div>
         <textarea maxlength="500" rows="2" placeholder="Private notes (optional)"></textarea>
         <span class="save-status" role="status"></span>
@@ -2603,7 +2608,7 @@ function renderAudienceStage() {
     html = `<p class="eyebrow">Intermission ☕</p>
       <h2>Intermission time</h2>
       <p class="muted">We'll resume the show <b data-resume>${resumeText()}</b>. Keep this page open.</p>
-      ${upNext ? `<p class="up-next">Up next: ${avatar(upNext.id, upNext.name, 'sm')} <b>${esc(upNext.name)}</b></p>` : ''}`;
+      ${upNext ? `<p class="up-next">Up next: ${actAvatar(upNext, 'sm')} <b>${esc(actName(upNext))}</b></p>` : ''}`;
   } else if (!cur && myPid() && perfById(myActId())) {
     const me = perfById(myActId()), first = perfById(myPid())?.first || singerDoc?.first || (myCaptain() ? '' : me.first);
     html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''} 🎤</p>
@@ -2611,8 +2616,8 @@ function renderAudienceStage() {
       ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
       <p class="muted">You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.</p>`;
   } else if (cur && cur.id === myActId()) {
-    html = `${avatar(cur.id, cur.name, 'xl')}<p class="eyebrow">${phase === 'performing' ? "You're on!" : phase === 'voting' ? 'Voting is open for you' : 'Voting closed'}</p>
-      <h2 class="stage-name">${esc(cur.name)}</h2>
+    html = `${actAvatar(cur, 'xl')}<p class="eyebrow">${phase === 'performing' ? "You're on!" : phase === 'voting' ? 'Voting is open for you' : 'Voting closed'}</p>
+      <h2 class="stage-name">${esc(actName(cur))}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
   } else if (!cur) {
@@ -2621,14 +2626,14 @@ function renderAudienceStage() {
       ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
       <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`;
   } else if (phase === 'performing') {
-    html = `${avatar(cur.id, cur.name, 'xl')}<p class="eyebrow">Now performing</p><h2 class="stage-name">${esc(cur.name)}</h2>
+    html = `${actAvatar(cur, 'xl')}<p class="eyebrow">Now performing</p><h2 class="stage-name">${esc(actName(cur))}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       ${cur.hometown ? `<p class="hometown">📍 ${esc(placeWithFlag(cur))}</p>` : ''}
       <p class="muted">Enjoy the song! Voting opens when it ends.</p>`;
   } else if (phase === 'voting') {
     const timeUp = secondsLeft() === 0;
-    html = `${avatar(cur.id, cur.name, 'lg')}<p class="eyebrow">Vote now${live.endsAt ? ` · <span data-countdown></span>` : ''}</p>
-      <h2 class="stage-name">${esc(cur.name)}</h2>
+    html = `${actAvatar(cur, 'lg')}<p class="eyebrow">Vote now${live.endsAt ? ` · <span data-countdown></span>` : ''}</p>
+      <h2 class="stage-name">${esc(actName(cur))}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       ${cur.hometown ? `<p class="hometown">📍 ${esc(placeWithFlag(cur))}</p>` : ''}
       <div class="vote-grid" role="group" aria-label="Your score from 1 to 10">
@@ -2636,7 +2641,7 @@ function renderAudienceStage() {
       </div>
       <p class="muted vote-msg">${mine ? `You gave <b>${mine}</b>. Tap another number to change it until voting closes.` : 'Tap a number. 10 is amazing.'}</p>`;
   } else {
-    html = `${avatar(cur.id, cur.name, 'lg')}<p class="eyebrow">Voting closed</p><h2 class="stage-name">${esc(cur.name)}</h2>
+    html = `${actAvatar(cur, 'lg')}<p class="eyebrow">Voting closed</p><h2 class="stage-name">${esc(actName(cur))}</h2>
       <p class="muted">${mine ? `You gave <b>${mine}</b>. Thanks for voting!` : "You didn't vote for this one."}</p>`;
   }
   setScene($('stage'), html, `${inFinale() ? 'finale' : onBreak() ? 'break' : cur?.id || 'pre'}|${phase}`, tick);
@@ -2658,7 +2663,7 @@ function renderVoteComment(cur, phase, mine) {
     $('stage').after(box);
   }
   box.hidden = false;
-  box.querySelector('.vc-name').textContent = cur.name;
+  box.querySelector('.vc-name').textContent = actName(cur);
   const ta = box.querySelector('textarea');
   if (ta.dataset.pid !== cur.id) { ta.dataset.pid = cur.id; ta.value = commentsMine()[cur.id] || ''; }
   else if (document.activeElement !== ta && !box._dirty) ta.value = commentsMine()[cur.id] || ta.value;
@@ -3987,7 +3992,7 @@ function renderScreen() {
     main = `<div class="screen-center intermission">
       <h1 class="break-title"><img src="img/intermission-time.png?v=2" alt="Intermission time"></h1>
       <p class="break-sub">We'll resume the show <span data-resume>${resumeText()}</span>!</p>
-      ${upNext ? `<div class="break-next"><span class="k">Up next</span>${avatar(upNext.id, upNext.name, 'next-pic')}<b>${esc(upNext.name)}</b></div>` : ''}
+      ${upNext ? `<div class="break-next"><span class="k">Up next</span>${actAvatar(upNext, 'next-pic')}<b>${esc(actName(upNext))}</b></div>` : ''}
     </div>`;
   } else if (onSingers()) {
     main = singersSlide();
@@ -3999,7 +4004,7 @@ function renderScreen() {
     // Same as the welcome slide, with who's next underneath
     const upNext = nextPerformer();
     main = `<div class="screen-center between"><p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p><h1 class="screen-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
-      ${upNext ? `<p class="lede next-up">Next up: <b>${esc(upNext.name)}</b></p>` : ''}</div>`;
+      ${upNext ? `<p class="lede next-up">Next up: <b>${esc(actName(upNext))}</b></p>` : ''}</div>`;
   } else if (!cur) {
     main = cycleSlide(cyc.id);
   } else {

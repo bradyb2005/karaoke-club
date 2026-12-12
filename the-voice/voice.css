@@ -1395,3 +1395,13 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 /* Performers tab: a teammate's chip */
 .team-chip { display: inline-block; margin-left: .4em; padding: .1em .55em; border-radius: 999px; font-size: .78em; background: rgba(255, 255, 255, .08); color: var(--muted, #bbb); white-space: nowrap; }
 .sform .q-err { color: #ff5a70; margin: .5em 0 0; font-size: .92em; }
+/* A duo's pictures on the host, audience, judge and break screens: the captain's on top, the teammate's 25% smaller,
+   down and to the right, overlapping a little */
+.duo-av { --d: 52px; display: inline-flex; align-items: flex-start; flex-shrink: 0; vertical-align: middle; }
+.duo-av.sm { --d: 34px; } .duo-av.md { --d: 52px; } .duo-av.lg { --d: 96px; } .duo-av.xl { --d: 160px; } .duo-av.next-pic { --d: 10vh; }
+.duo-av > .avatar { position: relative; z-index: 2; margin: 0; }
+.duo-av > .avatar.duo-av-mate { z-index: 1; width: calc(var(--d) * .75); height: calc(var(--d) * .75); font-size: calc(var(--d) * .24);
+  margin: calc(var(--d) * .5) 0 0 calc(var(--d) * -.12); }
+.stage .duo-av { display: flex; justify-content: center; margin: 0 auto 14px; }
+.stage .duo-av > .avatar { margin: 0; }
+.stage .duo-av > .avatar.duo-av-mate { margin: calc(var(--d) * .5) 0 0 calc(var(--d) * -.12); }
