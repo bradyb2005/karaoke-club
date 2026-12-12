@@ -3444,7 +3444,8 @@ function fitCycle() {
   if (g) {
     const slide = g.parentElement, cs = getComputedStyle(slide);
     const H = slide.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (slide.querySelector('.cyc-head')?.offsetHeight || 0)
-      - (slide.querySelector('.slide-foot')?.offsetHeight || 0) - parseFloat(getComputedStyle(g).marginTop) - 8;
+      - (slide.querySelector('.slide-foot')?.offsetHeight || 0) - parseFloat(getComputedStyle(g).marginTop) - 8
+      - innerHeight * 0.035; // clear space above the footer, so the photos sit higher on the screen
     const items = [...g.children], W = g.clientWidth;
     const shape = (items.length >= 10 && L.singerRings(items.length, W, H)) || L.singerShape(items.length, W, H);
     if (shape) {

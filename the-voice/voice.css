@@ -1119,7 +1119,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .sing-head { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .1em; color: #fff;
   font-size: min(10vh, 5vw); text-shadow: 0 0 .08em rgba(255, 31, 61, .95), 0 0 .3em rgba(255, 31, 61, .6), .04em .05em 0 #b0001f; }
 /* Placed one by one by fitCycle(): centred rows, each offset from the next like a honeycomb, mirrored top to bottom */
-.sing-grid { display: block; position: relative; margin-top: 1vh; }
+.sing-grid { display: block; position: relative; margin-top: -1vh; } /* tucked up under the heading; fitCycle leaves a gap above the footer */
 .sing-grid > li { position: absolute; animation-duration: .3s; animation-delay: calc(var(--i) * 15ms); }
 .sing-grid .circle { font-size: calc(var(--d) * .32); }
 
