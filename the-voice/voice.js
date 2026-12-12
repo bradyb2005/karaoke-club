@@ -2714,10 +2714,10 @@ function renderAudienceStage() {
       <div class="vote-grid" role="group" aria-label="Your score from 1 to 10">
         ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button class="vote${mine === n ? ' on' : ''}" data-vote="${n}"${timeUp ? ' disabled' : ''}>${n}</button>`).join('')}
       </div>
-      <p class="muted vote-msg">${mine ? `You gave <b>${mine}</b>. Tap another number to change it until voting closes.` : 'Tap a number. 10 is amazing.'}</p>`;
+      <p class="muted vote-msg">${mine ? `You gave <b>${mine}/10</b>. Tap another number to change it until voting closes.` : 'Tap a number. 10 is amazing.'}</p>`;
   } else {
     html = `${actAvatar(cur, 'lg')}<p class="eyebrow">Voting closed</p><h2 class="stage-name">${esc(actName(cur))}</h2>
-      <p class="muted">${mine ? `You gave <b>${mine}</b>. Thanks for voting!` : "You didn't vote for this one."}</p>`;
+      <p class="muted">${mine ? `You gave <b>${mine}/10</b>. Thanks for voting!` : "You didn't vote for this one."}</p>`;
   }
   setScene($('stage'), html, `${inFinale() ? 'finale' : onBreak() ? 'break' : cur?.id || 'pre'}|${phase}`, tick);
   renderVoteComment(cur, phase, mine);
@@ -4505,6 +4505,11 @@ function fitStatLabels() {
   }
 }
 addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
+// The audience's screen before the host opens check-in: a countdown to the show
+const drawWaitRoom = () => setHtml($('waitRoom'), `<p class="eyebrow">The Voice UBCO 2027 🎤</p>
+    <h2>${waitingHeadline(false)}</h2>
+    ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
+    <p class="muted">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`);
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
   // The host's control page is the Live Dashboard; voters keep "Live Voting"
@@ -4543,10 +4548,7 @@ function render() {
   const waiting = audienceRole && myJoin === null && !config.joinOpen;
   $('join').hidden = !(audienceRole && myJoin === null) || waiting;
   $('waitRoom').hidden = !waiting;
-  if (waiting) setHtml($('waitRoom'), `<p class="eyebrow">The Voice UBCO 2027 🎤</p>
-    <h2>${waitingHeadline(false)}</h2>
-    ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-    <p class="muted">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`);
+  if (waiting) drawWaitRoom();
   const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
   $('audience').hidden = !((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote'));
   $('singerForm').hidden = !(formOpen || preview);
@@ -4604,6 +4606,20 @@ function renderPreview(vr) {
   $('welcome').hidden = true;
   $('host').hidden = true;
   $('join').hidden = true;
+  $('waitRoom').hidden = true;
+  if (vr === 'audience') { // like a real audience member: check in with the code first (Check out in the banner to try it again)
+    const joined = audience.some((a) => a.id === user.uid), waiting = !joined && !config.joinOpen;
+    if (joined) $('viewBanner').querySelector('span').insertAdjacentHTML('afterend', ' <button class="btn sm" type="button" id="viewCheckOut">Check out</button>');
+    drawSingerChrome(false); drawSingerNotes(false);
+    $('singerForm').hidden = true; $('judge').hidden = true;
+    $('join').hidden = joined || waiting;
+    if (!joined && !$('joinName').value) $('joinName').value = localStorage.getItem('voice-name') || user.displayName || '';
+    $('waitRoom').hidden = !waiting;
+    if (waiting) drawWaitRoom();
+    $('audience').hidden = !joined;
+    if (joined) renderAudienceStage();
+    return;
+  }
   if (vr === 'singer') { // the singer's own page, and what's changed here saves for real
     const pid = viewId();
     myDetails = singerDetails[pid] ?? null;
@@ -4624,7 +4640,12 @@ function renderPreview(vr) {
   if (vr === 'judge') renderJudge();
   else renderAudienceStage();
 }
-$('viewBanner').addEventListener('click', (e) => {
+$('viewBanner').addEventListener('click', async (e) => {
+  if (e.target.id === 'viewCheckOut') { // View as Audience: undo the host's check-in, to try checking in with the code again
+    e.target.disabled = true;
+    try { await fs.deleteDoc(fs.doc(db, 'voiceAudience', user.uid)); notice('Checked out. Check in again with the code on the big screen (your votes are kept).', '', 5000); } catch (err) { notice(`Couldn't check out: ${esc(err.code || err.message)}`, 'err'); }
+    return;
+  }
   if (e.target.id !== 'viewBack') return;
   $('viewAs').value = '';
   $('viewAs').dispatchEvent(new Event('change'));

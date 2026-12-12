@@ -63,12 +63,17 @@ service cloud.firestore {
     // Audience check-in: join with the code from the venue screen. Judges and the host can't join as audience.
     match /voiceAudience/{uid} {
       allow read: if isVoiceHost() || (request.auth != null && request.auth.uid == uid);
-      // A host checks themselves in when they first vote from "View as: Audience" (no venue code needed)
+      // A host checks themselves in from "View as: Audience": with 'HOST', or with the venue code to test checking in
       allow create: if isVoiceHost() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'email', 'code', 'joinedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
         && request.resource.data.email == request.auth.token.email.lower()
-        && request.resource.data.code == 'HOST'
+        && (request.resource.data.code == 'HOST'
+            || (voiceDoc('config').get('joinOpen', false) == true
+                && (request.resource.data.code == voiceDoc('secret').code
+                    || (voiceDoc('secret').get('prevCode', '') != ''
+                        && request.resource.data.code == voiceDoc('secret').prevCode
+                        && request.time < voiceDoc('secret').prevUntil))))
         && request.resource.data.joinedAt == request.time;
       allow create: if signedInEmail() && request.auth.uid == uid
         && !isVoiceHost() && !isVoiceJudge() && !isVoiceSinger()

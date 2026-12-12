@@ -65,13 +65,13 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   await host.click('button[data-tab=live]'); await sleep(400);
   const votesBefore = await host.evaluate(() => document.querySelector('#tab-results')?.textContent.length);
   await host.selectOption('#viewAs', 'audience'); await sleep(500);
-  check(await host.isVisible('#audience') && !(await host.isVisible('#host')), 'Audience view shows the voting stage, hides the host tabs');
+  check((await host.isVisible('#audience') || await host.isVisible('#join') || await host.isVisible('#waitRoom')) && !(await host.isVisible('#host')), 'Audience view shows the voting stage (or check-in first, like a real audience member), hides the host tabs');
   check(await host.isVisible('#viewBanner'), 'a banner says it is a preview');
   await host.screenshot({ path: `${OUT}/va-01-audience.png`, fullPage: true });
   const vote = await host.$('#stage button[data-vote="7"]');
   if (vote) {
     await vote.click(); await sleep(400);
-    check(/You gave <b>7<\/b>|You gave 7/.test(await host.innerHTML('#stage')), 'a preview vote shows on screen');
+    check(/You gave <b>7\/10<\/b>|You gave 7\/10/.test(await host.innerHTML('#stage')), 'a preview vote shows on screen');
   }
 
   // Judge
