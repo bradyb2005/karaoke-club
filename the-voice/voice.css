@@ -1351,12 +1351,12 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .singer .slide-info { max-width: calc(90vw - 38vh - 4.5vw); } /* the words keep the same room to run across */
 .singer .slide-name { margin-bottom: 1.75vh; }
 .singer .slide-info li { font-size: calc(5.75vh * var(--fit)); }
-.np-room { flex: none; height: 13.5vh; }
+.np-room { flex: none; height: 15.2vh; } /* room for the wide Now playing bar (12.65vh) */
 /* "Now playing" over a singer's slide: a wide bar centred at the bottom */
-.np.wide { --s: 1 !important; flex-direction: row; align-items: center; left: 30vw; width: 40vw; height: 11vh; padding: 1.3vh; gap: 1.8vh; border-radius: 2vh; }
+.np.wide { --s: 1 !important; flex-direction: row; align-items: center; left: 24vw; width: 52vw; height: 12.65vh; padding: 1.3vh; gap: 1.8vh; border-radius: 2vh; }
 .np.wide .np-art-box { width: auto; height: 100%; flex-shrink: 0; border-radius: 1.2vh; }
-.np.wide .np-text { flex: 1; gap: .2vh; }
-.np.wide .np-k { font-size: 1.4vh; gap: .8vh; }
+.np.wide .np-text { flex: 1; gap: .2vh; justify-content: center; }
+.np.wide .np-k { font-size: 1.4vh; gap: .8vh; margin-top: .6vh; } /* the label and its bars sit lower, clear of the top edge */
 .np.wide .np-text b { font-size: 2.9vh; }
 .np.wide .np-text .np-artist { font-size: 2.4vh; }
 
