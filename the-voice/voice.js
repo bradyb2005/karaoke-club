@@ -2963,8 +2963,8 @@ async function openDetails(pid, highlight = []) {
   const editActions = '<span class="d-status muted small" role="status"></span><span class="spacer"></span><button class="btn ghost" data-d="cancel">Cancel</button><button class="btn primary" data-d="save">Save changes</button>';
   wrap.innerHTML = `<div class="crop-box details-box" role="dialog" aria-modal="true" aria-label="Singer details">
     <h3>${esc(`${d.first || ''} ${d.last || ''}`.trim() || p?.name || 'Singer')} <span class="muted small">signed in as ${esc(d.loginEmail || '')}</span></h3>
-    <div class="d-photos" id="dPhotos"><p class="muted small">Loading photos…</p></div>
-    <dl class="d-list">${viewRows()}</dl>
+    <div class="d-body"><div class="d-photos" id="dPhotos"><p class="muted small">Loading photos…</p></div>
+    <dl class="d-list">${viewRows()}</dl></div>
     <div class="actions d-actions">${viewActions}</div>
   </div>`;
   document.body.append(wrap);

@@ -837,7 +837,12 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
   .perf-line > .perf-email { flex-basis: 100%; }
 }
 /* Host's view of a singer's answers */
-.details-box { width: min(880px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+/* Title and buttons stay put; only the answers scroll (so Close / Edit details never need scrolling to on a phone) */
+.details-box { width: min(880px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; overflow: hidden; }
+.details-box > h3 { flex: none; flex-wrap: wrap; row-gap: 2px; }
+.details-box .d-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0 -18px; padding: 0 18px; }
+.details-box .d-actions { flex: none; margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .d-photos { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .d-photo { margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .d-photo img { height: 150px; width: auto; max-width: 180px; object-fit: cover; border-radius: 10px; display: block; }
