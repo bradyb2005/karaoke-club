@@ -1584,8 +1584,10 @@ let photoFor = null;
 const photoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
 document.body.append(photoInput);
 // ---- judge walk-on clips: pick any song, choose where the clip starts and how long it runs, and it's trimmed
-// here (mono, 22 kHz WAV, faded out at the end) so it fits in a document. The big screen plays it as the judge appears.
-const WALKON_RATE = 22050, WALKON_MAX = 10;
+// here (faded out at the end) and saved in a document. It's stored as full-quality stereo Opus or AAC (about 200 KB
+// for 10 seconds); a browser that can't record falls back to mono 22 kHz WAV, which fits but sounds muffled.
+// The big screen plays it as the judge appears.
+const WALKON_RATE = 22050, WALKON_MAX = 10, WALKON_HQ_RATE = 48000, WALKON_LIMIT = 950000;
 let walkonFor = '';
 const walkonInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.aif,.aiff', hidden: true });
 document.body.append(walkonInput);
@@ -1666,15 +1668,44 @@ function wavDataUrl(samples, rate) {
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return `data:audio/wav;base64,${btoa(bin)}`;
 }
-async function cutWalkon(buffer, start, len) {
-  const off = new OfflineAudioContext(1, Math.ceil(len * WALKON_RATE), WALKON_RATE);
+// The chosen part of the song, faded in and out, as an AudioBuffer
+async function renderWalkon(buffer, start, len, channels, rate) {
+  const off = new OfflineAudioContext(channels, Math.ceil(len * rate), rate);
   const src = off.createBufferSource(), g = off.createGain();
   src.buffer = buffer; src.connect(g); g.connect(off.destination);
   const fade = Math.min(0.6, len / 4);
   g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(1, 0.03);
   g.gain.setValueAtTime(1, len - fade); g.gain.linearRampToValueAtTime(0, len);
   src.start(0, start, len);
-  return wavDataUrl((await off.startRendering()).getChannelData(0), WALKON_RATE);
+  return off.startRendering();
+}
+const WALKON_TYPES = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm'];
+// Records the clip into a compressed file (Opus in Chrome/Firefox, AAC in Safari). It plays silently into the
+// recorder, so it takes as long as the clip. Resolves to a data URL, or null if this browser can't.
+async function encodeWalkon(clip) {
+  const type = window.MediaRecorder && WALKON_TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type) return null;
+  const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC({ sampleRate: clip.sampleRate });
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+    const dest = ctx.createMediaStreamDestination(), src = ctx.createBufferSource();
+    src.buffer = clip; src.connect(dest);
+    const rec = new MediaRecorder(dest.stream, { mimeType: type, audioBitsPerSecond: 160000 }), parts = [];
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    const done = new Promise((res, rej) => { rec.onstop = res; rec.onerror = (e) => rej(e.error || e); });
+    rec.onstart = () => src.start();
+    src.onended = () => setTimeout(() => rec.state !== 'inactive' && rec.stop(), 150);
+    rec.start();
+    await done;
+    const blob = new Blob(parts, { type: type.split(';')[0] });
+    if (!blob.size) return null;
+    const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    return url.length < WALKON_LIMIT ? url : null;
+  } catch { return null; } finally { ctx.close(); }
+}
+async function cutWalkon(buffer, start, len) {
+  const hq = await encodeWalkon(await renderWalkon(buffer, start, len, Math.min(2, buffer.numberOfChannels), WALKON_HQ_RATE));
+  return hq || wavDataUrl((await renderWalkon(buffer, start, len, 1, WALKON_RATE)).getChannelData(0), WALKON_RATE);
 }
 const mss = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 // Resolves to the clip's data URL, or null if cancelled
@@ -1715,7 +1746,7 @@ function walkonEditor(file, name) {
       q('cancel').addEventListener('click', () => close(null));
       wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
       q('save').addEventListener('click', async () => {
-        q('save').disabled = true; q('save').textContent = 'Saving…';
+        q('save').disabled = true; q('save').textContent = 'Saving… (a few seconds)'; stop();
         try { const data = await cutWalkon(buffer, Number(q('start').value), len()); close(data); } catch (err) { stop(); wrap.remove(); ac.close(); reject(err); }
       });
       q('start').focus();

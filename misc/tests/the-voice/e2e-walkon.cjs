@@ -73,7 +73,7 @@ function toneWav(seconds, rate = 44100) { // a made-up 12-second song
   await host.$eval('.walkon-box [data-w=start]', (r) => { r.value = '3'; r.dispatchEvent(new Event('input')); });
   check((await host.textContent('.walkon-box [data-w=startTxt]')) === '0:03.0', 'the start point can be moved');
   await host.screenshot({ path: `${OUT}/wo-01-editor.png` });
-  await host.click('.walkon-box [data-w=save]'); await sleep(1500);
+  await host.click('.walkon-box [data-w=save]'); await host.waitForSelector('.walkon-box', { state: 'detached', timeout: 20000 }).catch(() => {}); await sleep(1500);
   check(!(await host.$('.walkon-box')), 'the editor closes after saving');
   check(/Walk-on clip saved/.test(await host.textContent('#tab-judges')), `it says the clip saved`);
   check(!!(await host.$(`#tab-judges [data-walkon-play="${first}"]`)), 'a play button appears for that judge');
@@ -91,15 +91,16 @@ function toneWav(seconds, rate = 44100) { // a made-up 12-second song
   await host.click('button[data-tab=live]'); await sleep(300);
   await host.click('button[data-act=mode-show]'); await sleep(1200);
   await host.click('button[data-act=judges]'); await sleep(1500);
-  const n0 = (await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/wav')).length));
+  const n0 = (await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/')).length));
   check(n0 === 0, 'nothing plays on the intro slide');
   await host.click('button[data-act=judges-next]'); await sleep(1500);
-  const after1 = await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/wav')));
+  const after1 = await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/')));
   check(after1.length === 1, `the first judge's walk-on plays as they appear (${after1.length})`);
-  const secs = await screen.evaluate((src) => new Promise((r) => { const a = new Audio(); a.onloadedmetadata = () => r(a.duration); a.onerror = () => r(-1); a.src = src; }), after1[0]?.src || '');
-  check(Math.abs(secs - 5) < 0.1, `the clip is 5 seconds long (${secs.toFixed?.(2)})`);
+  // Decoded rather than read from <audio>: Chrome's recorded WebM files don't state their duration
+  const secs = await screen.evaluate(async (src) => { try { return (await new AudioContext().decodeAudioData(await (await fetch(src)).arrayBuffer())).duration; } catch { return -1; } }, after1[0]?.src || '');
+  check(Math.abs(secs - 5) < 0.35, `the clip is 5 seconds long (${secs.toFixed?.(2)})`);
   await host.click('button[data-act=judges-next]'); await sleep(1500);
-  const after2 = await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/wav')).length);
+  const after2 = await screen.evaluate(() => window.__played.filter((p) => p.src.startsWith('data:audio/')).length);
   check(after2 === 1, 'a judge without a clip plays nothing');
   // Remove it
   await host.click('button[data-tab=judges]'); await sleep(300);
