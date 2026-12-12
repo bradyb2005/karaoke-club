@@ -328,7 +328,19 @@ const onPrizes = () => !live.current && live.phase === 'prizes'; // the "Prize p
 // "Introducing your judges": step 0 is the heading on its own, then one click per judge (in the Judges tab's order)
 const onJudges = () => !live.current && live.phase === 'judges';
 // Stage cleared once the show is going: the big screen shows the logo and who's next (not the pre-show slides)
-const onBetween = () => !live.current && (live.phase === 'between' || live.phase === 'intro');
+const onBetween = () => !live.current && live.phase === 'between';
+const onIntroWelcome = () => !live.current && live.phase === 'intro'; // the show intro's first slide: the pre-show welcome slide
+// The show intro's slides, in order (a judge slide steps through the judges one click at a time)
+const INTRO_STEPS = [['intro', 'Welcome'], ['singers', 'Singers'], ['prizes', 'Prize pool'], ['judges', 'Judges'], ['scan', 'Voting instructions']];
+const introHas = (id) => (id === 'singers' ? performers().length > 0 : id === 'prizes' ? prizeList().length > 0 : id === 'judges' ? judgeList().length > 0 : true);
+// Where Next / Back go from here: another judge, or the next (previous) slide that has something on it
+function introMove(dir) {
+  const i = INTRO_STEPS.findIndex(([id]) => id === live.phase), js = judgeList().length, step = live.step || 0;
+  if (live.phase === 'judges' && (dir > 0 ? step < js : step > 0)) return { judge: true };
+  for (let j = i + dir; j >= 0 && j < INTRO_STEPS.length; j += dir) if (introHas(INTRO_STEPS[j][0])) return { id: INTRO_STEPS[j][0], label: INTRO_STEPS[j][1] };
+  return null;
+}
+const introGo = (id, back = false) => setLive({ current: null, phase: id, step: id === 'judges' ? (back ? judgeList().length : 0) : null, endsAt: null, resumeAt: null, shown: null });
 // The Live tab's "Show intro" section: the welcome slide (phase intro), then the judges, singers, prize pool and voting
 // instructions slides, before anyone sings
 const onScan = () => !live.current && live.phase === 'scan';
@@ -690,23 +702,20 @@ function renderLive() {
       ${finaleSeg(steps, i)}
       ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
   } else if (onBreak()) {
-    controls = `<span class="countdown big-count" data-resume-clock></span><span class="muted">left on the break</span>
-      <button class="btn" data-act="more-break">+1 minute</button>
+    controls = `<span class="countdown big-count" data-resume-clock></span>
+      <span class="break-group"><label class="break-len">Time left <input id="setBreakLeft" type="number" inputmode="numeric" min="1" max="90" step="1" placeholder="min" aria-label="Set the time left on the break in minutes"> min</label>
+        <button class="btn sm" data-act="set-break-left" title="Restart the break's countdown from this many minutes">Set</button></span>
       <button class="btn" data-act="sound" title="Plays on the big screen">🔊 Play sound again</button>`;
-  } else if (onSingers()) {
-    controls = `<p class="muted">The big screen is showing all ${performers().length} singers.</p>`;
-  } else if (onPrizes()) {
-    controls = `<p class="muted">The big screen is showing the prize pool.</p>`;
-  } else if (onJudges()) {
-    const js = judgeList(), i = Math.min(live.step || 0, js.length), nx = js[i];
-    controls = `<p class="fin-now">On screen: <b>${i ? esc(js[i - 1].name) : '"Introducing your judges:" on its own'}</b> <span class="muted">(${i} of ${js.length} judges shown)</span></p>
-      ${nx ? `<div class="fin-up">${avatar(nx.id, nx.name, 'md')}<div><span class="k">Next reveal</span><b class="fin-up-name">${esc(nx.name)}</b>${nx.title ? `<span class="fin-up-song">${esc(nx.title)}</span>` : ''}</div></div>
-      <button class="btn primary big-btn" data-act="judges-next">Reveal ${esc(nx.name)} ▶</button>` : '<p class="muted">Every judge has been introduced.</p>'}
-      <button class="btn" data-act="judges-back"${i ? '' : ' disabled'}>◀ Back</button>`;
-  } else if (onScan()) {
-    controls = `<p class="muted">The big screen is showing the voting instructions: the big QR code and how to join.</p>`;
   } else if (intro) {
-    controls = `<p class="muted">The big screen shows the welcome slide. Pick an intro slide below.</p>`;
+    // Show intro: a big Next, Back, and the slides to jump to underneath
+    const nx = introMove(1), bk = introMove(-1), js = judgeList(), jstep = Math.min(live.step || 0, js.length);
+    const nxLabel = !nx ? '' : nx.judge ? `Reveal ${js[jstep].name}` : `Next: ${nx.label}`;
+    const on = live.phase === 'judges' ? `Judges (${jstep} of ${js.length} shown)` : INTRO_STEPS.find(([id]) => id === live.phase)?.[1] || '';
+    controls = `<p class="fin-now">On screen: <b>${esc(on)}</b></p>
+      ${nx ? `<button class="btn primary big-btn" data-act="intro-next">${esc(nxLabel)} ▶</button>` : '<p class="muted">That\'s the end of the show intro. Go to <b>Show</b> when you\'re ready.</p>'}
+      <button class="btn" data-act="intro-back"${bk ? '' : ' disabled'}>◀ Back</button>
+      <div class="ps-row fin-row"><div class="seg slide-seg" data-seg="intro" role="group" aria-label="Jump to a show intro slide"><span class="seg-pill" aria-hidden="true"></span>
+        ${INTRO_STEPS.map(([id, label]) => `<button class="${id === live.phase ? 'on' : ''}" data-act="intro-go" data-id="${id}"${introHas(id) ? '' : ' disabled title="Nothing to show on it yet"'}>${esc(label)}</button>`).join('')}</div></div>`;
   } else if (onBetween()) {
     controls = `<p class="muted">The big screen shows the welcome slide${next ? ` with <b>Next up: ${esc(actName(next))}</b>` : ''}.</p>`;
     if (!performers().length) controls = `<p class="muted">Add your performers in <b>Performers</b> first.</p>`;
@@ -727,10 +736,6 @@ function renderLive() {
   const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(actName(next))} ▶</button>` : '';
   const toPreshow = inFinale() ? '<button class="btn ghost" data-act="clear" title="Back to the show with an empty stage">End finale</button>'
     : cur || onBreak() ? `<button class="btn ghost" data-act="clear" title="The big screen shows the logo and who's next">${onBreak() ? 'End intermission' : 'Clear stage'}</button>` : '';
-  const singersBtn = !cur && !onBreak() && !inFinale() && !onSingers() && performers().length ? `<button class="btn" data-act="singers" title="Every singer's photo around &quot;${performers().length} amazing singers&quot;">Singers slide 🎤</button>` : '';
-  const judgesBtn = !cur && !onBreak() && !inFinale() && !onJudges() && judgeList().length ? '<button class="btn" data-act="judges" title="&quot;Introducing your judges&quot;, then one judge per click">Introduce judges 🎙️</button>' : '';
-  const prizesBtn = !cur && !onBreak() && !inFinale() && !onPrizes() && prizeList().length ? '<button class="btn" data-act="prizes" title="The prizes for 1st, 2nd and 3rd (set them in Setup → Prize pool)">Prize pool slide 🎁</button>' : '';
-  const scanBtn = onScan() ? '' : '<button class="btn" data-act="scan" title="The big QR code and how to join, with the Follow us footer">Voting instructions 📱</button>';
   const breakBtn = onBreak() || inFinale() || phase === 'voting' || !acts().length ? '' : `<span class="break-group"><button class="btn" data-act="intermission">Intermission ☕</button>
       <label class="break-len"><input id="breakMins" type="number" inputmode="numeric" min="1" max="90" step="1" value="${breakMins}" aria-label="Intermission length in minutes"> min</label>
       <span class="break-ends" data-break-ends>${breakEndsText()}</span></span>`;
@@ -744,7 +749,7 @@ function renderLive() {
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
-      ${pre ? '' : `<div class="actions sub-actions">${intro ? `${judgesBtn}${singersBtn}${prizesBtn}${scanBtn}` : showSec ? `${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
+      ${pre ? '' : `<div class="actions sub-actions">${intro ? '' : showSec ? `${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
       ${musicRow()}
     </article>`, `${pre ? 'preshow' : inFinale() ? 'finale' : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? 'judges' : onScan() ? 'scan' : cur?.id || (intro ? 'intro' : 'empty')}|${phase}`, placeSegs);
   placeSegs();
@@ -819,6 +824,11 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'judges-next') judgesMove(1);
   else if (act === 'judges-back') judgesMove(-1);
   else if (act === 'prizes') setLive({ current: null, phase: 'prizes', endsAt: null, resumeAt: null, step: null, shown: null });
+  else if (act === 'intro-go') { if (b.dataset.id !== live.phase) { segMove(b); introGo(b.dataset.id); } }
+  else if (act === 'intro-next' || act === 'intro-back') {
+    const dir = act === 'intro-next' ? 1 : -1, m = introMove(dir);
+    if (m?.judge) judgesMove(dir); else if (m) introGo(m.id, dir < 0);
+  }
   else if (act === 'scan') setLive({ current: null, phase: 'scan', endsAt: null, resumeAt: null, step: null, shown: null });
   else if (act === 'mode-intro') {
     if (liveSection() === 'intro') return;
@@ -868,6 +878,10 @@ $('tab-live').addEventListener('click', (e) => {
       soundAt: fs.Timestamp.now() });
   } else if (act === 'sound') {
     setLive({ soundAt: fs.Timestamp.now() });
+  } else if (act === 'set-break-left') {
+    const n = cleanBreakMins($('setBreakLeft')?.value);
+    if (!n) { notice('Enter 1 to 90 minutes.', 'err', 3000); return; }
+    setLive({ resumeAt: fs.Timestamp.fromMillis(Date.now() + n * 60000) });
   } else if (act === 'more-break') {
     const base = Math.max(Date.now(), live.resumeAt?.toMillis?.() ?? Date.now());
     setLive({ resumeAt: fs.Timestamp.fromMillis(base + 60000) });
@@ -3882,7 +3896,7 @@ const cycleList = () => L.cycleList(SLIDES.map(([id]) => id), config.slideOff ||
 // fast tests: a slide "second" is half a second
 const SLIDE_UNIT = FAST ? 500 : 1000; // ms in a slide "second"
 const cycleNow = () => L.cycleState(cycleList(), (Date.now() - (live.preshowAt?.toMillis?.() ?? 0)) / SLIDE_UNIT, live.slidePaused);
-const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !onSingers() && !onPrizes() && !onJudges() && !onBetween() && !onScan();
+const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !onSingers() && !onPrizes() && !onJudges() && !onBetween() && !onScan() && !onIntroWelcome();
 // "Show starts in: 1h 02m 33s" along the bottom of slides 2 to 7 (the time is filled in by tick())
 function cycleFoot() {
   const sm = showMs();
@@ -4008,7 +4022,7 @@ function renderScreen() {
   const code = secret?.code || '';
   const finale = inFinale();
   // The voting instructions in the show intro: the pre-show slide, with the Follow us footer
-  const cyc = onCycle() ? cycleNow() : onScan() ? { id: 'scan', intro: true } : null;
+  const cyc = onCycle() ? cycleNow() : onScan() ? { id: 'scan', intro: true } : onIntroWelcome() ? { id: 'welcome', intro: true } : null;
   el._cycle = cyc?.id || '';
   // The check-in box tucks into the top corner (and steps aside for the results finale)
   const join = cyc ? (cyc.id === 'scan' ? '' : cycleJoin()) : onBetween() || finaleSoon() ? cycleJoin() : config.joinOpen && code && !finale && !onSingers() && !onPrizes() && !onJudges() ? `<aside class="join-box corner">
@@ -4034,11 +4048,11 @@ function renderScreen() {
     main = judgesSlide();
   } else if (onBetween()) {
     // Same as the welcome slide, with who's next underneath (not in the show intro)
-    const upNext = live.phase === 'between' ? nextPerformer() : null;
+    const upNext = nextPerformer();
     main = `<div class="screen-center between"><p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p><h1 class="screen-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
       ${upNext ? `<p class="lede next-up">Next up: <b>${esc(actName(upNext))}</b></p>` : ''}</div>`;
   } else if (!cur) {
-    main = cycleSlide(cyc.id, cyc.intro ? `<div class="slide-foot">${followFoot()}</div>` : undefined);
+    main = cycleSlide(cyc.id, cyc.intro && cyc.id === 'scan' ? `<div class="slide-foot">${followFoot()}</div>` : undefined);
   } else {
     main = singerSlide(cur, phase);
   }
