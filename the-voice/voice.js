@@ -577,6 +577,12 @@ const timerPick = () => `<span class="break-group"><span class="break-len">${tim
       <span class="break-ends" data-vote-timer>${voteTimerText()}</span></span>`;
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.8v14.4c0 .9 1 1.4 1.7.9l10.4-7.2c.6-.4.6-1.4 0-1.8L9.7 3.9C9 3.4 8 3.9 8 4.8z"/></svg>';
+// Results finale: the same switch as the pre-show slides (no autoplay), to jump straight to any of its slides
+const FIN_SHORT = { soon: 'Coming shortly', st: 'Special thanks', top10: 'Top 10', top5: 'Top 5', p3: '3rd', p2: '2nd', p1: '1st', thanks: 'Thank you' };
+function finaleSeg(steps, i) {
+  return `<div class="ps-row fin-row"><div class="seg slide-seg" data-seg="fin" role="group" aria-label="Jump to a finale slide"><span class="seg-pill" aria-hidden="true"></span>
+    ${steps.map((st, j) => `<button class="${j === i ? 'on' : ''}" data-act="fin-go" data-step="${j}">${esc(FIN_SHORT[st] || st)}</button>`).join('')}</div></div>`;
+}
 function preshowControls() {
   const list = cycleList(), on = cycleNow(), paused = !!live.slidePaused;
   const why = (id) => (config.slideOff || []).includes(id) ? 'Switched off in Setup → Pre-show slides' : 'Nothing to show on it yet';
@@ -652,6 +658,7 @@ function renderLive() {
     controls = `<p class="fin-now">On screen: <b>${esc(finaleStepLabel(steps[i], k))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>${upCard}
       ${nxt ? `<button class="btn primary big-btn" data-act="fin-next">${esc(nxt)} ▶</button>` : '<p class="muted">That\'s the end of the finale.</p>'}
       <button class="btn" data-act="fin-back"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>
+      ${finaleSeg(steps, i)}
       ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span><span class="muted">left on the break</span>
@@ -807,6 +814,13 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
+  else if (act === 'fin-go') {
+    // Back to an earlier slide: shown in full. On to a later one: from its start, nothing revealed yet
+    const j = Number(b.dataset.step), i = live.step || 0;
+    if (j === i) return;
+    segMove(b);
+    setLive({ step: j, shown: j < i ? finaleItems(finaleSteps()[j]) : 0, winnerMusic: null });
+  }
   else if (act === 'winner-music') setLive({ winnerMusic: live.winnerMusic === 'off' ? null : 'off' });
   else if (act === 'fin-back') finaleMove(-1);
   else if (act === 'intermission') {
