@@ -4901,7 +4901,15 @@ let renderQueued = false;
 function scheduleRender() {
   if (renderQueued) return;
   renderQueued = true;
-  setTimeout(() => { renderQueued = false; render(); }, 150);
+  setTimeout(() => { renderQueued = false; render(); clampScroll(); }, 150);
+}
+// When the page gets shorter while you're scrolled down (voting closes, a tab switch), iPhones keep the old scroll
+// position and show empty space under the footer: bring it back to the real bottom
+function clampScroll() {
+  requestAnimationFrame(() => {
+    const max = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    if (scrollY > max + 1) scrollTo(0, max);
+  });
 }
 
 // ---------------------------------------------------------------- rotating venue code (host)
