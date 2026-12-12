@@ -130,11 +130,11 @@ function setHtml(el, html) {
 // Browsers without view transitions just swap, and so does anyone who asked their device for reduced motion.
 const canAnimate = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sceneTurn = 0;
-let npHold = false; // a slide change is about to animate: the now-playing card waits to change size until the new slide goes in
+let npHold = false; // a slide change is animating: the now-playing card keeps its size until the new slide is in, then reshapes (npSize)
 function setScene(el, html, scene, after) {
   const prev = el._scene;
   el._scene = scene;
-  const run = () => { npHold = false; setHtml(el, html); after?.(); if (SCREEN) { npSize(); requestAnimationFrame(() => npFit()); } };
+  const run = () => { setHtml(el, html); after?.(); if (SCREEN) { npSize(); requestAnimationFrame(() => npFit()); } };
   // While the old screen is tumbling out, later redraws of the same scene just wait their turn
   if (el._exitTimer) {
     if (prev === scene) { el._pending = run; return; }
@@ -158,7 +158,11 @@ function setScene(el, html, scene, after) {
   if (el.id === 'screen') npHold = true;
   const vt = document.startViewTransition(run);
   vt.ready.catch(() => {}); // a newer scene cut this one short: not an error
-  vt.finished.finally(() => { if (turn === sceneTurn) root.classList.remove(kind); });
+  vt.finished.finally(() => {
+    if (turn !== sceneTurn) return;
+    root.classList.remove(kind);
+    if (npHold) { npHold = false; npSize(); }
+  });
 }
 const performers = () => config.performers || [];
 const judges = () => config.judges || [];
@@ -3588,9 +3592,28 @@ function showNowPlaying() {
   npMarquee(el);
 }
 // Big card or small strip. During a slide change it switches with the new slide, so it glides from one to the other.
+// Changing between them: the words and cover fade out, the card resizes from its bottom-left corner, then the new layout fades in.
 function npSize() {
   const el = $('nowPlaying');
-  if (el && !npHold && el.classList.contains('compact') !== !!el._compact) { el.classList.toggle('compact', !!el._compact); npMarquee(el); }
+  if (!el || npHold || el.classList.contains('compact') === !!el._compact) return;
+  const swap = () => { el.classList.toggle('compact', !!el._compact); npMarquee(el); npFit(el); };
+  el._morph?.forEach((a) => a.cancel());
+  const parts = [...el.children];
+  if (!canAnimate || !el.classList.contains('on') || document.hidden) { el._morph = null; parts.forEach((p) => { p.style.opacity = ''; }); return swap(); }
+  const box = (cs = getComputedStyle(el)) => ({ width: cs.width, height: cs.height, padding: cs.padding, borderRadius: cs.borderRadius });
+  const ease = 'cubic-bezier(.45, 0, .2, 1)';
+  const out = parts.map((p) => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }));
+  el._morph = out;
+  out[0]?.finished.then(() => {
+    const from = box(); swap(); const to = box();
+    parts.forEach((p) => { p.style.opacity = '0'; });
+    out.forEach((a) => a.cancel());
+    const grow = el.animate([from, to], { duration: 520, easing: ease });
+    const fadeIn = [...el.children].map((p) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 380, easing: 'ease-out', fill: 'backwards' }));
+    el._morph = [grow, ...fadeIn];
+    fadeIn[0]?.finished.then(() => { [...el.children].forEach((p) => { p.style.opacity = ''; }); }).catch(() => {});
+    [...el.children].forEach((p) => { p.style.opacity = ''; });
+  }).catch(() => {});
 }
 // A new album cover fades in over the old one, which is removed once it's covered
 function npArt(box, src) {
