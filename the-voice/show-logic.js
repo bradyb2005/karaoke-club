@@ -186,9 +186,9 @@ export function cycleState(list, elapsed, pausedId) {
 export const cycleStartFor = (list, id, now, unit = 1000) => now - (cycleOffset(list, id) ?? 0) * unit;
 
 // How many to a row, and how big (vh) each circle can be, for n circles
-export function circleGrid(n, oneRowMax, oneRowUpTo = 5) {
+export function circleGrid(n, oneRowMax, oneRowUpTo = 5, gapVw = 2.4) {
   const rows = n <= oneRowUpTo ? 1 : n <= 10 ? 2 : 3, cols = Math.ceil(n / rows);
-  return `--cols:${cols};--d:min(${rows === 1 ? oneRowMax : rows === 2 ? oneRowMax * 0.55 : oneRowMax * 0.38}vh, calc((90vw - ${cols - 1} * 2.4vw) / ${cols}))`;
+  return `--cols:${cols};--d:min(${rows === 1 ? oneRowMax : rows === 2 ? oneRowMax * 0.55 : oneRowMax * 0.38}vh, calc((90vw - ${cols - 1} * ${gapVw}vw) / ${cols}));--cgap:${gapVw}vw`;
 }
 
 // Pre-show singers slide: n photos in centred rows that read as one picture. Row sizes mirror top to bottom

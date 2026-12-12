@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=5';
+import * as L from './show-logic.js?v=7';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -3392,10 +3392,11 @@ function cycleSlide(id) {
   if (id === 'thanks') {
     const list = thanksList();
     return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span>Special thanks:</span></h1>
-      <ul class="circles thx" style="${circleGrid(list.length, 30)}">${list.map((x, i) => { const pic = photo(`th-${x.id}`), logo = photo(`th-${x.id}-logo`); return `<li style="--i:${i}">
+      <ul class="circles thx" style="${circleGrid(list.length, 30, 5, 7)}">${list.map((x, i) => { const pic = photo(`th-${x.id}`), logo = photo(`th-${x.id}-logo`); return `<li style="--i:${i}">
         ${pic ? `<img class="circle" src="${pic}" alt="">` : `<span class="circle" aria-hidden="true">${esc((x.what || x.by || '').trim().charAt(0).toUpperCase())}</span>`}
         ${x.what ? `<b class="thx-what">${esc(x.what)}</b>` : ''}
-        ${logo ? `<span class="thx-by">Provided by:</span><img class="circle thx-logo" src="${logo}" alt="${esc(x.by || '')}">` : x.by ? `<span class="thx-by">Provided by: ${esc(x.by)}</span>` : ''}</li>`; }).join('')}</ul>${foot}</div>`;
+        ${logo ? `<span class="thx-prov has-logo"><span class="thx-by">Provided<br>by:</span><img class="circle thx-logo" src="${logo}" alt="${esc(x.by || '')}"></span>`
+          : x.by ? `<span class="thx-prov"><span class="thx-by">Provided by:<br>${esc(x.by)}</span></span>` : ''}</li>`; }).join('')}</ul>${foot}</div>`;
   }
   // scan: the QR code moves to the middle and grows, with how to join beside it
   const code = secret?.code || '', open = config.joinOpen && code;
