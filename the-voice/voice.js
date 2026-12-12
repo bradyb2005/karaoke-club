@@ -423,7 +423,7 @@ function finaleSlide() {
       <h1 class="st-title">${esc(x.title)}</h1>${x.sub ? `<p class="st-sub">${esc(x.sub)}</p>` : ''}</div>` : '');
     // The heading stays put; the last person fades away as the next one stomps in
     return `<div class="slide fin fin-st${entering ? ' enter' : ''}">
-      <h2 class="fin-head st-head">But first, some special thanks</h2>
+      <h2 class="fin-head st-head">But first,<br>some special thanks:</h2>
       <div class="st-stage${fresh >= 0 ? ' stomped' : ''}">${fresh >= 1 ? card(list[fresh - 1], 'out') : ''}${k ? card(list[k - 1], fresh === k - 1 ? 'stomp' : '') : ''}</div>${foot}</div>`;
   }
   if (step === 'soon' || step === 'thanks') {
