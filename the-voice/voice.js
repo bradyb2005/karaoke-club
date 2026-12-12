@@ -2072,7 +2072,7 @@ const TEST_SINGERS = [
 // Each test singer signs in with a made-up email and has filled in the sign-up form, so their details can be opened and edited
 const testSingerEmail = (i) => `singer${i + 1}.test@example.com`;
 const TEST_JUDGES = [['Judge Maya', 'maya.test@example.com'], ['Judge Theo', 'theo.test@example.com'], ['Judge Sam', 'sam.test@example.com'], ['Judge Riley', 'riley.test@example.com']];
-const TEST_OPENED = 10, TEST_FANS = 24;
+const TEST_OPENED = 14, TEST_FANS = 24; // more than 10 scored, so the finale has a top 10 slide
 // Pre-show slides: 4 "Brought to you by" logos and 3 "Special thanks" (made-up names; pictures drawn below)
 const TEST_SPONSORS = [['ts1', 'Northside Pizza', '#e8513d'], ['ts2', 'Lakeview Coffee', '#7a4a2a'], ['ts3', 'Summit Sound Co.', '#2a6fdb'], ['ts4', 'Campus Print Shop', '#1f9d6b']];
 // Finale: 3 prizes (names only, so your own prize and trophy pictures are never touched) and 5 special thanks

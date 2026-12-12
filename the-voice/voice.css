@@ -1301,3 +1301,9 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .st-card.has-pic .st-title { width: min-content; max-width: 50vw; text-wrap: wrap; }
 .st-card:not(.has-pic) .st-text { align-items: center; max-width: 80vw; }
 .st-title { font-size: 10vh; }
+
+/* Top 5: bigger pictures packed close together, filling the screen down to the bottom */
+.fin-top.n5 { padding-bottom: 1.5vh; }
+.fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 18vh); gap: 1vh .4vw; margin-top: 1vh; align-content: space-evenly; }
+.fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 35vh; height: 35vh; }
+.fin-top.n5 .fin-cell { gap: .8vh; }
