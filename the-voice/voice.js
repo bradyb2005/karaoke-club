@@ -3751,7 +3751,7 @@ function drawShowOrder(open) {
   // Opening it during the show: straight to whoever's on stage (else the next one up)
   if (opening) {
     const at = box.querySelector('.po-act.now') || box.querySelector('.po-act:not(.done)');
-    box.scrollTop = at && box.querySelector('.po-act.done') ? at.offsetTop - box.offsetTop - 8 : 0;
+    box.scrollTop = at && box.querySelector('.po-act.done') ? at.offsetTop - 8 : 0;
   }
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
