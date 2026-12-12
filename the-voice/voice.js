@@ -3712,7 +3712,8 @@ function singerSlide(cur, phase) {
     cur.artist && ['person', cur.artist],
     cur.hometown && ['pin', placeWithFlag(cur)],
   ].filter(Boolean);
-  const nameSize = 0.7 * Math.min(9.5, Math.max(7, 145 / Math.max(8, cur.name.length))); // long names start smaller; fitSlide() does the rest
+  const voteLayout = phase === 'voting' || phase === 'closed';
+  const nameSize = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, cur.name.length))); // long names start smaller; fitSlide() does the rest
   const pic = photo(cur.id);
   // Straight under the heading: "Vote now on your phone" with the timer and votes under it, or "Voting closed"
   const votes = `${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'}`;
@@ -3723,10 +3724,11 @@ function singerSlide(cur, phase) {
   } else if (phase === 'closed') {
     call = `<div class="slide-vote quiet"><span>Voting closed · thanks for voting!</span><span class="vote-total">${votes} total</span></div>`;
   } else call = followFoot();
-  // The bottom strip is kept free for the "Now playing" bar
-  return `<div class="slide singer">
+  // While they sing: the big layout with the follow line along the bottom. Once voting opens: the vote call-out under the
+  // heading, the singer 30% smaller, and the bottom strip kept free for the "Now playing" bar.
+  return `<div class="slide${voteLayout ? ' singer' : ''}">
     <h2 class="slide-num">Performance #${perfNumber(cur.id)}:</h2>
-    <div class="slide-call">${call}</div>
+    ${voteLayout ? `<div class="slide-call">${call}</div>` : ''}
     <div class="slide-body">
       <div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(cur.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
       <div class="slide-info">
@@ -3734,7 +3736,7 @@ function singerSlide(cur, phase) {
         <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span class="dash">-</span><span>${keepFlag(text)}</span></li>`).join('')}</ul>
       </div>
     </div>
-    <div class="np-room"></div>
+    ${voteLayout ? '<div class="np-room"></div>' : `<div class="slide-foot">${call}</div>`}
   </div>`;
 }
 
@@ -3767,12 +3769,11 @@ const cycleList = () => L.cycleList(SLIDES.map(([id]) => id), config.slideOff ||
 const SLIDE_UNIT = FAST ? 500 : 1000; // ms in a slide "second"
 const cycleNow = () => L.cycleState(cycleList(), (Date.now() - (live.preshowAt?.toMillis?.() ?? 0)) / SLIDE_UNIT, live.slidePaused);
 const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !onSingers() && !onPrizes() && !onJudges() && !onBetween();
-// "[THE VOICE UBCO 2027] starts in: 1h 02m 33s" along the bottom of slides 2 to 7 (the time is filled in by tick())
+// "Show starts in: 1h 02m 33s" along the bottom of slides 2 to 7 (the time is filled in by tick())
 function cycleFoot() {
   const sm = showMs();
   if (!sm) return `<div class="slide-foot">${followFoot()}</div>`;
-  return `<div class="slide-foot cd-foot"><img class="cd-logo" src="img/voice-ubco-2027-logo-line.webp" alt="The Voice UBCO 2027">
-    <span class="cd-text">${sm > Date.now() ? 'starts in: <b class="cd-time" data-show-cd></b>' : 'is starting shortly!'}</span></div>`;
+  return `<div class="slide-foot cd-foot"><span class="cd-text">${sm > Date.now() ? 'Show starts in: <b class="cd-time" data-show-cd></b>' : 'Show is starting shortly!'}</span></div>`;
 }
 const circleGrid = L.circleGrid;
 function cycleSlide(id) {
@@ -3814,7 +3815,7 @@ function cycleSlide(id) {
   }
   // scan: the QR code moves to the middle and grows, with how to join beside it
   const code = secret?.code || '', open = config.joinOpen && code;
-  return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>Scan to vote <span class="amp">&amp;</span> view show order</span></h1>
+  return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>Scan to vote <span class="amp">&amp;</span></span><span>view show order</span></h1>
     <div class="scan-body"><div class="qr join-qr scan-qr">${qrSvg(open ? joinUrl(code) : siteUrl())}</div>
       <ol class="scan-steps">
         <li><b>1</b><span>Point your phone's camera at the code</span></li>
@@ -3837,13 +3838,16 @@ function fitCycle() {
   const el = $('screen'), box = el.querySelector('.cyc-join');
   el.style.setProperty('--jb-w', box ? `${box.offsetWidth}px` : '0px');
   el.style.setProperty('--jb-h', box ? `${box.offsetHeight}px` : '0px');
+  const logo = el.querySelector('.cycle-mode .brandmark-logo');
+  el.style.setProperty('--logo-w', logo ? `${logo.getBoundingClientRect().right}px` : '0px');
   // A long heading shrinks to fit beside the corner
   const h = el.querySelector('.cyc-head');
   if (h) {
     h.style.fontSize = '';
     let f = parseFloat(getComputedStyle(h).fontSize);
     // A little spare room: italic letters lean past the edge of their box
-    for (let k = 0; k < 30 && (h.firstElementChild || h).scrollWidth > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
+    const widest = () => Math.max(...[...h.children].map((c) => c.scrollWidth), h.scrollWidth);
+    for (let k = 0; k < 30 && widest() > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
   }
   // The prize pool's title too
   const pt = el.querySelector('.cycle-mode .prz-title');
@@ -3927,7 +3931,7 @@ function renderScreen() {
   const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
   const after = () => { fitCycle(); fitSlide(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
   const fstep = finale ? finaleSteps()[Math.min(live.step || 0, finaleSteps().length - 1)] : '';
-  const cornerLogo = cur || onBreak() || (finale && fstep !== 'soon' && fstep !== 'thanks');
+  const cornerLogo = cur || onBreak() || (!!cyc && cyc.id !== 'welcome') || (finale && fstep !== 'soon' && fstep !== 'thanks');
   const full = `${soundNote}<div class="screen-inner${cycCls}${slide ? ' slide-mode' : ''}${onBreak() ? ' break-mode' : ''}${preshow ? ' preshow-mode' : ''}${finale ? ' finale-mode' : ''}${onSingers() ? ' singers-mode' : ''}${onPrizes() ? ' prizes-mode' : ''}${onJudges() ? ' judges-mode' : ''}">${cornerLogo ? '<header class="screen-top"><img class="brandmark-logo" src="img/voice-ubco-2027-logo-text-no-slant.png" alt="The Voice UBCO 2027"></header>' : ''}
     <main>${main}</main>${join}</div>`;
   // Only the check-in corner changed (a new code, someone checked in): swap just that, so the slide's own animations don't replay
@@ -4099,8 +4103,8 @@ function showNowPlaying() {
   const steps = inFinale() ? finaleSteps() : null;
   const onThanks = !!steps && steps[Math.min(live.step || 0, steps.length - 1)] === 'thanks';
   const soon = finaleSoon(); // "Results coming shortly": the small strip, top left
-  const singer = !!live.current && !inFinale();
-  const on = !!np?.playing && isOwner() && (singer || (!onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon)));
+  const singer = !!live.current && !inFinale() && (live.phase === 'voting' || live.phase === 'closed');
+  const on = !!np?.playing && isOwner() && (singer || (!live.current && !onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon)));
   el.classList.toggle('on', on);
   // The big card on the welcome slide and between singers; a small strip on the other pre-show slides;
   // a wide bar centred at the bottom of a singer's slide

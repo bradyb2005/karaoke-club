@@ -139,7 +139,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
     }
     if (id === 'welcome') check(/^The show starts in 2h 0[01]m \d\ds$/.test(s.lede.trim()), `welcome: a countdown to the show (${s.lede.trim()})`);
     else {
-      check(/starts in: 2h 0[01]m \d\ds/i.test(s.foot) && /voice-ubco-2027-logo-line\.webp/.test(s.footImg), `${id}: the countdown footer ("${s.foot}")`);
+      check(/^Show starts in: 2h 0[01]m \d\ds$/i.test(s.foot.trim()), `${id}: the countdown footer ("${s.foot}")`);
       check(s.footBottom <= 900 && s.footBottom > 780, `${id}: the footer sits at the bottom, on screen (${Math.round(s.footBottom)})`);
       check(Math.abs(s.footBottom - shots.sponsors.footBottom) < 2, `${id}: the footer is in the same place as on the other slides`);
     }
@@ -209,7 +209,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   // Past the start time
   await sdkDo(host, "await f.setDoc(f.doc(db, 'voice', 'config'), { showAt: f.Timestamp.fromMillis(Date.now() - 60e3), slideOff: ['welcome', 'sponsors', 'singers', 'judges', 'thanks', 'scan'] }, { merge: true });");
   await sleep(1500);
-  check(/is starting shortly!/i.test(await screen.textContent('#screen .cd-foot')), 'past the start time, the footer says it is starting shortly');
+  check(/Show is starting shortly!/i.test(await screen.textContent('#screen .cd-foot')), 'past the start time, the footer says it is starting shortly');
   await sdkDo(host, "await f.setDoc(f.doc(db, 'voice', 'config'), { slideOff: ['sponsors', 'singers', 'prizes', 'judges', 'thanks', 'scan'] }, { merge: true });");
   await sleep(1500);
   check(/The show will be starting shortly!/.test(await screen.textContent('#screen .lede')), 'and the welcome slide says "The show will be starting shortly!"');

@@ -1368,3 +1368,11 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* "Results coming shortly": the small Now playing strip sits top left, the check-in code top right */
 .np.compact.top { bottom: auto; top: 2.5vh; }
+
+/* Pre-show slides after the welcome one: the corner logo from the singers' slides, so headings keep clear of it too */
+.cyc-head { width: calc(100vw - 2 * max(var(--jb-w, 0px), var(--logo-w, 0px)) - 8vw); }
+/* "Scan to vote &" over "view show order", beside the corner logo */
+.cyc-scan .cyc-head { width: calc(100vw - 2 * var(--logo-w, 0px) - 4vw); flex-direction: column; line-height: 1.12; margin-top: 3vh; }
+.cyc-scan .cyc-head > span { display: block; }
+/* Footer: "Show starts in: …" / "Show is starting shortly!" */
+.cd-foot .cd-text { font-size: 5vh; }
