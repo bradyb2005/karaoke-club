@@ -1332,7 +1332,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* Between singers (stage cleared): everything but the code box a size up */
 /* The presents line stays its usual size so it's clear of the code box; the logo is bigger, with "Next up" pushed down under it */
-.preshow-mode:has(.join-box) .between .screen-logo img, .between .screen-logo img { height: 69vh; margin: -2vh 0 -3.5vh; }
+.preshow-mode:has(.join-box) .between .screen-logo img, .between .screen-logo img { height: 77vh; margin: -2.5vh 0 -4vh; }
 .between .next-up { font-size: 5.6vh; margin-top: 1.5vh; }
 
 /* ---------- A singer's slide: "Vote now on your phone" straight under the heading, the singer 30% smaller below it,
