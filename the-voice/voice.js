@@ -2855,10 +2855,14 @@ function renderAudienceStage() {
       ${upNext ? `<p class="up-next">Up next: ${actAvatar(upNext, 'sm')} <b>${esc(actName(upNext))}</b></p>` : ''}`;
   } else if (!cur && myPid() && perfById(myActId())) {
     const me = perfById(myActId()), first = perfById(myPid())?.first || singerDoc?.first || (myCaptain() ? '' : me.first);
-    html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''} 🎤</p>
+    // Once they've sung: just "Hello, Full Name"
+    const sung = (live.opened || []).includes(me.id), mine = perfById(myPid());
+    const full = `${myDetails?.first || ''} ${myDetails?.last || ''}`.trim() || mine?.name || '';
+    html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
       ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-      <p class="muted">You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.</p>`;
+      <p class="muted">${sung ? 'Nice job! Your scores are revealed at the end of the show. Keep this page open: you can vote on every other singer as soon as their song ends.'
+        : `You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.`}</p>`;
   } else if (cur && cur.id === myActId()) {
     html = `${actAvatar(cur, 'xl')}<p class="eyebrow">${phase === 'performing' ? "You're on!" : phase === 'voting' ? 'Voting is open for you' : 'Voting closed'}</p>
       <h2 class="stage-name">${esc(actName(cur))}</h2>
