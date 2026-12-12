@@ -2109,7 +2109,7 @@ function renderJudge() {
   if (list._sig !== sig) {
     list._sig = sig;
     list.innerHTML = `${order.length ? '' : `<article class="card center"><h3>${showMs() && !showStarted() ? waitingHeadline(false) : 'Nobody has performed yet.'}</h3>${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}<p class="muted">Each singer appears here as they take the stage.</p></article>`}
-      ${order.map((p) => `<article class="card jcard${p.id === live.current ? ' live' : ''}${locked ? ' locked' : ''}" data-pid="${p.id}">
+      ${order.map((p) => `<article class="card jcard${p.id === live.current ? ' live' : ''}${locked ? ' locked' : ''}" data-pid="${p.id}">${locked ? '<span class="padlock corner" aria-hidden="true">🔒</span>' : ''}
         <div class="jhead">${avatar(p.id, p.name, 'md')}<div class="jname"><h3>${esc(p.name)}</h3>${songLine(p) ? `<p class="muted">${songLine(p)}</p>` : ''}</div>
           ${p.id === live.current ? '<span class="phase phase-performing">On stage</span>' : ''}</div>
         <div class="picker-row">

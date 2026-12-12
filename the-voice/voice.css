@@ -200,6 +200,15 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--red); marg
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .8)); animation: padlock-in .55s .3s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes chain-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes padlock-in { from { opacity: 0; transform: translate(-50%, -160%) scale(.6); } }
+/* Phones: the padlock sits in the card's top-right corner instead, so it doesn't cover the judge's score */
+.padlock.corner { display: none; }
+@media (max-width: 600px) {
+  .jcard.locked { position: relative; }
+  .jcard.locked .jhead { padding-right: 28px; }
+  .chains .padlock { display: none; }
+  .padlock.corner { display: block; left: auto; top: 12px; right: 12px; font-size: 24px; transform: none; animation-name: padlock-corner-in; }
+}
+@keyframes padlock-corner-in { from { opacity: 0; transform: translateY(-60%) scale(.6); } }
 /* The lock banner drops in from the top of the screen */
 .lock-banner { position: fixed; left: 50%; top: 12px; z-index: 60; max-width: calc(100vw - 24px); padding: 12px 18px; border-radius: 14px;
   background: #2a1016; border: 1px solid rgba(255, 196, 0, .45); color: #fff; font-weight: 600; box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
