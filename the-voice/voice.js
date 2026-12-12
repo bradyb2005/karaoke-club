@@ -2368,7 +2368,11 @@ function renderHost() {
 // songs from MusicBrainz (at the singer's tempo), uploaded backing tracks from the file. A host can type their own.
 const showOrder = () => config.showOrder || {};
 const saveOrder = (data) => setConfig({ showOrder: data });
-const orderSchedule = () => L.buildSchedule(acts().map((p) => p.id), showOrder(), showMs() || 0);
+// The host's changes in the Show order tab, kept here until they press Save (null = nothing changed)
+let orderDraft = null;
+const editOrder = () => (orderDraft ||= JSON.parse(JSON.stringify({ gap: showOrder().gap, gaps: showOrder().gaps || {}, lens: showOrder().lens || {}, breaks: showOrder().breaks || {} })));
+const orderShown = () => (orderDraft ? { ...orderDraft, auto: showOrder().auto } : showOrder());
+const orderSchedule = () => L.buildSchedule(acts().map((p) => p.id), orderShown(), showMs() || 0);
 // What an act's song length depends on, so it's looked up again when that changes
 function lenSource(p) {
   const d = singerDetails[p.id] || {};
@@ -2414,7 +2418,7 @@ function renderOrder() {
   const el = $('tab-order');
   if (!el || el.hidden || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // not under someone typing
   ensureLengths();
-  const so = showOrder(), ms = showMs(), { rows, end } = orderSchedule(), list = acts();
+  const so = orderShown(), ms = showMs(), { rows, end } = orderSchedule(), list = acts();
   const at = (t) => (ms ? clockAt(t) : `+${L.clock(t / 1000)}`);
   const gapDefault = L.orderGap({ gap: so.gap }, '');
   const from = (r) => (r.from === 'host' ? 'yours' : r.from === 'found' ? (lenSource(perfById(r.id))?.url ? 'from the backing track' : 'from MusicBrainz') : so.auto?.[r.id] ? 'not found: a guess' : lenSource(perfById(r.id)) ? 'looking it up…' : 'no song yet: a guess');
@@ -2432,10 +2436,12 @@ function renderOrder() {
         <span class="muted small o-from">${from(r)}</span></li>${brk}`;
   }).join('');
   const html = `<article class="card order-card">
-      <div class="order-head"><h2>Show order</h2>${schedPill()}</div>
+      <div class="order-head"><h2>Show order</h2>${schedPill()}<span class="spacer"></span>
+        ${orderDraft ? '<span class="muted small">Unsaved changes</span><button class="btn ghost" data-so-discard>Discard</button>' : '<span class="muted small">All changes saved</span>'}
+        <button class="btn ${orderDraft ? 'primary' : ''}" data-so-save${orderDraft ? '' : ' disabled'}>Save show order</button></div>
       <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b>` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.clock(end / 1000)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
       <label class="o-in o-default">Transition between singers <input type="text" inputmode="decimal" maxlength="5" data-so="gapAll" value="${L.clock(gapDefault)}" aria-label="Default transition between singers, m:ss"></label>
-      <p class="hint">The order comes from <b>Performers</b>. Type times as <b>3:30</b> (or <b>3.5</b> minutes); clear a box to go back to the default or the looked-up length. While the show runs, the status up top checks the schedule each time a singer goes on stage.</p>
+      <p class="hint">The order comes from <b>Performers</b>. Type times as <b>3:30</b> (or <b>3.5</b> minutes); clear a box to go back to the default or the looked-up length. The times update as you go; press <b>Save show order</b> to keep them. While the show runs, the status up top checks the schedule each time a singer goes on stage.</p>
       ${list.length ? `<ol class="order-list">${body}<li class="order-end"><span class="o-time">${at(end)}</span><span class="muted">Last song ends (then the results finale)</span></li></ol>` : '<p class="muted">Add your performers in <b>Performers</b> first.</p>'}
     </article>`;
   setHtml(el, html);
@@ -2446,23 +2452,32 @@ $('tab-order').addEventListener('change', (e) => {
   const id = t.dataset.id, v = t.value.trim(), kind = t.dataset.so;
   if (kind === 'brk') {
     const n = Math.round(Number(v));
-    if (!(n >= 1 && n <= 180)) { notice('An intermission is 1 to 180 minutes.', 'err', 3000); return renderOrder(); }
-    saveOrder({ breaks: { [id]: n } });
+    if (!(n >= 1 && n <= 180)) { notice('An intermission is 1 to 180 minutes.', 'err', 3000); t.blur(); $('tab-order')._html = null; return renderOrder(); }
+    editOrder().breaks[id] = n;
   } else {
     const secs = v === '' ? null : L.parseBreakLeft(v);
-    if (v !== '' && secs == null) { notice('Type a time like 3:30 (or 3.5 minutes).', 'err', 3000); t.blur(); return renderOrder(); }
-    if (kind === 'gapAll') saveOrder({ gap: secs ?? L.DEFAULT_GAP });
-    else if (kind === 'gap') saveOrder({ gaps: { [id]: secs == null ? fs.deleteField() : secs } });
-    else if (kind === 'len') saveOrder({ lens: { [id]: secs ? secs : fs.deleteField() } });
+    if (v !== '' && secs == null) { notice('Type a time like 3:30 (or 3.5 minutes).', 'err', 3000); t.blur(); $('tab-order')._html = null; return renderOrder(); }
+    const d = editOrder();
+    if (kind === 'gapAll') d.gap = secs ?? L.DEFAULT_GAP;
+    else if (kind === 'gap') { if (secs == null) delete d.gaps[id]; else d.gaps[id] = secs; }
+    else if (kind === 'len') { if (secs) d.lens[id] = secs; else delete d.lens[id]; }
   }
-  t.blur();
+  t.blur(); renderOrder();
 });
+addEventListener('beforeunload', (e) => { if (orderDraft) e.preventDefault(); }); // unsaved show order: the browser asks first
 $('tab-order').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-so]')) e.target.blur(); });
 $('tab-order').addEventListener('focusout', () => setTimeout(() => { if (!$('tab-order').contains(document.activeElement)) renderOrder(); }, 0));
 $('tab-order').addEventListener('click', (e) => {
   const add = e.target.closest('[data-so-add]'), del = e.target.closest('[data-so-del]');
-  if (add) saveOrder({ breaks: { [add.dataset.soAdd]: cleanBreakMins(breakMins) || 15 } });
-  if (del) saveOrder({ breaks: { [del.dataset.soDel]: fs.deleteField() } });
+  if (add) { editOrder().breaks[add.dataset.soAdd] = 15; renderOrder(); }
+  if (del) { delete editOrder().breaks[del.dataset.soDel]; renderOrder(); }
+  if (e.target.closest('[data-so-discard]')) { orderDraft = null; renderOrder(); }
+  if (e.target.closest('[data-so-save]') && orderDraft) {
+    const d = orderDraft; // whole maps, so removed transitions, lengths and intermissions go too
+    fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.gap': d.gap ?? L.DEFAULT_GAP, 'showOrder.gaps': d.gaps, 'showOrder.lens': d.lens, 'showOrder.breaks': d.breaks })
+      .then(() => { if (orderDraft === d) orderDraft = null; notice('✓ Show order saved.', 'ok', 2500); renderOrder(); })
+      .catch(fail("Couldn't save the show order"));
+  }
 });
 
 // ---------------------------------------------------------------- audio balance (host)

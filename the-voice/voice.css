@@ -1419,6 +1419,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 /* Show order (host) */
 .order-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .order-head h2 { margin: 0; }
+.order-head .spacer { flex: 1; }
 .order-list { list-style: none; padding: 0; margin: 14px 0 0; }
 .order-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .order-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
