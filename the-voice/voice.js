@@ -780,8 +780,12 @@ function renderLive() {
 
   setHtml($('liveOrder'), `<article class="card">
     <h3>Running order</h3>
-    <ol class="order">${acts().map((p) => {
+    <ol class="order">${acts().map((p, i, all) => {
       const done = (live.opened || []).includes(p.id);
+      // A scheduled intermission after this act (Show order tab): over once it's been started or the next act has gone on
+      const brk = Number(config.showOrder?.breaks?.[p.id]) || 0, brkDone = secret?.breakTaken === p.id || (live.opened || []).includes(all[i + 1]?.id);
+      const brkRow = !brk ? '' : `<li class="order-brk${brkDone ? ' done' : ''}"><span class="who-name">☕ <b>Intermission</b> <span class="muted">· ${brk} min</span></span>
+        ${onBreak() || brkDone ? '' : `<button class="btn sm" data-act="intermission" data-mins="${brk}" data-after="${esc(p.id)}">Start</button>`}</li>`;
       const now = p.id === live.current;
       const s = done ? scoreFor(p.id) : null;
       return `<li class="${now ? 'now' : done ? 'done' : ''}">
@@ -789,7 +793,7 @@ function renderLive() {
           ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${L.teammatesOf(performers(), p.id).map((t) => `<b> &amp; ${esc(t.name || 'teammate')}</b>`).join('')}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
         <span class="mini">${now ? 'On stage' : done ? `${fmt(s.final)}${s.complete ? '' : '*'}` : ''}</span>
         ${now ? '' : `<button class="btn sm" data-act="start" data-pid="${p.id}">${done ? 'Bring back' : 'Start'}</button>`}
-      </li>`;
+      </li>${brkRow}`;
     }).join('')}</ol>
     <p class="hint">* still waiting on a judge or the audience.</p>
   </article>`);

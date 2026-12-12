@@ -259,6 +259,8 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--red); marg
 .order .who-name, .people .who-name { flex: 1; min-width: 0; }
 .order li.done .who-name b { color: var(--muted); }
 .order li.now { color: var(--red); }
+.order li.order-brk { color: var(--gold); }
+.order li.order-brk.done { opacity: .55; }
 .order .mini { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 700; font-size: 14px; }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; }
