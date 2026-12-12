@@ -359,6 +359,16 @@
     var t;
     window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(draw, 150); });
     window.addEventListener('load', draw);
+    // The page grows after loading (Our Team fills in from the database): carry the dots on to the new bottom
+    if ('ResizeObserver' in window) {
+      var lastH = 0;
+      new ResizeObserver(function () {
+        var h = document.querySelector('.wrap').offsetHeight;
+        if (Math.abs(h - lastH) < 2) return;
+        lastH = h;
+        clearTimeout(t); t = setTimeout(draw, 100);
+      }).observe(document.querySelector('.wrap'));
+    }
   })();
 
   // Click the logo to cycle through the club's logos
