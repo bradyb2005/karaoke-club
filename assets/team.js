@@ -139,6 +139,8 @@ function pickPhoto(m) {
     try {
       if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) throw new Error('That photo is HEIC (iPhone format), which this browser can\'t open. Export it as a JPEG or PNG first.');
       if (!f.size) throw new Error(`${f.name} is empty. If it's in OneDrive or iCloud, download it to the Mac first.`);
+      // A OneDrive/iCloud file that's only in the cloud shows its size but can't be read
+      await f.slice(0, 16).arrayBuffer().catch(() => { throw new Error(`Couldn't read ${f.name}: it's probably only in OneDrive or iCloud. In Finder, right-click it and choose "Always Keep on This Device" (or copy it to your Desktop), then try again.`); });
       const bmp = await openImage(f);
       const w = bmp.naturalWidth || bmp.width, h = bmp.naturalHeight || bmp.height;
       const side = Math.min(w, h), size = Math.min(480, side);
