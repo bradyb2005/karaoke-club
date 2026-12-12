@@ -775,6 +775,9 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .walkon-slot .walkon-del { position: static; }
 .walkon-box input[type=range] { width: 100%; }
 .walkon-box .field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.walkon-box .start-at { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.walkon-box .time-in { width: 7ch; font: inherit; font-weight: 800; font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+.walkon-box .time-in:hover, .walkon-box .time-in:focus { border-color: var(--red); outline: none; }
 /* freeform crop: the whole picture on a checkerboard, a box with 8 handles, the rest dimmed */
 .free-stage { position: relative; margin: 10px auto; touch-action: none; user-select: none;
   background: repeating-conic-gradient(#2a2226 0 25%, #1a1418 0 50%) 0 0 / 20px 20px; }
@@ -1027,6 +1030,12 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .d-locked-note { display: block; margin-top: 2px; white-space: normal; }
 .show-cd { font-variant-numeric: tabular-nums; color: var(--gold); white-space: nowrap; }
 .show-when { margin: 4px 0 10px; color: var(--muted); }
+/* Singers before the show: greeting and countdown above their tabs */
+.singer-hello { text-align: center; margin-bottom: 12px; }
+.singer-hello h2 { margin: 0 0 8px; }
+.singer-hello .hello-when { margin: 0; color: var(--muted); font-weight: 600; }
+.singer-hello .hello-cd { color: var(--text); font-variant-numeric: tabular-nums; }
+#showOrder { min-height: 120px; }
 .show-at input[type=datetime-local] { width: auto; margin-left: 8px; padding: 6px 10px; color-scheme: dark; }
 /* Backing track controls (Live tab) and the Audio balance tab */
 .track-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--card2); }

@@ -23,7 +23,7 @@
 <link rel="icon" href="img/favicon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/layout.css">
-<link rel="stylesheet" href="voice.css?v=150">
+<link rel="stylesheet" href="voice.css?v=151">
 </head>
 <body>
 <div class="spot"></div>
@@ -76,10 +76,16 @@
   <div id="singerNotes" class="card singer-notes" role="status" hidden></div>
 
   <!-- Singers who've sent their form: Voting / My details -->
+  <!-- Singers, before the show: "Hello, Full Name!" and a countdown -->
+  <div id="singerHello" class="card singer-hello" hidden></div>
   <div id="singerTabs" class="tabs" role="tablist" hidden>
-    <button type="button" role="tab" data-stab="vote">Live</button>
-    <button type="button" role="tab" data-stab="details">My details</button>
+    <button type="button" role="tab" data-stab="vote">Home</button>
+    <button type="button" role="tab" data-stab="order">Show Order</button>
+    <button type="button" role="tab" data-stab="details">Details &amp; Rules</button>
   </div>
+
+  <!-- Singers: Show Order tab (coming later) -->
+  <section id="showOrder" class="card" hidden></section>
 
   <!-- Audience: voting -->
   <section id="audience" hidden>
@@ -130,6 +136,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=201"></script>
+<script type="module" src="voice.js?v=202"></script>
 </body>
 </html>

@@ -427,3 +427,24 @@ test('intermission time left: minutes and seconds, decimals or 0', () => {
   assert.equal(L.parseBreakLeft(''), null);
   assert.equal(L.parseBreakLeft('abc'), null);
 });
+
+test("singers' countdown spells out days, hours, minutes and seconds", () => {
+  const s = 1000, m = 60 * s, h = 60 * m, d = 24 * h;
+  assert.equal(L.untilWords(5 * d + 3 * h + 2 * m + 9 * s, 0), '5 Days, 3 Hours, 2 Minutes and 9 Seconds');
+  assert.equal(L.untilWords(1 * d + 1 * h + 1 * m + 1 * s + 500, 0), '1 Day, 1 Hour, 1 Minute and 1 Second');
+  assert.equal(L.untilWords(2 * d + 5 * s, 0), '2 Days, 0 Hours, 0 Minutes and 5 Seconds', 'zeros after the first unit stay');
+  assert.equal(L.untilWords(3 * m + 4 * s, 0), '3 Minutes and 4 Seconds', 'leading zero units are left out');
+  assert.equal(L.untilWords(9 * s, 0), '9 Seconds');
+  assert.equal(L.untilWords(0, 5000), '0 Seconds', 'never negative');
+});
+
+test('a walk-on start time can be typed as minutes:seconds or seconds', () => {
+  assert.equal(L.parseClipTime('1:23.5'), 83.5);
+  assert.equal(L.parseClipTime(' 0:05 '), 5);
+  assert.equal(L.parseClipTime('83.5'), 83.5);
+  assert.equal(L.parseClipTime('12'), 12);
+  assert.equal(L.parseClipTime('2:'), null);
+  assert.equal(L.parseClipTime('1:75'), null);
+  assert.equal(L.parseClipTime('abc'), null);
+  assert.equal(L.parseClipTime(''), null);
+});

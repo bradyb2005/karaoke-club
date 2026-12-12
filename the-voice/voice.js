@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=16';
+import * as L from './show-logic.js?v=17';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -184,8 +184,8 @@ let previewVotes = {}; // audience votes the host tried in a preview, never save
 let winnerUp = ''; // host: upload progress of the winner's song
 let liveShowAt = null; // host: the Live tab's "Show starts" while it's being changed (null = what's saved)
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
-// Viewing as the audience: the host's votes and comments save as their own (they're checked in on their first vote)
-const viewUid = () => (viewRole() === 'audience' ? user?.uid || '' : '');
+// Viewing as the audience or a singer: the host's votes and comments save as their own (they're checked in on their first vote)
+const viewUid = () => (viewRole() === 'audience' || viewRole() === 'singer' ? user?.uid || '' : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
 // Duos: a teammate's team captain (their act is the captain's), '' for everyone else
@@ -199,6 +199,7 @@ const votesMine = () => (viewUid() ? Object.fromEntries(votes.filter((v) => v.ui
 const commentsMine = () => (viewUid() ? Object.fromEntries(votes.filter((v) => v.uid === viewUid()).map((v) => [v.pid, v.comment || ''])) : viewRole() ? {} : myComments);
 let myDetails = undefined; // singer: voiceSingers/{pid}, their sign-up answers (undefined = loading, null = not filled in yet)
 let editingDetails = false;
+let orderTab = false; // singer: the Show Order tab is open (before the show)
 let formPreview = false; // host: Setup > Preview the sign-up form (nothing is saved)
 const myPhotos = {}; // singer: n -> data URL
 let singerAccess = [], singerAccessLoaded = false, singerAccessErr = ''; // host: [{ email, pid, first, last }]
@@ -206,6 +207,8 @@ let singerDetails = {}; // host: pid -> sign-up answers
 let notes = []; // voiceNotes: host sees every change notice; a singer sees the ones about them
 let formHighlight = new Set(); // singer: answers to highlight on their form (from "View details" on a change notice)
 const singerEmailFor = (pid) => singerAccess.find((a) => a.pid === pid)?.email || '';
+// The sign-up form's singer email: the host's "View as" singer, else whoever's signed in
+const formEmail = () => (viewRole() === 'singer' ? singerEmailFor(viewId()) : myEmail());
 // Everyone whose audience votes count: checked-in audience, plus singers (they vote on everyone else)
 const voterIds = () => new Set([...audience.map((a) => a.id), ...Object.values(singerDetails).map((d) => d.uid).filter(Boolean)]);
 const fmt = L.fmt;
@@ -1719,7 +1722,7 @@ function walkonEditor(file, name) {
       wrap.innerHTML = `<div class="crop-box walkon-box" role="dialog" aria-modal="true" aria-label="Walk-on clip">
         <h3>Walk-on clip <span class="muted small">${esc(name)}</span></h3>
         <p class="muted small">${esc(file.name)} · ${mss(dur)}</p>
-        <label class="field"><span>Starts at <b data-w="startTxt">0:00.0</b></span><input type="range" data-w="start" min="0" step="0.1" value="0"></label>
+        <div class="field"><label class="start-at">Starts at <input type="text" data-w="startTxt" class="time-in" inputmode="decimal" value="0:00.0" title="Type a time (1:23.5 or 83.5) and press Enter" aria-label="Start time, minutes:seconds"></label><input type="range" data-w="start" min="0" step="0.1" value="0" aria-label="Start time"></div>
         <label class="field"><span>Length (seconds)</span><input type="number" data-w="len" min="1" max="${WALKON_MAX}" step="0.5" value="5"></label>
         <p class="hint">Plays on the big screen the moment they're revealed. It fades out at the end.</p>
         <div class="actions"><button class="btn sm ghost" data-w="play">▶ Preview</button><span class="spacer"></span><button class="btn ghost" data-w="cancel">Cancel</button><button class="btn primary" data-w="save">Save</button></div>
@@ -1727,13 +1730,22 @@ function walkonEditor(file, name) {
       document.body.append(wrap);
       const q = (k) => wrap.querySelector(`[data-w="${k}"]`);
       const len = () => Math.max(1, Math.min(WALKON_MAX, Number(q('len').value) || 5, dur));
-      const sync = () => { q('start').max = Math.max(0, dur - len()).toFixed(1); if (Number(q('start').value) > Number(q('start').max)) q('start').value = q('start').max; q('startTxt').textContent = mss(Number(q('start').value)); };
+      const sync = () => { q('start').max = Math.max(0, dur - len()).toFixed(1); if (Number(q('start').value) > Number(q('start').max)) q('start').value = q('start').max; if (document.activeElement !== q('startTxt')) q('startTxt').value = mss(Number(q('start').value)); };
       sync();
       let playing = null;
       const stop = () => { try { playing?.stop(); } catch { /* already stopped */ } playing = null; q('play').textContent = '▶ Preview'; };
       const close = (v) => { stop(); wrap.remove(); ac.close(); resolve(v); };
-      q('start').addEventListener('input', () => { sync(); if (playing) { stop(); q('play').click(); } });
+      q('start').addEventListener('input', () => { q('startTxt').blur(); sync(); if (playing) { stop(); q('play').click(); } });
       q('len').addEventListener('input', sync);
+      // Typing a start time: "1:23.5" or "83.5", applied on Enter or when the box loses focus
+      const typed = () => {
+        const t = L.parseClipTime(q('startTxt').value);
+        if (t != null) { q('start').value = Math.min(t, Number(q('start').max)).toFixed(1); if (playing) { stop(); q('play').click(); } }
+        q('startTxt').value = mss(Number(q('start').value));
+      };
+      q('startTxt').addEventListener('change', typed);
+      q('startTxt').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); q('startTxt').blur(); } });
+      q('startTxt').addEventListener('focus', () => q('startTxt').select());
       q('play').addEventListener('click', () => {
         if (playing) return stop();
         const src = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, L = len(), fade = Math.min(0.6, L / 4);
@@ -2907,7 +2919,7 @@ function addNote(pid, from, fields) {
 function singerChanged(fields) {
   if (!myDetails || !fields.length || previewing()) return;
   addNote(myPid(), 'singer', fields);
-  emailOwner(`${myDetails.first || ''} ${myDetails.last || ''}`.trim() || 'A singer', fields);
+  if (!viewRole()) emailOwner(`${myDetails.first || ''} ${myDetails.last || ''}`.trim() || 'A singer', fields);
 }
 // Email the singer that a host changed their details. Off until the mail worker is deployed (misc/voice-mailer): then put its address here.
 const MAILER_URL = 'https://voice-mailer.study-plan-notifier.workers.dev';
@@ -2969,7 +2981,7 @@ function syncDraft(before) {
 function renderSingerForm() {
   const pv = previewing();
   const pid = pv ? performers()[0]?.id : myPid(), me = perfById(pid), f = $('sform');
-  const acc = pv ? { first: me?.first, last: me?.last } : singerDoc;
+  const acc = pv ? { first: me?.first, last: me?.last } : viewRole() === 'singer' ? singerAccess.find((x) => x.pid === pid) : singerDoc;
   const details = pv ? null : myDetails;
   const locked = !!details && !pv && singerLocked();
   const key = `${pv ? 'preview' : pid}|${myCaptain()}|${perfById(myCaptain())?.name || ''}|${editingDetails}|${!!details}|${locked}|${lockAt()}|${[...formHighlight]}`;
@@ -2979,7 +2991,7 @@ function renderSingerForm() {
   let saved = {};
   if (!pv) try { saved = JSON.parse(localStorage.getItem(formKey()) || '{}'); } catch { saved = {}; }
   // Pre-filled from what the host entered (they can change it)
-  const v = { first: acc?.first || me?.first || splitName(me?.name)[0], last: acc?.last || me?.last || splitName(me?.name)[1], email: pv ? (singerEmailFor(pid) || 'singer@example.com') : myEmail(), ...(details || {}), ...(details ? {} : saved) };
+  const v = { first: acc?.first || me?.first || splitName(me?.name)[0], last: acc?.last || me?.last || splitName(me?.name)[1], email: pv ? (singerEmailFor(pid) || 'singer@example.com') : formEmail(), ...(details || {}), ...(details ? {} : saved) };
   // A teammate: their captain entered them, so it's a duo and they're not the captain (they can't change that)
   const cap = pv ? '' : myCaptain(), capName = cap ? perfById(cap)?.name || 'your team captain' : '';
   if (cap) { v.groupSize = SQ.groupSize[1]; v.captain = 'No'; }
@@ -3391,7 +3403,7 @@ $('sform').addEventListener('submit', async (e) => {
   const need = (q, ok) => { if (!ok) missing.push(q); };
   need('email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email));
   need('groupSize', a.groupSize); need('name', a.first && a.last); need('pronouns', a.pronouns); need('hometown', a.hometown);
-  const team = previewing() ? {} : teamProblems(a, { me: myEmail(), captain: f._cap });
+  const team = previewing() ? {} : teamProblems(a, { me: formEmail(), captain: f._cap });
   for (const q of Object.keys(team)) need(q, false);
   need('studentNumber', a.studentNumber); need('song', a.song); need('karafun', a.karafun);
   if (a.karafun === SQ.karafun[1]) need('trackLink', !trackBusy && (/^https?:\/\/\S+$/.test(a.trackLink) || (previewing() && a.trackLink === 'preview')));
@@ -3415,7 +3427,8 @@ $('sform').addEventListener('submit', async (e) => {
     // A captain's teammate gets their sign-in (and a spot on the team) before the answers are saved
     await linkTeammate(String(was.teammateEmail || ''), a.teammateEmail);
     await fs.setDoc(fs.doc(db, 'voiceSingers', myPid()), {
-      ...a, pid: myPid(), uid: user.uid, loginEmail: myEmail(), photos: SINGER_PHOTOS.filter((n) => myPhotos[n]).length,
+      // Saved from the host's "View as" singer: it keeps the singer's own sign-in
+      ...a, pid: myPid(), uid: viewRole() === 'singer' ? myDetails?.uid || user.uid : user.uid, loginEmail: viewRole() === 'singer' ? myDetails?.loginEmail || formEmail() : myEmail(), photos: SINGER_PHOTOS.filter((n) => myPhotos[n]).length,
       submittedAt: myDetails?.submittedAt || fs.serverTimestamp(), updatedAt: fs.serverTimestamp(),
     });
     localStorage.removeItem(formKey());
@@ -3452,9 +3465,11 @@ async function linkTeammate(old, next) {
     throw Object.assign(new Error(`${next} can't be added as your teammate: they're already on another team (or can't be a singer). Check the email, or contact the SUO Karaoke Club.`), { team: true });
   }
 }
+// The hosts' changes this singer hasn't seen (the host's "View as" singer: that singer's)
+const hostNotes = () => notes.filter((n) => n.from === 'host' && !n.seen && (viewRole() !== 'singer' || n.pid === viewId()));
 // Singer: a banner when a host changed their details, with "View details" (highlights what changed) and "Got it"
 function drawSingerNotes(show) {
-  const box = $('singerNotes'), mine = show ? notes.filter((n) => n.from === 'host' && !n.seen) : [];
+  const box = $('singerNotes'), mine = show ? hostNotes() : [];
   box.hidden = !mine.length;
   if (!mine.length) { box.innerHTML = ''; box._html = ''; return; }
   const fields = mine.flatMap((n) => n.fields || []), last = Math.max(...mine.map(noteMs));
@@ -3465,7 +3480,7 @@ function drawSingerNotes(show) {
 $('singerNotes').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-note]');
   if (!b) return;
-  const mine = notes.filter((n) => n.from === 'host' && !n.seen);
+  const mine = hostNotes();
   if (b.dataset.note === 'view') {
     formHighlight = new Set(mine.flatMap((n) => n.fields || []));
     editingDetails = true; $('sform')._for = null;
@@ -3474,14 +3489,52 @@ $('singerNotes').addEventListener('click', (e) => {
   render();
   if (b.dataset.note === 'ok') notice('Thanks!', '', 2000);
 });
-// Singers' two tabs: Live (the stage, like the audience) and My details (their sign-up form)
+// Singers' tabs: Home (Live once the show starts: the stage, like the audience), Show Order (before the show) and
+// Details & Rules (their sign-up form)
 $('singerTabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-stab]');
   if (!b) return;
-  const want = b.dataset.stab === 'details';
-  if (want === editingDetails) return;
-  editingDetails = want; formHighlight = new Set(); $('sform')._for = null; render(); scrollTo(0, 0);
+  const details = b.dataset.stab === 'details', order = b.dataset.stab === 'order';
+  if (details === editingDetails && order === orderTab) return;
+  editingDetails = details; orderTab = order; formHighlight = new Set(); $('sform')._for = null; render(); scrollTo(0, 0);
 });
+// Singer page above the tabs, before the show: "Hello, Full Name!" and a live countdown
+function singerHelloHtml() {
+  const pid = myPid(), d = myDetails || {}, acc = viewRole() === 'singer' ? singerAccess.find((x) => x.pid === pid) : singerDoc;
+  const name = `${d.first || acc?.first || ''} ${d.last || acc?.last || ''}`.trim() || perfById(pid)?.name || '';
+  const ms = showMs();
+  const when = !ms ? 'The start time is coming soon.'
+    : ms > Date.now() ? `THE VOICE UBCO 2027 starts in: <b class="hello-cd" data-show-words>${esc(L.untilWords(ms, Date.now()))}</b>`
+    : 'THE VOICE UBCO 2027 is starting shortly!';
+  return `<h2>Hello${name ? `, ${esc(name)}` : ''}!</h2><p class="hello-when">${when}</p>`;
+}
+// The greeting, the tabs and the Show Order tab. Returns the open tab: 'vote', 'order' or 'details'.
+function drawSingerChrome(show) {
+  const pre = !showStarted();
+  if (orderTab && !pre) orderTab = false;
+  const tab = editingDetails ? 'details' : orderTab ? 'order' : 'vote';
+  $('singerTabs').hidden = !show;
+  $('singerHello').hidden = !(show && pre);
+  if (show && pre) setHtml($('singerHello'), singerHelloHtml());
+  for (const b of $('singerTabs').querySelectorAll('button[data-stab]')) {
+    if (b.dataset.stab === 'vote') b.textContent = pre ? 'Home' : 'Live';
+    if (b.dataset.stab === 'order') b.hidden = !pre;
+    const on = b.dataset.stab === tab;
+    b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
+  }
+  $('showOrder').hidden = !(show && tab === 'order');
+  return tab;
+}
+// The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
+let viewPhotosFor = '', viewPhotosStop = null;
+function watchViewPhotos(pid) {
+  if (viewPhotosFor === pid) return;
+  viewPhotosStop?.(); viewPhotosStop = null; viewPhotosFor = pid;
+  for (const k of Object.keys(myPhotos)) delete myPhotos[k];
+  if (!pid) return;
+  const offs = SINGER_PHOTOS.map((n) => fs.onSnapshot(fs.doc(db, 'voiceSingerPhotos', `${pid}-${n}`), (s) => { myPhotos[n] = s.data()?.data || ''; drawMyPhotos(); }, () => {}));
+  viewPhotosStop = () => offs.forEach((off) => off());
+}
 
 
 // Host: paste a list of emails (with or without names, e.g. copied from a spreadsheet) to add singers in one go
@@ -4494,19 +4547,15 @@ function render() {
     <h2>${waitingHeadline(false)}</h2>
     ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
     <p class="muted">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`);
-  $('audience').hidden = !((audienceRole && myJoin) || (singerRole && myDetails && !editingDetails));
+  const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
+  $('audience').hidden = !((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote'));
   $('singerForm').hidden = !(formOpen || preview);
-  $('singerTabs').hidden = !(singerRole && myDetails && !preview);
   drawSingerNotes(singerRole && !!myDetails && !preview);
-  for (const b of $('singerTabs').querySelectorAll('button[data-stab]')) {
-    const on = (b.dataset.stab === 'details') === editingDetails;
-    b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
-  }
   if (preview) renderSingerForm();
   else if (isOwner()) renderHost();
   else if (isJudge()) renderJudge();
   else if (formOpen) renderSingerForm();
-  else if ((audienceRole && myJoin) || (singerRole && myDetails)) renderAudienceStage();
+  else if ((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote')) renderAudienceStage();
   fitStatLabels();
 }
 
@@ -4542,6 +4591,7 @@ document.fonts?.ready.then(() => { $('viewAs')._fit = null; fitViewAs(); }); // 
 $('viewAs').addEventListener('change', (e) => {
   viewAs = e.target.value;
   previewVotes = {}; pendingVote = null; dirtyScores.clear();
+  myDetails = undefined; editingDetails = false; orderTab = false; formHighlight = new Set(); $('sform')._for = null; watchViewPhotos('');
   $('judgeList')._sig = null;
   notice('');
   render();
@@ -4550,12 +4600,25 @@ $('viewAs').addEventListener('change', (e) => {
 function renderPreview(vr) {
   const name = vr === 'judge' ? judgeName() : vr === 'singer' ? perfById(viewId())?.name : '';
   $('viewBanner').hidden = false;
-  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; ${vr === 'judge' ? `scores and notes you change here save for real, as ${esc(name || 'this judge')}` : vr === 'audience' ? 'your votes and comments here save for real and count like anyone else’s' : "votes you try here aren't saved"}.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
+  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; ${vr === 'judge' ? `scores and notes you change here save for real, as ${esc(name || 'this judge')}` : vr === 'audience' ? 'your votes and comments here save for real and count like anyone else’s' : `votes and comments save for real as your own (the same ones as View as: Audience), and details you change save to ${esc(name || 'this singer')}’s sign-up`}.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
   $('welcome').hidden = true;
   $('host').hidden = true;
   $('join').hidden = true;
+  if (vr === 'singer') { // the singer's own page, and what's changed here saves for real
+    const pid = viewId();
+    myDetails = singerDetails[pid] ?? null;
+    watchViewPhotos(pid);
+    const formOpen = !myDetails || editingDetails, tab = drawSingerChrome(!!myDetails);
+    drawSingerNotes(!!myDetails);
+    $('judge').hidden = true;
+    $('singerForm').hidden = !formOpen;
+    $('audience').hidden = formOpen || tab !== 'vote';
+    if (formOpen) renderSingerForm();
+    else if (tab === 'vote') renderAudienceStage();
+    return;
+  }
   $('singerForm').hidden = true;
-  $('singerTabs').hidden = true;
+  drawSingerChrome(false); drawSingerNotes(false);
   $('judge').hidden = vr !== 'judge';
   $('audience').hidden = vr === 'judge';
   if (vr === 'judge') renderJudge();
@@ -4618,6 +4681,7 @@ function tick() {
   if (onCycle() && isOwner() && $('screen')._cycle !== cycleNow().id) scheduleRender();
   if (!SCREEN) syncSlideSeg();
   const sm = showMs(), cds = document.querySelectorAll('[data-show-cd]');
+  if (sm) for (const el of document.querySelectorAll('[data-show-words]')) { if (sm <= Date.now()) scheduleRender(); else el.textContent = L.untilWords(sm, Date.now()); }
   if (sm && cds.length) {
     if (sm <= Date.now()) scheduleRender(); // "starting shortly"
     else for (const el of cds) el.textContent = untilText(sm);

@@ -20,7 +20,7 @@ service firebase.storage {
 
     match /voiceTracks/{pid}/{file} {
       allow read: if isVoiceHost() || isSingerFor(pid);
-      allow create, update: if file == 'track' && isSingerFor(pid)
+      allow create, update: if file == 'track' && (isVoiceHost() || isSingerFor(pid))
         && request.resource.size < 30 * 1024 * 1024
         && request.resource.contentType.matches('audio/.*');
       allow delete: if isVoiceHost() || isSingerFor(pid);

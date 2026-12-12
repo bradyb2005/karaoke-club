@@ -162,7 +162,7 @@ const lineup = (p) => sdkDo(p, "return (await f.getDoc(f.doc(db, 'voice', 'confi
   };
   await setShow(Date.now() + 2 * 3600000 + 120000);
   await singer.click('[data-stab=vote]'); await sleep(1500);
-  check((await singer.textContent('[data-stab=vote]')).trim() === 'Live', 'the singer\'s first tab is called Live');
+  check(/^(Home|Live)$/.test((await singer.textContent('[data-stab=vote]')).trim()), 'the singer\'s first tab is Home before the show, Live once it starts');
   const wait1 = await singer.textContent('#stage');
   check(/The show starts in 2h \d\dm \d\ds/.test(wait1) && /📅/.test(wait1), `the singer sees a countdown to the show (${wait1.replace(/\s+/g, ' ').trim().slice(0, 140)})`);
   check(/You're singing (tonight|today|tomorrow|tomorrow night|on \w+)/.test(wait1), 'and when they\'re singing');

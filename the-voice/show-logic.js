@@ -200,6 +200,22 @@ export function untilText(ms, now) {
   return d ? `${d}d ${h}h ${two(m)}m` : h ? `${h}h ${two(m)}m ${two(sec)}s` : `${m}:${two(sec)}`;
 }
 
+// Singers' countdown, in words: "5 Days, 3 Hours, 2 Minutes and 9 Seconds" (leading zero units left out)
+export function untilWords(ms, now) {
+  const s = Math.floor(Math.max(0, ms - now) / 1000);
+  const parts = [[Math.floor(s / 86400), 'Day'], [Math.floor((s % 86400) / 3600), 'Hour'], [Math.floor((s % 3600) / 60), 'Minute'], [s % 60, 'Second']];
+  const first = parts.findIndex(([n]) => n > 0);
+  const shown = parts.slice(first < 0 ? 3 : first).map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`);
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0];
+}
+// A time typed into the walk-on editor: "1:23.5", "83.5" or "1:02". Returns seconds, or null if it isn't one
+export function parseClipTime(v) {
+  const t = String(v ?? '').trim();
+  const m = t.match(/^(\d{1,3}):([0-5]?\d(?:\.\d*)?)$/);
+  const secs = m ? Number(m[1]) * 60 + Number(m[2]) : /^\d*\.?\d+$/.test(t) ? Number(t) : NaN;
+  return Number.isFinite(secs) && secs >= 0 ? secs : null;
+}
+
 // ---------------------------------------------------------------- flags
 export const hasFlag = (t) => /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(t);
 export const codeToFlag = (code) => String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));

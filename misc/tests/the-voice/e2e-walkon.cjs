@@ -71,7 +71,7 @@ function toneWav(seconds, rate = 44100) { // a made-up 12-second song
   check((await host.textContent('.walkon-box')).includes('0:12.0'), 'the editor shows the song length');
   check(await host.inputValue('.walkon-box [data-w=len]') === '5', 'the clip is 5 seconds unless changed');
   await host.$eval('.walkon-box [data-w=start]', (r) => { r.value = '3'; r.dispatchEvent(new Event('input')); });
-  check((await host.textContent('.walkon-box [data-w=startTxt]')) === '0:03.0', 'the start point can be moved');
+  check((await host.inputValue('.walkon-box [data-w=startTxt]')) === '0:03.0', 'the start point can be moved');
   await host.screenshot({ path: `${OUT}/wo-01-editor.png` });
   await host.click('.walkon-box [data-w=save]'); await host.waitForSelector('.walkon-box', { state: 'detached', timeout: 20000 }).catch(() => {}); await sleep(1500);
   check(!(await host.$('.walkon-box')), 'the editor closes after saving');
