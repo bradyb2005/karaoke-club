@@ -541,12 +541,16 @@ function startConfetti() {
   requestAnimationFrame(frame);
 }
 
+// The command that downloads and starts the Music helper on the big-screen Mac
+const helperCmd = () => `cd ~/Downloads && curl -fsSLO ${location.origin}${location.pathname}tools/now-playing.py && python3 now-playing.py`;
 // The Music app on the big screen's Mac: what's playing, and smooth fades
 function musicRow() {
   const m = musicStatus();
   const note = (t) => `<div class="music-row"><span class="np-mini muted">♪ ${t}</span></div>`;
-  if (!m) return note('Music: open the big screen on the Mac to connect.');
-  if (!m.helper) return note("Music: the helper isn't running on the big-screen Mac. See Setup → Music on the big screen.");
+  // Not connected: one click copies the command that starts the Music helper (also in Setup → Music on the big screen)
+  const copy = '<button class="btn sm" data-act="copy-helper">Copy command (paste in Terminal)</button>';
+  if (!m) return `<div class="music-row"><span class="np-mini muted">♪ Music: open the big screen on the Mac to connect.</span>${copy}</div>`;
+  if (!m.helper) return `<div class="music-row"><span class="np-mini muted">♪ Music: the helper isn't running on the big-screen Mac.</span>${copy}</div>`;
   if (m.error) return note(`Music: the helper is running but can't read the Music app. ${esc(m.error)}`);
   if (!m.title) return note('Music: connected. Nothing playing in the Music app.');
   return m.playing
@@ -750,6 +754,11 @@ $('tab-live').addEventListener('click', (e) => {
   } else if (act === 'open') openVoting();
   else if (act === 'close') closeVoting();
   else if (act === 'set-left') setTimeLeft();
+  else if (act === 'copy-helper') {
+    navigator.clipboard.writeText(helperCmd())
+      .then(() => notice('✓ Copied. On the big-screen Mac, open Terminal, paste it and press Return.', 'ok'))
+      .catch(() => notice(`Couldn't copy. In Terminal, run: <code>${esc(helperCmd())}</code>`, 'err'));
+  }
   else if (act === 'timer-toggle') {
     if (live.phase === 'voting') { // switch the running countdown off, or start it again from the timer's seconds
       const on = !live.endsAt;
@@ -1323,7 +1332,7 @@ function renderSetup() {
     <article class="card">
       <h3>Music on the big screen</h3>
       <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets a <b>Fade out music</b> button. Before the show, open Terminal on that Mac and paste:</p>
-      <pre class="cmd"><code>cd ~/Downloads && curl -fsSLO ${esc(`${location.origin}${location.pathname}`)}tools/now-playing.py && python3 now-playing.py</code></pre>
+      <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
       <p class="hint">Leave that window open during the show. The first time, macOS asks to let Terminal control Music (click OK), and the browser may ask to allow access to your local network or apps on this device (allow it). In Brave, if it never asks: click the lion icon in the address bar on the big screen and turn Shields off for this site, then reload.</p>
       <p class="music-status">${(() => { const m = musicStatus(); return !m ? 'Status: open the big screen on that Mac to check.' : m.helper ? `Status: ✓ connected${m.playing ? `, playing “${esc(m.title)}”` : ''}` : "Status: the big screen is open, but the helper isn't running."; })()}</p>
     </article>
