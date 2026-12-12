@@ -3480,7 +3480,7 @@ function singerSlide(cur, phase) {
       ${live.endsAt ? '<span class="countdown" data-countdown></span>' : ''}
       <span class="votes-in">${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'} in</span></div>`;
   } else if (phase === 'closed') {
-    foot = '<div class="slide-vote quiet">Voting closed · thanks for voting!</div>';
+    foot = `<div class="slide-vote quiet">Voting closed · thanks for voting! · ${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'} total</div>`;
   } else foot = followFoot();
   return `<div class="slide">
     <h2 class="slide-num">Performance #${perfNumber(cur.id)}:</h2>
