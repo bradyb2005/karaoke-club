@@ -1051,6 +1051,11 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .vt-cycle::view-transition-old(screen-main) { animation: cyc-out .55s cubic-bezier(.4, 0, 1, 1) both; }
 .vt-cycle::view-transition-new(screen-main) { animation: cyc-in .8s cubic-bezier(.2, .8, .2, 1) .2s both; }
 .vt-cycle::view-transition-old(root), .vt-cycle::view-transition-new(root) { animation-duration: .5s; }
+/* Now playing stays live through a slide change (no still picture of it fading out), so it can reshape at the same time */
+.vt-cycle #nowPlaying.on { view-transition-name: now-playing; }
+.vt-cycle::view-transition-group(now-playing) { animation: none; }
+.vt-cycle::view-transition-old(now-playing) { display: none; }
+.vt-cycle::view-transition-new(now-playing) { animation: none; }
 @keyframes cyc-out { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
 @keyframes cyc-in { from { opacity: 0; transform: scale(1.015); filter: blur(4px); } }
 /* Each slide's own pop-ins wait for the crossfade, so they're seen rather than played behind it */

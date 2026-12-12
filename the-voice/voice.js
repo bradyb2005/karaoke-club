@@ -3658,7 +3658,8 @@ function showNowPlaying() {
 // Changing between them: the words and cover fade out, the card resizes from its bottom-left corner, then the new layout fades in.
 function npSize() {
   const el = $('nowPlaying');
-  if (!el || npHold || el.classList.contains('compact') === !!el._compact) return;
+  // Big → strip starts with the slide change (the card has its own live layer then); strip → big waits for the new slide
+  if (!el || (npHold && !el._compact) || el.classList.contains('compact') === !!el._compact) return;
   const swap = () => { el.classList.toggle('compact', !!el._compact); npMarquee(el); npFit(el); };
   el._morph?.forEach((a) => a.cancel());
   const parts = [...el.children];
