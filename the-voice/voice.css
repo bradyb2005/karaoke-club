@@ -1468,6 +1468,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .po-time { flex: none; font-weight: 800; font-size: 13px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .po-tag { flex: none; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; padding: 2px 8px; border-radius: 999px; background: var(--card); color: var(--muted); }
 .po-tag.now { background: var(--red); color: #fff; }
+.po-tag.next { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold); }
 .po-lines { list-style: none; padding: 0; margin: 6px 0 0; font-size: 14px; }
 .po-lines li { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; }
 .po-lines svg { width: 1em; height: 1em; margin-top: .2em; flex: none; fill: #fff; }

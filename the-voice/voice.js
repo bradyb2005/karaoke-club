@@ -3733,12 +3733,15 @@ function drawShowOrder(open) {
   if (!open) return;
   const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
   const opened = live.opened || [];
+  // Once the show is under way, whoever's next says "Next up" instead of a time
+  const upNext = live.current || opened.length ? nextPerformer()?.id : null;
   const items = rows.map((r, i) => {
     const p = perfById(r.id), mate = L.teammatesOf(performers(), p.id)[0];
     const homes = [p, mate].filter((x) => x?.hometown).filter((x, k, all) => all.findIndex((y) => y.hometown.trim().toLowerCase() === x.hometown.trim().toLowerCase()) === k);
     const lines = [p.song && ['note', esc(p.song)], p.artist && ['person', esc(p.artist)], homes.length && ['pin', homes.map((x) => keepFlag(placeWithFlag(x))).join('<span class="po-sep"> · </span><br class="po-br">')]].filter(Boolean);
     const now = live.current === p.id, done = !now && opened.includes(p.id);
-    const tag = now ? '<span class="po-tag now">On stage</span>' : done ? '<span class="po-tag">Sung</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
+    const tag = now ? '<span class="po-tag now">On stage</span>' : done ? '<span class="po-tag">Sung</span>'
+      : upNext === p.id ? '<span class="po-tag next">Next up</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
     const brk = r.brk ? `<li class="po-break"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : ''}</li>` : '';
     return `<li class="po-act${now ? ' now' : ''}${done ? ' done' : ''}">${actAvatar(p, 'po')}
       <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp; <br class="po-br">${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
