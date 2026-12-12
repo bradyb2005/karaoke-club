@@ -2910,7 +2910,8 @@ const whenText = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 
 const noteMs = (n) => n.at?.toMillis?.() ?? Date.now();
 // The date after which singers can't change their details (set by a host on the Performers tab)
 const lockAt = () => config.singerLockAt?.toMillis?.() ?? null;
-const singerLocked = () => lockAt() != null && Date.now() >= lockAt();
+// Hosts (from "View as" a singer) can still change a singer's details after the lock date
+const singerLocked = () => !isOwner() && lockAt() != null && Date.now() >= lockAt();
 function addNote(pid, from, fields) {
   if (!fields.length) return Promise.resolve();
   return fs.addDoc(fs.collection(db, 'voiceNotes'), { pid, from, fields: [...new Set(fields)].slice(0, 40), at: fs.serverTimestamp(), seen: false }).catch(() => {});

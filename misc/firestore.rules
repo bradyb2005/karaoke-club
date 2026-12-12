@@ -45,6 +45,12 @@ service cloud.firestore {
     }
 
     // voice/secret and voice/hosts are hosts-only; only the owner changes who the hosts are
+    // Hosts can read and change anything of The Voice's (every voice* collection), whatever the rules below say,
+    // so "View as" a singer, judge or the audience saves like the real thing. Only the owner changes the host list.
+    match /{coll}/{docId} {
+      allow read, write: if coll.matches('^voice.*') && !(coll == 'voice' && docId == 'hosts') && isVoiceHost();
+    }
+
     match /voice/{docId} {
       allow read: if (docId != 'secret' && docId != 'hosts') || isVoiceHost();
       allow write: if docId == 'hosts' ? isOwner() : isVoiceHost();

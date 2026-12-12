@@ -18,6 +18,11 @@ service firebase.storage {
       return signedInEmail() && firestore.exists(accessDoc()) && firestore.get(accessDoc()).data.pid == pid;
     }
 
+    // Hosts can read and change any of The Voice's files (voiceTracks, voiceShow, ...)
+    match /{top}/{rest=**} {
+      allow read, write: if top.matches('^voice.*') && isVoiceHost();
+    }
+
     match /voiceTracks/{pid}/{file} {
       allow read: if isVoiceHost() || isSingerFor(pid);
       allow create, update: if file == 'track' && (isVoiceHost() || isSingerFor(pid))
