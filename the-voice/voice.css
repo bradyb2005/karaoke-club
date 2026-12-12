@@ -467,7 +467,7 @@ body.screen-mode { overflow: hidden; }
   text-transform: uppercase; letter-spacing: .14em; font-size: 4.6vh; color: #fff; }
 .slide-vote .pulse { color: #ff2440; text-shadow: 0 0 2vh rgba(255, 36, 64, .9); }
 /* Letters hop in a wave, and the whole line throbs and glows */
-.slide-vote .vote-wave { display: inline-flex; animation: vote-throb 1.1s ease-in-out infinite; transform-origin: center; }
+.slide-vote .vote-wave { display: inline-flex; margin-right: 3.5vh; /* room for the letters at their biggest; the footer stays centred */ animation: vote-throb 1.1s ease-in-out infinite; transform-origin: center; }
 .vote-wave > span { display: inline-block; animation: vote-hop 2.2s cubic-bezier(.3, 0, .3, 1) infinite; }
 .vote-wave > .sp { width: .35em; animation: none; }
 @keyframes vote-hop { 0%, 30%, 100% { transform: translateY(0) scale(1); color: #ff2440; }
