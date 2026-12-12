@@ -1207,6 +1207,8 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 /* Live → Running order: a singer's name opens their sign-up details */
 .name-link { all: unset; cursor: pointer; border-radius: 4px; }
 .name-link:hover b, .name-link:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+.now-name .name-link b { font: inherit; } /* the on-stage name keeps its big heading style */
+.now-name .name-link:hover b { text-decoration-thickness: 3px; }
 .name-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* Audience: a comment on the singer they voted for */

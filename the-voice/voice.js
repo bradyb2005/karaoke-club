@@ -676,6 +676,12 @@ function syncSlideSeg() {
   if (bar) bar.style.width = `${(on.paused ? 0 : on.into) * 100}%`;
 }
 
+// The name of whoever's on stage: each singer's name opens what they filled in (their bio, song, details)
+function nowNameLinks(p) {
+  return [p, ...L.teammatesOf(performers(), p.id)].map((x) => singerDetails[x.id]
+    ? `<button class="name-link" data-details="${esc(x.id)}" title="See ${esc(x.name || 'their')}'s details"><b>${esc(x.name || 'Teammate')}</b></button>`
+    : esc(x.name || 'Teammate')).join(' &amp; ');
+}
 function renderLive() {
   const el = $('tab-live');
   if (!el.querySelector('#liveNow')) el.innerHTML = '<div id="liveNow"></div><div id="liveStats"></div><div id="liveOrder"></div>';
@@ -756,7 +762,7 @@ function renderLive() {
         ${pre ? '' : schedPill()}
         <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
       </div>
-      ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? esc(actName(cur)) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
+      ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
