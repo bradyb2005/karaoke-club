@@ -187,13 +187,16 @@ let previewVotes = {}; // audience votes the host tried in a preview, never save
 let winnerUp = ''; // host: upload progress of the winner's song
 let liveShowAt = null; // host: the Live tab's "Show starts" while it's being changed (null = what's saved)
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
+// Viewing as the audience: the host's votes and comments save as their own (they're checked in on their first vote)
+const viewUid = () => (viewRole() === 'audience' ? user?.uid || '' : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
 const judgeEmail = () => (viewRole() === 'judge' ? viewId() : myEmail());
 const judgeScores = () => (viewRole() !== 'judge' ? myScores
   : newestByPid(jscores.filter((j) => j.email === viewId())));
 const newestByPid = (list) => Object.fromEntries([...new Set(list.map((j) => j.pid))].map((pid) => [pid, L.newest(list.filter((j) => j.pid === pid))]));
-const votesMine = () => (viewRole() ? previewVotes : myVotes);
+const votesMine = () => (viewUid() ? Object.fromEntries(votes.filter((v) => v.uid === viewUid()).map((v) => [v.pid, v.score])) : viewRole() ? previewVotes : myVotes);
+const commentsMine = () => (viewUid() ? Object.fromEntries(votes.filter((v) => v.uid === viewUid()).map((v) => [v.pid, v.comment || ''])) : viewRole() ? {} : myComments);
 let myDetails = undefined; // singer: voiceSingers/{pid}, their sign-up answers (undefined = loading, null = not filled in yet)
 let editingDetails = false;
 let formPreview = false; // host: Setup > Preview the sign-up form (nothing is saved)
@@ -2522,21 +2525,23 @@ function renderVoteComment(cur, phase, mine) {
   box.hidden = false;
   box.querySelector('.vc-name').textContent = cur.name;
   const ta = box.querySelector('textarea');
-  if (ta.dataset.pid !== cur.id) { ta.dataset.pid = cur.id; ta.value = (viewRole() ? '' : myComments[cur.id]) || ''; }
-  else if (document.activeElement !== ta && !box._dirty) ta.value = myComments[cur.id] || ta.value;
+  if (ta.dataset.pid !== cur.id) { ta.dataset.pid = cur.id; ta.value = commentsMine()[cur.id] || ''; }
+  else if (document.activeElement !== ta && !box._dirty) ta.value = commentsMine()[cur.id] || ta.value;
 }
 let commentTimer = 0;
 document.addEventListener('input', (e) => {
   if (e.target.id !== 'voteCommentText') return;
   const box = $('voteComment'), ta = e.target, pid = ta.dataset.pid, status = box.querySelector('.vc-status');
-  if (viewRole()) { status.textContent = 'Preview: not saved'; return; }
+  if (viewRole() && !viewUid()) { status.textContent = 'Preview: not saved'; return; }
+  const uid = viewUid() || user.uid;
   box._dirty = true; status.textContent = 'Saving…';
   clearTimeout(commentTimer);
   commentTimer = setTimeout(async () => {
     const comment = ta.value.trim().slice(0, 300);
     try {
-      await fs.updateDoc(fs.doc(db, 'voiceVotes', `${pid}_${user.uid}`), { comment, at: fs.serverTimestamp() });
-      myComments[pid] = comment; status.textContent = '✓ Saved';
+      await fs.updateDoc(fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { comment, at: fs.serverTimestamp() });
+      if (!viewUid()) myComments[pid] = comment;
+      status.textContent = '✓ Saved';
     } catch (err) {
       status.textContent = err.code === 'permission-denied' ? "Voting has closed, so the comment couldn't be changed." : `Not saved: ${err.code || err.message}`;
     }
@@ -2549,12 +2554,16 @@ $('stage').addEventListener('click', async (e) => {
   if (!b || !live.current || live.current === myPid()) return;
   const score = Number(b.dataset.vote);
   const pid = live.current;
-  if (viewRole()) { previewVotes[pid] = score; return renderAudienceStage(); } // host preview: nothing saved
+  if (viewRole() && !viewUid()) { previewVotes[pid] = score; return renderAudienceStage(); } // just looking: nothing saved
+  const uid = viewUid() || user.uid;
   pendingVote = { pid, score };
   renderAudienceStage();
   try {
-    await fs.setDoc(fs.doc(db, 'voiceVotes', `${pid}_${user.uid}`), { pid, uid: user.uid, score, at: fs.serverTimestamp() }, { merge: true }); // keeps their comment
-    myVotes[pid] = score;
+    if (viewUid() && !audience.some((a) => a.id === uid)) { // the host's first vote: check them in, so it counts
+      await fs.setDoc(fs.doc(db, 'voiceAudience', uid), { name: user.displayName || 'Host', email: myEmail(), code: 'HOST', joinedAt: fs.serverTimestamp() });
+    }
+    await fs.setDoc(fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score, at: fs.serverTimestamp() }, { merge: true }); // keeps their comment
+    if (!viewUid()) myVotes[pid] = score;
     notice('');
   } catch (err) {
     notice(err.code === 'permission-denied' ? "That vote didn't count: voting for this singer has closed." : `Your vote didn't go through: ${esc(err.code || err.message)}. Try again.`, 'err');
@@ -4222,7 +4231,7 @@ $('viewAs').addEventListener('change', (e) => {
 function renderPreview(vr) {
   const name = vr === 'judge' ? judgeName() : vr === 'singer' ? perfById(viewId())?.name : '';
   $('viewBanner').hidden = false;
-  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; ${vr === 'judge' ? `scores and notes you change here save for real, as ${esc(name || 'this judge')}` : "votes you try here aren't saved"}.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
+  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; ${vr === 'judge' ? `scores and notes you change here save for real, as ${esc(name || 'this judge')}` : vr === 'audience' ? 'your votes and comments here save for real and count like anyone else’s' : "votes you try here aren't saved"}.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
   $('welcome').hidden = true;
   $('host').hidden = true;
   $('join').hidden = true;
