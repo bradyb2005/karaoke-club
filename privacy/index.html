@@ -62,7 +62,7 @@
   .vz-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none;
     -webkit-mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
     mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
-  .vz-spot { position: sticky; top: 0; height: 100vh; height: 100lvh;
+  .vz-spot { position: sticky; top: 0; height: calc(100vh + 30vh); height: calc(100lvh + 30vh); /* taller than the screen, so phones' moving toolbars never uncover a gap */
     background:
       linear-gradient(58deg, transparent calc(50% - 1px), rgba(255, 60, 90, .55) 50%, transparent calc(50% + 1px)) 0 0 / 100% 100%,
       linear-gradient(-58deg, transparent calc(50% - 1px), rgba(255, 60, 90, .45) 50%, transparent calc(50% + 1px)) 0 0 / 100% 100%,
@@ -82,6 +82,7 @@
   .ed-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px);
     padding: 10px 14px; border-radius: 14px; background: #1c2f86; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
+  .ed-bar[hidden] { display: none; }
   .ed-bar button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-card); color: var(--cream); cursor: pointer; }
   .ed-bar button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
   .ed-bar button:disabled { opacity: .5; cursor: default; }
@@ -232,6 +233,14 @@
   <footer>© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO) · <a href="../">Home</a> · <button type="button" class="ed-link" id="edSignIn">Edit</button></footer>
 </div>
 <div class="ed-bar" id="edBar" hidden></div>
+<script>
+  // Phones colour the status bar from theme-color: The Voice's black while its part of the page is at the top
+  (() => {
+    const meta = document.querySelector('meta[name="theme-color"]'), zone = document.querySelector('.voice-zone');
+    if (!meta || !zone || !('IntersectionObserver' in window)) return;
+    new IntersectionObserver(([e]) => { meta.content = e.isIntersecting ? '#07050a' : '#2747bf'; }, { rootMargin: '0px 0px -97% 0px' }).observe(zone);
+  })();
+</script>
 <script type="module" src="edit.js?v=1"></script>
 </body>
 </html>
