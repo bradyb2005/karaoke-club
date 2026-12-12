@@ -998,7 +998,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .cyc-head > span { white-space: nowrap; }
 .cyc-head .amp { color: var(--red); }
 .circles { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; width: 100%; display: grid; place-content: center;
-  grid-template-columns: repeat(var(--cols), var(--d)); gap: 4vh 3vw; justify-items: center; align-content: center; }
+  grid-template-columns: repeat(var(--cols), var(--d)); gap: 4vh 2.4vw; justify-items: center; align-content: center; }
 .circles > li { display: flex; flex-direction: column; align-items: center; animation: cyc-pop .4s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * 50ms); }
 .circles .circle { width: var(--d); height: var(--d); border-radius: 50%; object-fit: cover; display: block; background: #fff;
   box-shadow: 0 0 0 .5vh rgba(255, 255, 255, .12), 0 1.5vh 4vh rgba(0, 0, 0, .55), 0 0 5vh rgba(255, 31, 61, .3); }
@@ -1108,8 +1108,9 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 /* Pre-show singers slide: heading on top, photos in rows */
 .sing-head { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .1em; color: #fff;
   font-size: min(10vh, 5vw); text-shadow: 0 0 .08em rgba(255, 31, 61, .95), 0 0 .3em rgba(255, 31, 61, .6), .04em .05em 0 #b0001f; }
-.sing-grid { gap: var(--gap, 2vh); margin-top: 1vh; }
-.sing-grid > li { animation-duration: .3s; animation-delay: calc(var(--i) * 15ms); }
+/* Placed one by one by fitCycle(): centred rows, each offset from the next like a honeycomb, mirrored top to bottom */
+.sing-grid { display: block; position: relative; margin-top: 1vh; }
+.sing-grid > li { position: absolute; animation-duration: .3s; animation-delay: calc(var(--i) * 15ms); }
 .sing-grid .circle { font-size: calc(var(--d) * .32); }
 
 /* Live → Running order: a singer's name opens their sign-up details */

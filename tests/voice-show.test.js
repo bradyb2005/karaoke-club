@@ -318,3 +318,16 @@ test('pre-show controls: pause holds a slide, jumping restarts the loop from tha
   assert.deepEqual(L.cycleState(list, (100_000 - start) / 1000, null), { id: 'scan', secs: 10, into: 0, paused: false });
   assert.equal(L.cycleStartFor(list, 'sponsors', 100_000, 500), 95_000, 'fast test clock');
 });
+
+test('singerShape: symmetrical rows that use the width, every singer placed once', () => {
+  for (const n of [1, 5, 14, 16, 28, 32, 36, 48]) {
+    const s = L.singerShape(n, 1766, 600);
+    assert.equal(s.spots.length, n, `${n} singers placed`);
+    assert.deepEqual(s.rows, [...s.rows].reverse(), `${n}: rows mirror top to bottom`);
+    for (const [x, y] of s.spots) {
+      assert.ok(x - s.d / 2 >= -0.5 && x + s.d / 2 <= 1766.5 && y - s.d / 2 >= -0.5 && y + s.d / 2 <= 600.5, `${n}: inside the box`);
+    }
+  }
+  assert.deepEqual(L.singerShape(32, 1766, 600).rows, [11, 10, 11], '32 singers: about 10 a row, offset');
+  assert.equal(L.singerShape(0, 100, 100), null);
+});

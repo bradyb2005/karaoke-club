@@ -188,5 +188,56 @@ export const cycleStartFor = (list, id, now, unit = 1000) => now - (cycleOffset(
 // How many to a row, and how big (vh) each circle can be, for n circles
 export function circleGrid(n, oneRowMax, oneRowUpTo = 5) {
   const rows = n <= oneRowUpTo ? 1 : n <= 10 ? 2 : 3, cols = Math.ceil(n / rows);
-  return `--cols:${cols};--d:min(${rows === 1 ? oneRowMax : rows === 2 ? oneRowMax * 0.55 : oneRowMax * 0.38}vh, calc((82vw - ${cols - 1} * 3vw) / ${cols}))`;
+  return `--cols:${cols};--d:min(${rows === 1 ? oneRowMax : rows === 2 ? oneRowMax * 0.55 : oneRowMax * 0.38}vh, calc((90vw - ${cols - 1} * 2.4vw) / ${cols}))`;
+}
+
+// Pre-show singers slide: n photos in centred rows that read as one picture. Row sizes mirror top to bottom
+// (e.g. 32 → 6·7·6·7·6), neighbouring rows usually differ by one so they sit offset and nest like a honeycomb.
+// Returns { d, rows, spots: [[x, y] centres] } with photos of diameter d inside W × H, or null.
+export function singerShape(n, W, H, gap = 0.16) {
+  if (!n || W <= 0 || H <= 0) return null;
+  const maxRow = Math.max(1, Math.min(n, 14));
+  let best = null;
+  const consider = (rows) => {
+    const widest = Math.max(...rows), step = 1 + gap;
+    let h = 1, penalty = 1;
+    for (let i = 1; i < rows.length; i++) {
+      const diff = Math.abs(rows[i] - rows[i - 1]);
+      h += diff % 2 ? step * 0.88 : step; // offset rows nest closer
+      if (diff !== 1) penalty *= diff === 0 ? 0.9 : 0.95;
+    }
+    if (Math.min(...rows) < widest / 2) penalty *= 0.9; // no thin spikes
+    const d = Math.min(W / (widest + gap * (widest - 1)), H / h, H * 0.45);
+    const span = (widest + gap * (widest - 1)) * d / W; // wide shapes win: the photos should fill the screen sideways
+    const score = d * penalty * span;
+    if (!best || score > best.score + 1e-9) best = { score, d, rows, h };
+  };
+  // Palindromes: pick the top half, mirror it
+  for (let R = 1; R <= 9; R++) {
+    const half = Math.ceil(R / 2), seq = [];
+    const walk = (i, sum) => {
+      if (i === half) {
+        const rows = [...seq, ...seq.slice(0, R - half).reverse()];
+        if (rows.reduce((a, b) => a + b, 0) === n) consider(rows);
+        return;
+      }
+      for (let c = 1; c <= maxRow; c++) {
+        if (i && Math.abs(c - seq[i - 1]) > 2) continue;
+        const used = sum + (R % 2 && i === half - 1 ? c : 2 * c); // the middle row of an odd count isn't mirrored
+        if (used > n) break;
+        seq[i] = c; walk(i + 1, used);
+      }
+    };
+    walk(0, 0);
+  }
+  if (!best) return null;
+  const { d, rows } = best, step = d * (1 + gap);
+  const spots = [];
+  let y = (H - best.h * d) / 2 + d / 2;
+  rows.forEach((c, i) => {
+    if (i) y += Math.abs(c - rows[i - 1]) % 2 ? step * 0.88 : step;
+    const x0 = W / 2 - ((c - 1) * step) / 2;
+    for (let k = 0; k < c; k++) spots.push([x0 + k * step, y]);
+  });
+  return { d, rows, spots };
 }
