@@ -3709,7 +3709,7 @@ function layoutSingers() {
   });
   // The title fills the space in the middle
   const title = ring.querySelector('.sing-title');
-  const padY = band + d * 0.14, padX = perSide ? step + d * 0.12 : d * 0.12;
+  const padY = band + d * 0.04, padX = perSide ? step + d * 0.12 : d * 0.12;
   const innerW = W - 2 * padX, innerH = H - 2 * padY;
   title.style.inset = `${padY}px ${padX}px`;
   let fs = Math.min(innerH / 2.4, innerW / 6, H * 0.2);
