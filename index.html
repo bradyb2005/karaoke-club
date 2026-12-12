@@ -37,14 +37,13 @@
 
   nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; }
   .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 800; }
-  .brand img { width: 40px; height: 40px; object-fit: contain; }
+  .brand img { height: 36px; width: auto; display: block; }
   nav .links { display: flex; gap: 22px; }
   nav .links a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 600; }
   nav .links a:hover { color: var(--peach); }
   @media (min-width: 681px) {
     nav { padding: 33px 0; }
-    .brand { gap: 15px; font-size: 24px; }
-    .brand img { width: 60px; height: 60px; }
+    .brand img { height: 52px; }
     nav .links { gap: 33px; }
     nav .links a { font-size: 20px; }
   }
@@ -120,21 +119,21 @@
   .upcoming p { margin: 0 0 14px; color: var(--muted); }
   .upcoming .go { color: var(--peach); font-weight: 800; }
 
-  /* Icons from the club's graphics along both edges */
+  /* Bokeh dots from the club's graphics down both edges */
   body { position: relative; }
   .doodles { position: absolute; top: 0; left: 0; right: 0; z-index: -1; pointer-events: none; overflow: hidden; }
   .doodle {
-    position: absolute; width: 58px; height: 58px; object-fit: contain; opacity: .22;
-    --gutter: clamp(6px, calc((100vw - 1280px) / 4 - 27px), 360px);
-    transform: rotate(var(--r, 0deg));
+    position: absolute; width: 64px; height: auto; opacity: .3;
+    --gutter: clamp(6px, calc((100vw - 1280px) / 4 - 30px), 360px);
+    transform: scale(var(--fx, 1), var(--fy, 1));
   }
   .doodle.l { left: calc(var(--gutter) + var(--x, 0px)); }
   .doodle.r { right: calc(var(--gutter) + var(--x, 0px)); }
-  @media (min-width: 1440px) { .doodle { opacity: .4; width: 72px; height: 72px; } }
+  @media (min-width: 1440px) { .doodle { opacity: .45; width: 84px; } }
   @media (max-width: 680px) {
-    .doodle { opacity: .12; width: 38px; height: 38px; }
-    .doodle.l { left: calc(-8px + var(--x, 0px) / 3); }
-    .doodle.r { right: calc(-8px + var(--x, 0px) / 3); }
+    .doodle { opacity: .18; width: 34px; }
+    .doodle.l { left: calc(-10px + var(--x, 0px) / 3); }
+    .doodle.r { right: calc(-10px + var(--x, 0px) / 3); }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -145,7 +144,7 @@
     .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; }
     .js .reveal.in { opacity: 1; transform: none; }
   }
-  @keyframes bob { from { transform: translateY(0) rotate(var(--r, 0deg)); } to { transform: translateY(-10px) rotate(calc(var(--r, 0deg) + 6deg)); } }
+  @keyframes bob { from { transform: translateY(0) scale(var(--fx, 1), var(--fy, 1)); } to { transform: translateY(-10px) scale(var(--fx, 1), var(--fy, 1)); } }
   @keyframes drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(-12vw, 10vh) scale(1.15); } }
   @keyframes drift-two { from { transform: translate(0, 0) scale(1); } to { transform: translate(14vw, -12vh) scale(1.2); } }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -188,7 +187,7 @@
 <div class="doodles" aria-hidden="true"></div>
 <div class="wrap">
   <nav>
-    <a class="brand" href="./"><img src="img/logo-mic.png" alt="">SUO Karaoke Club</a>
+    <a class="brand" href="./"><img src="img/kc-line.png" alt="SUO Karaoke Club" width="640" height="132"></a>
     <div class="links">
       <a href="#about">About</a>
       <a href="#events">Events</a>
@@ -214,6 +213,10 @@
         <a class="btn" href="https://linktr.ee/karaokesuo">
           <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
           All our links
+        </a>
+        <a class="btn" href="mailto:karaokeclubsuo@gmail.com">
+          <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          Email us
         </a>
       </div>
     </div>
@@ -255,31 +258,34 @@
   </footer>
 </div>
 <script>
-  // Background icons: fixed spots down both edges, icons shuffled into them on each load
+  // Bokeh dots down both edges: long and short strips in a random mix, flipped at random, on each load
   (function () {
     var box = document.querySelector('.doodles');
-    var ICONS = ['disco-ball', 'microphone-outline', 'speaker-outline', 'music-notes', 'music-notes-treble-clef', 'crown',
-      'megaphone', 'like-heart-bubble', 'envelope', 'triangle-burst', 'wavy-lines', 'logo-mic'];
-    var STEP = 170, XS = [0, 26, 10, 32, 4, 20], RS = [-14, 10, -6, 14, -10, 6, 12, -8];
-    var order = [];
-    function more() {
-      var a = ICONS.slice();
-      for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
-      if (order.length && a[0] === order[order.length - 1]) a.push(a.shift());
-      order = order.concat(a);
+    var PIECES = [['bokeh-long', 1014 / 180], ['bokeh-small', 382 / 180]]; // name, height ÷ width
+    var plan = null;
+    function make(h) {
+      var out = [];
+      ['l', 'r'].forEach(function (side, si) {
+        var y = si ? 220 : 40;
+        while (y < h - 120) {
+          var p = PIECES[Math.random() < .45 ? 0 : 1];
+          out.push({ side: side, name: p[0], ratio: p[1], y: y, x: Math.round(Math.random() * 28),
+            fx: Math.random() < .5 ? -1 : 1, fy: Math.random() < .5 ? -1 : 1, d: -(Math.random() * 7).toFixed(1) });
+          y += 64 * p[1] + 90 + Math.random() * 180; // gaps measured at the 64px size; they stretch with it
+        }
+      });
+      return out;
     }
     function draw() {
       box.style.height = '0px';
       var h = document.documentElement.scrollHeight;
       box.style.height = h + 'px';
-      var n = Math.max(2, Math.floor((h - 60) / STEP));
-      while (order.length < n) more();
-      var out = '';
-      for (var k = 0; k < n; k++) {
-        out += '<img class="doodle ' + (k % 2 ? 'r' : 'l') + '" src="img/' + order[k] + '.png" alt="" style="top:' + Math.round(60 + k * STEP) +
-          'px; --x:' + XS[k % XS.length] + 'px; --r:' + RS[k % RS.length] + 'deg; --d:' + (-(k * 1.3) % 7).toFixed(1) + 's">';
-      }
-      box.innerHTML = out;
+      if (!plan || plan.h < h) plan = { h: h, items: make(h) };
+      var w = document.querySelector('.doodle') ? document.querySelector('.doodle').offsetWidth : 64, k = (w || 64) / 64;
+      box.innerHTML = plan.items.filter(function (it) { return it.y * k < h - 60; }).map(function (it) {
+        return '<img class="doodle ' + it.side + '" src="img/' + it.name + '.png" alt="" style="top:' + Math.round(it.y * k) +
+          'px; --x:' + it.x + 'px; --fx:' + it.fx + '; --fy:' + it.fy + '; --d:' + it.d + 's">';
+      }).join('');
     }
     draw();
     var t;
