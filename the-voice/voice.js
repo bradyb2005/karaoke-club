@@ -3510,8 +3510,11 @@ function singerHelloHtml() {
   return `<h2>Hello${name ? `, ${esc(name)}` : ''}!</h2><p class="hello-when">${when}</p>`;
 }
 // The greeting, the tabs and the Show Order tab. Returns the open tab: 'vote', 'order' or 'details'.
+// Before the show, for singers: the start time hasn't come and nobody's on stage (test data's "already sung" singers
+// don't count); with no start time set, until someone has sung
+const singerPreShow = () => { const ms = showMs(); return !live.current && (ms ? Date.now() < ms : !showStarted()); };
 function drawSingerChrome(show) {
-  const pre = !showStarted();
+  const pre = singerPreShow();
   if (orderTab && !pre) orderTab = false;
   const tab = editingDetails ? 'details' : orderTab ? 'order' : 'vote';
   $('singerTabs').hidden = !show;
