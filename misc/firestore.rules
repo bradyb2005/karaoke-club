@@ -105,7 +105,9 @@ service cloud.firestore {
     // Judges can change them any time until the host locks scoring.
     match /voiceJudgeScores/{scoreId} {
       allow get: if isVoiceHost() || (request.auth != null && scoreId.matches('^[A-Za-z0-9]+_' + request.auth.uid + '$'));
-      allow list: if isVoiceHost() || (request.auth != null && resource.data.uid == request.auth.uid);
+      // A judge lists theirs by email, so scores the host entered for them show up too
+      allow list: if isVoiceHost() || (request.auth != null && resource.data.uid == request.auth.uid)
+        || (signedInEmail() && resource.data.email == request.auth.token.email.lower());
       allow create, update: if isVoiceJudge()
         && scoreId == request.resource.data.pid + '_' + request.auth.uid
         && request.resource.data.keys().hasOnly(['pid', 'uid', 'email', 'score', 'note', 'at'])
@@ -119,6 +121,18 @@ service cloud.firestore {
         && (voiceDoc('config').get('judgingLocked', false) != true
           // once scoring is locked, a judge can still change the note on a score they'd already given
           || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'at'])));
+      // The host, viewing as a judge, saves as that judge (even once scoring is locked):
+      // into the judge's own doc if they have one, else a "host-" one for them. The newest score counts.
+      allow create, update: if isVoiceHost()
+        && scoreId == request.resource.data.pid + '_' + request.resource.data.uid
+        && (resource == null || request.resource.data.uid == resource.data.uid)
+        && request.resource.data.keys().hasOnly(['pid', 'uid', 'email', 'score', 'note', 'at'])
+        && request.resource.data.email in voiceDoc('config').get('judgeEmails', [])
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0 && request.resource.data.score <= 10
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && request.resource.data.at == request.time
+        && request.resource.data.pid in voiceDoc('live').get('opened', []);
       // Test data: the host may add pretend scores from "test-" judges
       allow create, update: if isVoiceHost() && scoreId.matches('^[A-Za-z0-9]+_test-[a-z0-9-]+$');
       allow delete: if isVoiceHost()

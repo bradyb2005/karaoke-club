@@ -6,7 +6,12 @@
   // The Voice lives on the Karaoke Club's site now: old links and QR codes (with their ?code=… and the rest) go straight there
   if (/\/projects\/the-voice\//.test(location.pathname) && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) location.replace('https://karaokeclubsuo.ca/the-voice/' + location.search + location.hash);
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // Only the big screen draws edge to edge; on phones the browser keeps the page clear of the notch / Dynamic Island
+  // (with viewport-fit=cover, Brave on iPhone put the page under the Dynamic Island after a pull-to-refresh)
+  if (new URLSearchParams(location.search).has('screen')) document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
+</script>
 <title>The Voice UBCO 2027 | Live Voting</title>
 <meta name="description" content="Live audience and judge voting for The Voice UBCO 2027.">
 <meta name="theme-color" content="#0b0a12">
@@ -14,7 +19,7 @@
 <link rel="icon" href="img/favicon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/layout.css">
-<link rel="stylesheet" href="voice.css?v=119">
+<link rel="stylesheet" href="voice.css?v=120">
 </head>
 <body>
 <div class="spot"></div>
@@ -121,6 +126,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=147"></script>
+<script type="module" src="voice.js?v=148"></script>
 </body>
 </html>

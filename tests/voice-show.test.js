@@ -181,7 +181,7 @@ test('before locking the finale in, the host is warned about missing scores, tie
   const w = L.finaleWarnings([r('A', 9.001), r('B', 8.999), r('C', 7, false)], true);
   assert.equal(w.length, 3);
   assert.match(w[0], /missing scores for: C\./);
-  assert.match(w[1], /^Tie for 1st: A and B \(9\.00\)/);
+  assert.match(w[1], /^Tie for 1st on screen: A and B both show 9\.00, but A is ahead on the exact scores/);
   assert.match(w[2], /Voting is still open/);
   const ten = Array.from({ length: 11 }, (_, i) => r(`S${i + 1}`, 20 - i));
   ten[10].s.final = ten[9].s.final;
@@ -358,4 +358,20 @@ test('singerRings: bigger photos than rows, mirrored both ways, inner photos on 
     }
   }
   assert.ok(L.singerRings(32, 1766, 600).d > L.singerShape(32, 1766, 600).d * 1.1, '32 singers: bigger than in rows');
+});
+
+test('scores are never rounded before ranking: 9.178233 beats 9.175 even though both show as 9.18', () => {
+  const voters = new Set(['a', 'b', 'c']);
+  const s = L.scoreFor('p', { votes: [{ pid: 'p', uid: 'a', score: 9 }, { pid: 'p', uid: 'b', score: 9 }, { pid: 'p', uid: 'c', score: 10 }], voters, audienceWeight: 1 });
+  assert.equal(s.audienceAvg, 28 / 3); // the exact average, not 9.33
+  const ranked = [{ p: { name: 'A' }, s: { final: 9.178233, complete: true } }, { p: { name: 'B' }, s: { final: 9.175, complete: true } }];
+  assert.match(L.finaleWarnings(ranked, false)[0], /^Tie for 1st on screen: A and B both show 9\.18, but A is ahead/);
+});
+
+test('a judge with two score docs (one entered by the host): the newest counts', () => {
+  const t = (ms) => ({ toMillis: () => ms });
+  const judges = [{ email: 'j@x.ca', name: 'J' }];
+  const jscores = [{ pid: 'p', email: 'j@x.ca', score: 4, at: t(1000) }, { pid: 'p', email: 'j@x.ca', score: 8, at: t(2000) }];
+  assert.equal(L.scoreFor('p', { jscores, judges, voters: new Set(), audienceWeight: 0 }).final, 8);
+  assert.equal(L.newest([jscores[1], { score: 5, at: null }]).score, 5); // still saving = newest
 });

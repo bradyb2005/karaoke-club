@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=11';
+import * as L from './show-logic.js?v=12';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -64,6 +64,7 @@ let stops = []; // listeners for the signed-in role
 
 let tab = 'live';
 let voteSeconds = 60; // starts at 60 on every load; changes last until the page reloads
+let timerOn = true; // host: the voting timer's ON/OFF switch (before voting opens)
 localStorage.removeItem('voice-vote-seconds');
 
 // ---------------------------------------------------------------- helpers
@@ -180,15 +181,16 @@ const isJudge = () => !!user && !isOwner() && (config.judgeEmails || []).include
 // which only hosts and that singer can read (emails stay out of the public voice/config).
 let singerDoc = undefined, singerStop = null; // my access doc: undefined = loading, null = not a singer
 const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid && !!perfById(singerDoc.pid);
-// Host: "View as" another role. Only changes what's drawn; votes and scores made there stay on this screen.
+// Host: "View as" another role. Scores and notes made as a judge save as that judge; audience votes stay on this screen.
 let viewAs = ''; // '' = host, 'judge:<email>', 'singer:<pid>', 'audience'
-let previewVotes = {}, previewScores = {}; // what the host tried in a preview, never saved
+let previewVotes = {}; // audience votes the host tried in a preview, never saved
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
 const judgeEmail = () => (viewRole() === 'judge' ? viewId() : myEmail());
 const judgeScores = () => (viewRole() !== 'judge' ? myScores
-  : { ...Object.fromEntries(jscores.filter((j) => j.email === viewId()).map((j) => [j.pid, j])), ...previewScores });
+  : newestByPid(jscores.filter((j) => j.email === viewId())));
+const newestByPid = (list) => Object.fromEntries([...new Set(list.map((j) => j.pid))].map((pid) => [pid, L.newest(list.filter((j) => j.pid === pid))]));
 const votesMine = () => (viewRole() ? previewVotes : myVotes);
 let myDetails = undefined; // singer: voiceSingers/{pid}, their sign-up answers (undefined = loading, null = not filled in yet)
 let editingDetails = false;
@@ -341,7 +343,7 @@ function startPerformer(pid) {
   return setLive({ current: pid, phase: 'performing', opened, endsAt: null, resumeAt: null });
 }
 function openVoting() {
-  return setLive({ phase: 'voting', endsAt: voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null });
+  return setLive({ phase: 'voting', endsAt: timerOn && voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null });
 }
 const closeVoting = () => setLive({ phase: 'closed', endsAt: null });
 // Host, while voting is open: the countdown restarts from any number of seconds (0 takes the timer away)
@@ -499,8 +501,10 @@ function musicRow() {
 // ---------------------------------------------------------------- host: Live tab
 // Voting timer in seconds, typed like the intermission length; 0 = no timer, the host closes it
 const cleanVoteSecs = L.cleanVoteSecs;
-const voteTimerText = () => { const n = cleanVoteSecs($('voteSeconds')?.value ?? voteSeconds); return n == null ? 'enter 0–600 seconds' : n ? 'then voting closes itself' : 'no timer: you close it'; };
-const timerPick = () => `<span class="break-group"><label class="break-len">Timer <input id="voteSeconds" type="number" inputmode="numeric" min="0" max="600" step="5" value="${voteSeconds}" aria-label="Voting timer in seconds"> sec</label>
+const voteTimerText = () => { if (!timerOn) return 'no timer: you close it'; const n = cleanVoteSecs($('voteSeconds')?.value ?? voteSeconds); return n == null ? 'enter 0–600 seconds' : n ? 'then voting closes itself' : 'no timer: you close it'; };
+// "Timer" with a small ON/OFF switch under it; the one in force is bold
+const timerLabel = (on) => `<span class="timer-lbl">Timer<button type="button" class="timer-onoff" data-act="timer-toggle" aria-pressed="${on}" aria-label="Voting timer ${on ? 'on' : 'off'}: switch it ${on ? 'off' : 'on'}"><span${on ? ' class="on"' : ''}>ON</span>/<span${on ? '' : ' class="on"'}>OFF</span></button></span>`;
+const timerPick = () => `<span class="break-group"><span class="break-len">${timerLabel(timerOn)} <input id="voteSeconds" type="number" inputmode="numeric" min="0" max="600" step="5" value="${voteSeconds}" aria-label="Voting timer in seconds"${timerOn ? '' : ' disabled'}> sec</span>
       <span class="break-ends" data-vote-timer>${voteTimerText()}</span></span>`;
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.8v14.4c0 .9 1 1.4 1.7.9l10.4-7.2c.6-.4.6-1.4 0-1.8L9.7 3.9C9 3.4 8 3.9 8 4.8z"/></svg>';
@@ -605,7 +609,7 @@ function renderLive() {
   } else if (phase === 'voting') {
     controls = `<button class="btn danger big-btn" data-act="close">Close voting</button>
       ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}
-      <span class="break-group"><label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${live.endsAt ? 'sec' : 'none'}" aria-label="Set voting time left in seconds"> sec</label>
+      <span class="break-group">${timerLabel(!!live.endsAt)}<label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${live.endsAt ? 'sec' : 'none'}" aria-label="Set voting time left in seconds"> sec</label>
         <button class="btn sm" data-act="set-left" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span>`;
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}`;
@@ -687,6 +691,14 @@ $('tab-live').addEventListener('click', (e) => {
   } else if (act === 'open') openVoting();
   else if (act === 'close') closeVoting();
   else if (act === 'set-left') setTimeLeft();
+  else if (act === 'timer-toggle') {
+    if (live.phase === 'voting') { // switch the running countdown off, or start it again from the timer's seconds
+      const on = !live.endsAt;
+      fs.setDoc(fs.doc(db, 'voice', 'live'), { endsAt: on ? fs.Timestamp.fromMillis(Date.now() + (voteSeconds || 60) * 1000) : null }, { merge: true })
+        .then(() => notice(on ? `Timer on: voting closes in ${voteSeconds || 60} seconds.` : 'Timer off: close voting when you are ready.', '', 3000))
+        .catch(fail("Couldn't change the timer"));
+    } else { timerOn = !timerOn; render(); }
+  }
   else if (act === 'singers') setLive({ current: null, phase: 'singers', endsAt: null, resumeAt: null, step: null, shown: null });
   else if (act === 'judges') setLive({ current: null, phase: 'judges', step: 0, endsAt: null, resumeAt: null, shown: null });
   else if (act === 'judges-next') judgesMove(1);
@@ -850,11 +862,11 @@ function renderAudience() {
     </article>`;
   const body = `${list.length ? `<ul class="people">${list.map((a) => `<li>
         <span class="who-name"><b>${esc(a.name)}</b> <span class="muted small">${esc(a.email)}</span></span>
-        <span class="muted small">${voteCount(a.id)} vote${voteCount(a.id) === 1 ? '' : 's'}</span>
+        <button class="btn sm ghost" data-votes="${a.id}" aria-expanded="${audOpen.has(a.id)}">${voteCount(a.id)} vote${voteCount(a.id) === 1 ? '' : 's'} ${audOpen.has(a.id) ? '▴' : '▾'}</button>
         <span class="row-actions">
           <button class="btn sm ghost" data-remove="${a.id}" title="Checks them out. They can check in again with the venue code.">Remove</button>
           <button class="btn sm ghost danger" data-block="${a.id}" title="Checks them out and stops them checking in again">Block</button>
-        </span>
+        </span>${audOpen.has(a.id) ? audVotes(a.id) : ''}
       </li>`).join('')}</ul>` : `<p class="hint">${audience.length ? 'Nobody matches.' : 'Nobody has checked in yet.'}</p>`}
     ${blockedList()}`;
   if (!$('audTop')) {
@@ -863,6 +875,18 @@ function renderAudience() {
   }
   setHtml($('audTop'), top);
   setHtml($('audBody'), body);
+}
+
+// Host: one audience member's votes and comments, in running order, with their average
+const audOpen = new Set();
+function audVotes(uid) {
+  const order = performers().map((p) => p.id);
+  const mine = votes.filter((v) => v.uid === uid).sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
+  if (!mine.length) return '<div class="aud-votes muted small">No votes yet.</div>';
+  const avg = mine.reduce((s, v) => s + v.score, 0) / mine.length;
+  return `<div class="aud-votes"><table><tbody>${mine.map((v) => `<tr><td>${esc(perfById(v.pid)?.name || 'Removed singer')}</td><td class="num">${v.score}</td>
+      <td class="muted">${v.comment ? esc(v.comment) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Average</td><td class="num">${L.fmt(avg)}</td><td></td></tr></tfoot></table></div>`;
 }
 
 // Blocked people, with a way to let them back in
@@ -875,6 +899,8 @@ function blockedList() {
       <button class="btn sm ghost" data-unblock="${esc(uid)}">Unblock</button></li>`).join('')}</ul></div>`;
 }
 $('tab-audience').addEventListener('click', async (e) => {
+  const vb = e.target.closest('[data-votes]');
+  if (vb) { const id = vb.dataset.votes; audOpen.has(id) ? audOpen.delete(id) : audOpen.add(id); renderAudience(); return; }
   if (e.target.id === 'newCode') rotateCode(true);
   const { remove, block, unblock } = e.target.dataset || {};
   const uid = remove || block;
@@ -2091,6 +2117,7 @@ previewPlayer.addEventListener('ended', () => { $('tab-audio')._html = null; ren
 // Scores are picked on a sideways wheel (swipe or scroll it, like the iPhone time picker turned on its side),
 // or typed into the box next to it.
 const SCORES = Array.from({ length: 21 }, (_, i) => i / 2); // 0, 0.5, … 10
+const PICKS = [null, ...SCORES]; // the wheel: "–" (not scored yet), then 0 to 10
 const ITEM_W = 56; // px, keep in step with .pick in voice.css
 const saveTimers = {};
 const dirtyScores = new Set();
@@ -2103,7 +2130,7 @@ function renderJudge() {
   // Newest first, with whoever's on stage at the top
   const order = [...opened].reverse().sort((a, b) => (b.id === live.current) - (a.id === live.current));
   const upcoming = performers().length - opened.length;
-  const locked = !!config.judgingLocked;
+  const locked = !!config.judgingLocked && !viewRole(); // the host can always change a judge's scores
   const sig = JSON.stringify([order.map((p) => [p.id, p.name, p.song, photo(p.id).length]), live.current, locked]);
   const list = $('judgeList');
   if (list._sig !== sig) {
@@ -2115,7 +2142,7 @@ function renderJudge() {
         <div class="picker-row">
           <div class="picker-wrap">
             <div class="picker" tabindex="${locked ? -1 : 0}" role="slider" aria-valuemin="0" aria-valuemax="10" aria-label="Score for ${esc(p.name)}">
-              ${SCORES.map((v) => `<button type="button" class="pick" data-v="${v}" tabindex="-1">${fmtScore(v)}</button>`).join('')}
+              ${PICKS.map((v) => `<button type="button" class="pick" data-v="${v ?? ''}" tabindex="-1">${fmtScore(v)}</button>`).join('')}
             </div>
             ${locked ? '<div class="chains" aria-hidden="true"><span class="chain c1"></span><span class="chain c2"></span><span class="padlock">🔒</span></div>' : ''}
           </div>
@@ -2140,7 +2167,7 @@ function renderJudge() {
   }
 }
 
-// Put the wheel and the box on a score (null = not scored yet: wheel rests on 5, dimmed).
+// Put the wheel and the box on a score (null = not scored yet: wheel rests on "–", just before 0).
 function showScore(card, score, smooth) {
   card._score = score;
   card.classList.toggle('unscored', score == null);
@@ -2149,7 +2176,7 @@ function showScore(card, score, smooth) {
   const picker = card.querySelector('.picker');
   picker.setAttribute('aria-valuenow', score ?? '');
   picker.setAttribute('aria-valuetext', score == null ? 'Not scored' : `${fmtScore(score)} out of 10`);
-  const left = SCORES.indexOf(score ?? 5) * ITEM_W;
+  const left = PICKS.indexOf(score ?? null) * ITEM_W;
   if (Math.abs(picker.scrollLeft - left) > 1) {
     card._settingWheel = true; // scrolling we did ourselves, not the judge
     picker.scrollTo({ left, behavior: smooth ? 'smooth' : 'instant' });
@@ -2180,7 +2207,8 @@ function setupPicker(card) {
     // Once it stops moving (momentum included), the number in the middle is the score
     settle = setTimeout(() => {
       if (card._settingWheel) { card._settingWheel = false; return; }
-      const v = SCORES[Math.max(0, Math.min(SCORES.length - 1, Math.round(picker.scrollLeft / ITEM_W)))];
+      const v = PICKS[Math.max(0, Math.min(PICKS.length - 1, Math.round(picker.scrollLeft / ITEM_W)))];
+      if (v == null) { dirtyScores.delete(card.dataset.pid); if (card._score != null) showScore(card, card._score, true); return; } // "–" can't take a score away
       if (v !== card._score || card.classList.contains('unscored')) queueScore(card, v);
       else dirtyScores.delete(card.dataset.pid);
     }, 140);
@@ -2213,12 +2241,7 @@ function queueScore(card, score) {
     dirtyScores.delete(pid);
     return;
   }
-  if (viewRole()) { // host preview: keep it on this screen only
-    previewScores[pid] = { pid, score: card._score, note: card.querySelector('textarea').value.slice(0, 500) };
-    card.querySelector('.save-status').textContent = 'Preview: not saved';
-    dirtyScores.delete(pid);
-    return;
-  }
+  if (viewRole() === 'judge') return saveForJudge(card);
   card.querySelector('.save-status').textContent = 'Saving…';
   clearTimeout(saveTimers[pid]);
   saveTimers[pid] = setTimeout(async () => {
@@ -2235,10 +2258,30 @@ function queueScore(card, score) {
   }, 500);
 }
 
+// Host viewing as a judge: saves as that judge. It updates the judge's own score if they have one, else keeps one for them
+function saveForJudge(card) {
+  const pid = card.dataset.pid, status = card.querySelector('.save-status');
+  const j = judges().find((x) => x.email === viewId());
+  if (!j) return;
+  status.textContent = 'Saving…';
+  clearTimeout(saveTimers[pid]);
+  saveTimers[pid] = setTimeout(async () => {
+    const had = judgeScores()[pid];
+    const uid = had?.uid || `host-${judgeId(j).replace(/[^A-Za-z0-9-]/g, '')}`;
+    try {
+      await fs.setDoc(fs.doc(db, 'voiceJudgeScores', `${pid}_${uid}`),
+        { pid, uid, email: j.email.toLowerCase(), score: card._score, note: card.querySelector('textarea').value.slice(0, 500), at: fs.serverTimestamp() });
+      status.textContent = `✓ Saved for ${j.name || j.email}`;
+    } catch (err) { status.textContent = `Not saved: ${err.code || err.message}`; }
+    dirtyScores.delete(pid);
+  }, 500);
+}
+
 function saveLockedNote(card) {
   const pid = card.dataset.pid, status = card.querySelector('.save-status');
   const saved = judgeScores()[pid];
-  if (viewRole()) { status.textContent = 'Preview: not saved'; return; }
+  if (viewRole() === 'judge') { if (card._score != null) saveForJudge(card); return; }
+  if (saved && saved.uid !== user.uid) { status.textContent = 'The host entered this score, so only they can change its note now.'; return; }
   if (!saved) { status.textContent = "Scoring is locked: notes only save for singers you'd scored."; return; }
   status.textContent = 'Saving…';
   clearTimeout(saveTimers[pid]);
@@ -2278,13 +2321,13 @@ $('judgeList').addEventListener('keydown', (e) => {
   const step = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5 }[e.key];
   if (step == null && e.key !== 'Home' && e.key !== 'End') return;
   e.preventDefault();
-  const cur = card._score ?? 5;
-  const v = e.key === 'Home' ? 0 : e.key === 'End' ? 10 : card._score == null ? 5 : Math.min(10, Math.max(0, cur + step));
+  if (card._score == null && step != null && step < 0) return;
+  const v = e.key === 'Home' ? 0 : e.key === 'End' ? 10 : card._score == null ? 0 : Math.min(10, Math.max(0, card._score + step));
   queueScore(card, v);
 });
 $('judgeList').addEventListener('click', (e) => {
   const b = e.target.closest('.pick');
-  if (b) queueScore(b.closest('.jcard'), Number(b.dataset.v));
+  if (b && b.dataset.v !== '') queueScore(b.closest('.jcard'), Number(b.dataset.v));
 });
 
 // ---------------------------------------------------------------- audience
@@ -4005,7 +4048,7 @@ function fitViewAs() {
 document.fonts?.ready.then(() => { $('viewAs')._fit = null; fitViewAs(); }); // measure again with the real font
 $('viewAs').addEventListener('change', (e) => {
   viewAs = e.target.value;
-  previewVotes = {}; previewScores = {}; pendingVote = null; dirtyScores.clear();
+  previewVotes = {}; pendingVote = null; dirtyScores.clear();
   $('judgeList')._sig = null;
   notice('');
   render();
@@ -4014,7 +4057,7 @@ $('viewAs').addEventListener('change', (e) => {
 function renderPreview(vr) {
   const name = vr === 'judge' ? judgeName() : vr === 'singer' ? perfById(viewId())?.name : '';
   $('viewBanner').hidden = false;
-  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; votes and scores you try here aren't saved.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
+  $('viewBanner').innerHTML = `<span>Viewing as <b>${esc(vr === 'audience' ? 'an audience member' : `${vr} ${name}`)}</b>. It follows the live show; ${vr === 'judge' ? `scores and notes you change here save for real, as ${esc(name || 'this judge')}` : "votes you try here aren't saved"}.</span> <button class="btn sm" type="button" id="viewBack">Back to host</button>`;
   $('welcome').hidden = true;
   $('host').hidden = true;
   $('join').hidden = true;
@@ -4145,8 +4188,9 @@ function listenForRole() {
     }, () => {}));
     if (SCREEN) loadQr().then(() => { $('screen')._html = null; render(); });
   } else if (role === 'judge') {
-    on(fs.query(fs.collection(db, 'voiceJudgeScores'), fs.where('uid', '==', user.uid)), (s) => {
-      myScores = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data()]));
+    // By email, so scores the host entered for this judge show up too (the newest one counts)
+    on(fs.query(fs.collection(db, 'voiceJudgeScores'), fs.where('email', '==', myEmail())), (s) => {
+      myScores = newestByPid(s.docs.map((d) => d.data()));
       scheduleRender();
     }, 'your scores');
   } else if (role?.startsWith('singer:')) {

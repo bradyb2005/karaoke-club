@@ -504,6 +504,18 @@ body.screen-mode { overflow: hidden; }
 .break-len input { width: 4.2em; text-align: center; font: inherit; font-weight: 700; color: var(--text); background: var(--card2);
   border: 1px solid var(--line, rgba(255, 255, 255, .15)); border-radius: 10px; padding: 9px 6px; }
 .break-ends { color: var(--muted); font-size: .92em; }
+/* "Timer" with a small ON/OFF switch under it; the one in force is bold */
+.timer-lbl { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; color: var(--muted); }
+.timer-onoff { border: 0; background: none; padding: 2px 0 0; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; letter-spacing: .04em; }
+.timer-onoff .on { font-weight: 800; color: var(--text); }
+.break-len input:disabled { opacity: .45; }
+/* Host: one audience member's votes */
+.people li { flex-wrap: wrap; }
+.aud-votes { flex-basis: 100%; padding: 4px 0 2px; }
+.aud-votes table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.aud-votes td { padding: 4px 8px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
+.aud-votes td.num { text-align: right; font-weight: 700; white-space: nowrap; width: 3.5em; padding-right: 14px; }
+.aud-votes tfoot td { font-weight: 700; }
 .phase-intermission { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
 .up-next { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); margin-top: 14px; }
 .up-next b { color: var(--text); }

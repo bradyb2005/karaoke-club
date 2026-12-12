@@ -24,13 +24,17 @@ export function judgesStep(n, step, dir) {
 }
 
 // ---------------------------------------------------------------- scoring
+// A judge can end up with two score docs for a singer (one the host entered for them, one of their own): the newest wins.
+// A score still saving has no time yet, so it counts as the newest.
+const atMs = (x) => (x?.at == null ? Infinity : x.at.toMillis?.() ?? Number(x.at) ?? 0);
+export const newest = (list) => list.reduce((a, b) => (a && atMs(a) >= atMs(b) ? a : b), null);
 // Final score = weighted average of each judge's score and the audience's average (which counts as one judge).
 // voters: the uids still checked in (removed people's votes don't count).
 export function scoreFor(pid, { votes = [], jscores = [], judges = [], audienceWeight, voters }) {
   const vs = votes.filter((v) => v.pid === pid && voters.has(v.uid));
   const audienceAvg = vs.length ? vs.reduce((s, v) => s + v.score, 0) / vs.length : null;
   const js = judges.map((j) => {
-    const s = jscores.find((x) => x.pid === pid && x.email === j.email);
+    const s = newest(jscores.filter((x) => x.pid === pid && x.email === j.email));
     return { id: judgeId(j), name: j.name, email: j.email, weight: Number(j.weight ?? 1), score: s ? s.score : null, note: s?.note || '' };
   });
   const aw = Number(audienceWeight ?? 1);
@@ -74,7 +78,11 @@ export function finaleWarnings(ranked, votingOpen) {
   if (unfinished.length) warn.push(`Still missing scores for: ${unfinished.join(', ')}.`);
   for (const n of [10, 5, 3, 2, 1]) {
     const a = ranked[n - 1], b = ranked[n];
-    if (a && b && a.s.final != null && r2(a.s.final) === r2(b.s.final)) warn.push(`Tie for ${n === 1 ? '1st' : `the top ${n}`}: ${a.p.name} and ${b.p.name} (${fmt(a.s.final)}). The audience average decides it unless you change a score.`);
+    if (!(a && b && a.s.final != null && b.s.final != null)) continue;
+    const label = n === 1 ? '1st' : `the top ${n}`;
+    // Nothing is rounded until it's shown: a real tie is exact; one that only looks tied on screen is still decided by the exact scores
+    if (Math.abs(a.s.final - b.s.final) < 1e-9) warn.push(`Tie for ${label}: ${a.p.name} and ${b.p.name} (${fmt(a.s.final)}). The audience average decides it unless you change a score.`);
+    else if (fmt(a.s.final) === fmt(b.s.final)) warn.push(`Tie for ${label} on screen: ${a.p.name} and ${b.p.name} both show ${fmt(a.s.final)}, but ${a.p.name} is ahead on the exact scores (${a.s.final.toFixed(4)} vs ${b.s.final.toFixed(4)}).`);
   }
   if (votingOpen) warn.push('Voting is still open for the current singer; it will close.');
   return warn;
