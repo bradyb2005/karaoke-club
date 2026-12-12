@@ -1424,12 +1424,14 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .order-head .spacer { flex: 1; }
 .order-list { list-style: none; padding: 0; margin: 14px 0 0; }
 .order-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.order-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.order-gap, .order-add { padding: 4px 0 4px 92px; font-size: 13px; color: var(--muted); }
+.order-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.order-gap { padding: 4px 0 4px 92px; font-size: 13px; color: var(--muted); gap: 16px !important; }
 .order-break { padding: 10px 12px; margin: 4px 0; border-radius: 12px; background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); }
 .order-end { padding: 10px 0; }
 .o-time { width: 80px; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
 .o-who { display: flex; flex-direction: column; flex: 1; min-width: 160px; }
+/* On a computer: the song beside the name */
+@media (min-width: 641px) { .o-who { flex-direction: row; align-items: baseline; gap: 10px; flex-wrap: wrap; } }
 .o-in { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .o-in input { width: 6ch; font: inherit; font-size: 14px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font-variant-numeric: tabular-nums; }
 .o-in input[type=number] { width: 7ch; }
@@ -1440,4 +1442,4 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .sched-behind { background: color-mix(in srgb, var(--red) 25%, transparent); color: #ff6b7d; }
 .sched-on { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); }
 .sched-due { margin: 6px 0 0; color: var(--gold); font-weight: 600; }
-@media (max-width: 640px) { .order-gap, .order-add { padding-left: 0; } .o-from { width: auto; } }
+@media (max-width: 640px) { .order-gap { padding-left: 0; flex-direction: column; align-items: flex-start !important; gap: 6px !important; } .o-from { width: auto; } }

@@ -2460,10 +2460,12 @@ function renderOrder() {
       ? `<li class="order-break"><span class="o-time">${at(r.brk.start)}</span><b>☕ Intermission</b>
           <label class="o-in"><input type="number" min="1" max="180" step="1" data-so="brk" data-id="${esc(r.id)}" value="${r.brk.mins}" aria-label="Intermission length in minutes"> min</label>
           <span class="muted small">until ${at(r.brk.end)}</span><button class="btn sm ghost" data-so-del="${esc(r.id)}">Remove</button></li>`
-      : i < rows.length - 1 ? `<li class="order-add"><button class="btn sm ghost" data-so-add="${esc(r.id)}">+ Intermission</button></li>` : '';
-    return `<li class="order-gap"><label class="o-in">Transition <input type="text" inputmode="decimal" maxlength="5" data-so="gap" data-id="${esc(r.id)}" value="${ownGap ? L.clock(r.gap) : ''}" placeholder="${L.clock(gapDefault)}" aria-label="Transition before ${esc(p.name)}, m:ss"></label>${ownGap ? '<span class="muted small">changed</span>' : ''}</li>
+      : '';
+    // Between two acts: "+ Intermission" (after the one before) and this act's transition, on one line on a computer
+    const prev = rows[i - 1], addBtn = prev && !prev.brk ? `<button class="btn sm ghost" data-so-add="${esc(prev.id)}">+ Intermission</button>` : '';
+    return `<li class="order-gap">${addBtn}<label class="o-in">Transition <input type="text" inputmode="decimal" maxlength="5" data-so="gap" data-id="${esc(r.id)}" value="${ownGap ? L.clock(r.gap) : ''}" placeholder="${L.clock(gapDefault)}" aria-label="Transition before ${esc(p.name)}, m:ss"></label>${ownGap ? '<span class="muted small">changed</span>' : ''}</li>
       <li class="order-row"><span class="o-time">${at(r.start)}</span>${actAvatar(p, 'sm')}
-        <span class="o-who"><b>${i + 1}. ${esc(actName(p))}</b>${p.song ? `<span class="muted small">“${esc(p.song)}”${p.artist ? ` · ${esc(p.artist)}` : ''}</span>` : ''}</span>
+        <span class="o-who"><b>${i + 1}. ${esc(actName(p))}</b>${p.song ? `<span class="muted small o-song">“${esc(p.song)}”${p.artist ? ` · ${esc(p.artist)}` : ''}</span>` : ''}</span>
         <label class="o-in o-len">Song <input type="text" inputmode="decimal" maxlength="5" data-so="len" data-id="${esc(r.id)}" value="${own ? L.clock(r.secs) : ''}" placeholder="${L.clock(r.secs)}" aria-label="Song length for ${esc(p.name)}, m:ss"></label>
         <span class="muted small o-from">${from(r)}</span></li>${brk}`;
   }).join('');
