@@ -1086,7 +1086,7 @@ function audVotes(uid) {
   const mine = votes.filter((v) => v.uid === uid).sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
   if (!mine.length) return '<div class="aud-votes muted small">No votes yet.</div>';
   const avg = mine.reduce((s, v) => s + v.score, 0) / mine.length;
-  return `<div class="aud-votes"><table><tbody>${mine.map((v) => `<tr><td>${esc(perfById(v.pid)?.name || 'Removed singer')}</td><td class="num">${v.score}</td>
+  return `<div class="aud-votes"><table><tbody>${mine.map((v) => `<tr><td>${esc(perfById(v.pid) ? actName(perfById(v.pid)) : 'Removed singer')}</td><td class="num">${v.score}</td>
       <td class="muted">${v.comment ? esc(v.comment) : ''}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Average</td><td class="num">${L.fmt(avg)}</td><td></td></tr></tfoot></table></div>`;
 }
