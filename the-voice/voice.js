@@ -2403,7 +2403,7 @@ const saveOrder = (data) => setConfig({ showOrder: data });
 // The host's changes in the Show order tab, kept here until they press Save (null = nothing changed)
 let orderDraft = null;
 const editOrder = () => (orderDraft ||= JSON.parse(JSON.stringify({ gap: showOrder().gap, gaps: showOrder().gaps || {}, lens: showOrder().lens || {}, breaks: showOrder().breaks || {} })));
-const orderShown = () => (orderDraft ? { ...orderDraft, auto: showOrder().auto } : showOrder());
+const orderShown = () => (orderDraft ? { ...showOrder(), ...orderDraft } : showOrder());
 const orderSchedule = () => L.buildSchedule(acts().map((p) => p.id), orderShown(), showMs() || 0);
 // What an act's song length depends on, so it's looked up again when that changes
 function lenSource(p) {
@@ -2471,6 +2471,7 @@ function renderOrder() {
   }).join('');
   const html = `<article class="card order-card">
       <div class="order-head"><h2>Show order</h2>${schedPill()}<span class="spacer"></span>
+        <label class="o-pub" title="Singers, judges and the audience get a Show Order tab with the saved order"><input type="checkbox" data-so-pub${showOrder().published ? ' checked' : ''}> Published</label>
         ${orderDraft ? '<span class="muted small">Unsaved changes</span><button class="btn ghost" data-so-discard>Discard</button>' : '<span class="muted small">All changes saved</span>'}
         <button class="btn ${orderDraft ? 'primary' : ''}" data-so-save${orderDraft ? '' : ' disabled'}>Save show order</button></div>
       <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b>` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.clock(end / 1000)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
@@ -2481,6 +2482,11 @@ function renderOrder() {
   setHtml(el, html);
 }
 $('tab-order').addEventListener('change', (e) => {
+  if (e.target.matches('[data-so-pub]')) { // straight away, not with Save
+    const on = e.target.checked;
+    setConfig({ showOrder: { published: on } }).then(() => notice(on ? '✓ Published: singers, judges and the audience can see the show order.' : 'Unpublished: the Show Order tab is hidden from everyone else.', 'ok', 3500));
+    return;
+  }
   const t = e.target.closest('input[data-so]');
   if (!t) return;
   const id = t.dataset.id, v = t.value.trim(), kind = t.dataset.so;
@@ -3682,19 +3688,61 @@ function singerHelloHtml() {
 const singerPreShow = () => { const ms = showMs(); return !live.current && (ms ? Date.now() < ms : !showStarted()); };
 function drawSingerChrome(show) {
   const pre = singerPreShow();
-  if (orderTab && !pre) orderTab = false;
+  if (orderTab && !orderPublished()) orderTab = false;
   const tab = editingDetails ? 'details' : orderTab ? 'order' : 'vote';
   $('singerTabs').hidden = !show;
   $('singerHello').hidden = !(show && pre);
   if (show && pre) setHtml($('singerHello'), singerHelloHtml());
   for (const b of $('singerTabs').querySelectorAll('button[data-stab]')) {
     if (b.dataset.stab === 'vote') b.textContent = pre ? 'Home' : 'Live';
-    if (b.dataset.stab === 'order') b.hidden = !pre;
+    if (b.dataset.stab === 'order') b.hidden = !orderPublished();
     const on = b.dataset.stab === tab;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
   }
-  $('showOrder').hidden = !(show && tab === 'order');
   return tab;
+}
+// ---- the published show order (Show order tab → Published): singers, the audience and judges see it any time
+const orderPublished = () => !!config.showOrder?.published;
+// Audience and judges: Live (Scoring for judges) / Show Order tabs, while it's published. True when Show Order is open.
+function drawRoleTabs(kind) {
+  if (orderTab && !orderPublished()) orderTab = false;
+  const show = !!kind && orderPublished();
+  $('roleTabs').hidden = !show;
+  if (!show) return false;
+  for (const b of $('roleTabs').querySelectorAll('button[data-rtab]')) {
+    if (b.dataset.rtab === 'main') b.textContent = kind === 'judge' ? 'Scoring' : 'Live';
+    const on = (b.dataset.rtab === 'order') === orderTab;
+    b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
+  }
+  return orderTab;
+}
+$('roleTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-rtab]');
+  if (!b || (b.dataset.rtab === 'order') === orderTab) return;
+  orderTab = b.dataset.rtab === 'order'; render(); scrollTo(0, 0);
+});
+// Each act with their picture, song, artist and hometown (a duo: both names and hometowns, like the big screen),
+// the estimated start time, and the intermissions
+function drawShowOrder(open) {
+  const el = $('showOrder');
+  el.hidden = !open;
+  if (!open) return;
+  const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
+  const opened = live.opened || [];
+  const items = rows.map((r, i) => {
+    const p = perfById(r.id), mate = L.teammatesOf(performers(), p.id)[0];
+    const homes = [p, mate].filter((x) => x?.hometown).filter((x, k, all) => all.findIndex((y) => y.hometown.trim().toLowerCase() === x.hometown.trim().toLowerCase()) === k);
+    const lines = [p.song && ['note', esc(p.song)], p.artist && ['person', esc(p.artist)], homes.length && ['pin', homes.map((x) => keepFlag(placeWithFlag(x))).join('<br>')]].filter(Boolean);
+    const now = live.current === p.id, done = !now && opened.includes(p.id);
+    const tag = now ? '<span class="po-tag now">On stage</span>' : done ? '<span class="po-tag">Sung</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
+    const brk = r.brk ? `<li class="po-break"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : ''}</li>` : '';
+    return `<li class="po-act${now ? ' now' : ''}${done ? ' done' : ''}">${actAvatar(p, 'po')}
+      <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp;<br>${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
+        <ul class="po-lines">${lines.map(([icon, text]) => `<li>${ICON[icon]}<span>${text}</span></li>`).join('')}</ul></div></li>${brk}`;
+  }).join('');
+  setHtml(el, `<p class="eyebrow">The Voice UBCO 2027 🎤</p><h2>Show order</h2>
+    ${ms ? `<p class="show-when">📅 ${esc(showWhenText())} · times are estimates</p>` : ''}
+    ${list.length ? `<ol class="po-list">${items}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
 let viewPhotosFor = '', viewPhotosStop = null;
@@ -4721,11 +4769,15 @@ function render() {
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
   const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
-  $('audience').hidden = !((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote'));
+  const roleOrder = drawRoleTabs(!preview && isJudge() ? 'judge' : audienceRole ? 'audience' : '');
+  if (roleOrder) { $('join').hidden = true; $('waitRoom').hidden = true; $('judge').hidden = true; }
+  drawShowOrder(roleOrder || (singerRole && !!myDetails && !preview && tab === 'order'));
+  $('audience').hidden = roleOrder || !((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote'));
   $('singerForm').hidden = !(formOpen || preview);
   drawSingerNotes(singerRole && !!myDetails && !preview);
   if (preview) renderSingerForm();
   else if (isOwner()) renderHost();
+  else if (roleOrder) { /* the show order is drawn above */ }
   else if (isJudge()) renderJudge();
   else if (formOpen) renderSingerForm();
   else if ((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote')) renderAudienceStage();
@@ -4783,6 +4835,9 @@ function renderPreview(vr) {
     if (joined) $('viewBanner').querySelector('span').insertAdjacentHTML('afterend', ' <button class="btn sm" type="button" id="viewCheckOut">Check out</button>');
     drawSingerChrome(false); drawSingerNotes(false);
     $('singerForm').hidden = true; $('judge').hidden = true;
+    const order = drawRoleTabs('audience');
+    drawShowOrder(order);
+    if (order) { $('audience').hidden = true; return; }
     $('join').hidden = joined || waiting;
     if (!joined && !$('joinName').value) $('joinName').value = localStorage.getItem('voice-name') || user.displayName || '';
     $('waitRoom').hidden = !waiting;
@@ -4796,6 +4851,8 @@ function renderPreview(vr) {
     myDetails = singerDetails[pid] ?? null;
     watchViewPhotos(pid);
     const formOpen = !myDetails || editingDetails, tab = drawSingerChrome(!!myDetails);
+    drawRoleTabs('');
+    drawShowOrder(!!myDetails && tab === 'order');
     drawSingerNotes(!!myDetails);
     $('judge').hidden = true;
     $('singerForm').hidden = !formOpen;
@@ -4806,8 +4863,11 @@ function renderPreview(vr) {
   }
   $('singerForm').hidden = true;
   drawSingerChrome(false); drawSingerNotes(false);
-  $('judge').hidden = vr !== 'judge';
+  const order = drawRoleTabs(vr === 'judge' ? 'judge' : '');
+  drawShowOrder(order);
+  $('judge').hidden = vr !== 'judge' || order;
   $('audience').hidden = vr === 'judge';
+  if (order) return;
   if (vr === 'judge') renderJudge();
   else renderAudienceStage();
 }
@@ -4885,6 +4945,12 @@ function tick() {
   }
 }
 setInterval(tick, 250);
+
+// "Back to top" in the bottom right corner once you've scrolled down (not on the big screen)
+const toTop = Object.assign(document.createElement('button'), { type: 'button', className: 'to-top', hidden: true, title: 'Back to top', innerHTML: '↑<span class="sr-only">Back to top</span>' });
+document.body.append(toTop);
+toTop.addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
+addEventListener('scroll', () => { const on = !SCREEN && scrollY > 500; if (toTop.hidden === on) toTop.hidden = !on; }, { passive: true });
 
 // ---------------------------------------------------------------- sign-in + listeners
 function signIn() {

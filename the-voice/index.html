@@ -23,7 +23,7 @@
 <link rel="icon" href="img/favicon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/layout.css">
-<link rel="stylesheet" href="voice.css?v=155">
+<link rel="stylesheet" href="voice.css?v=156">
 </head>
 <body>
 <div class="spot"></div>
@@ -58,6 +58,11 @@
 
   <!-- Audience: check in with the venue code -->
   <!-- Audience, before the host opens check-in: a countdown to the show -->
+  <!-- Audience and judges, once the hosts publish the show order: Live (Scoring) / Show Order -->
+  <div id="roleTabs" class="tabs" role="tablist" hidden>
+    <button type="button" role="tab" data-rtab="main">Live</button>
+    <button type="button" role="tab" data-rtab="order">Show Order</button>
+  </div>
   <section id="waitRoom" class="card narrow center" hidden></section>
 
   <section id="join" class="card narrow" hidden>
@@ -84,8 +89,8 @@
     <button type="button" role="tab" data-stab="details">Details &amp; Rules</button>
   </div>
 
-  <!-- Singers: Show Order tab (coming later) -->
-  <section id="showOrder" class="card" hidden></section>
+  <!-- Everyone (when the hosts publish it): the show order -->
+  <section id="showOrder" class="card po-card" hidden></section>
 
   <!-- Audience: voting -->
   <section id="audience" hidden>
@@ -138,6 +143,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=211"></script>
+<script type="module" src="voice.js?v=212"></script>
 </body>
 </html>

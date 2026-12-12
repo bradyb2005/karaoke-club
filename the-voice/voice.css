@@ -1443,3 +1443,34 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .sched-on { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); }
 .sched-due { margin: 6px 0 0; color: var(--gold); font-weight: 600; }
 @media (max-width: 640px) { .order-gap { padding-left: 0; flex-direction: column; align-items: flex-start !important; gap: 6px !important; } .o-from { width: auto; } }
+
+/* The published show order (singers, audience, judges) */
+.po-card h2 { margin: 0 0 4px; }
+.po-list { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.po-act { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--line);
+  background: radial-gradient(120% 140% at 0% 0%, rgba(255, 31, 61, .16), transparent 60%), var(--card2); }
+.po-act.now { border-color: var(--red); box-shadow: 0 0 24px rgba(255, 31, 61, .35); }
+.po-act.done { opacity: .6; }
+.avatar.po { width: 84px; height: 84px; font-size: 26px; border: 2px solid rgba(255, 255, 255, .85); box-shadow: 0 0 18px rgba(255, 31, 61, .45); }
+.duo-av.po { --d: 84px; }
+.po-text { flex: 1; min-width: 0; }
+.po-top { display: flex; align-items: flex-start; gap: 8px; }
+.po-name { flex: 1; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .08em; font-size: 17px; line-height: 1.2;
+  color: #fff; text-shadow: 0 0 12px rgba(255, 31, 61, .7); }
+.po-num { color: var(--muted); text-shadow: none; }
+.po-time { flex: none; font-weight: 800; font-size: 13px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.po-tag { flex: none; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; padding: 2px 8px; border-radius: 999px; background: var(--card); color: var(--muted); }
+.po-tag.now { background: var(--red); color: #fff; }
+.po-lines { list-style: none; padding: 0; margin: 6px 0 0; font-size: 14px; }
+.po-lines li { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; }
+.po-lines svg { width: 1em; height: 1em; margin-top: .2em; flex: none; fill: #fff; }
+.po-break { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); color: var(--gold); }
+.o-pub { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+
+/* Back to top */
+.to-top { position: fixed; right: 18px; bottom: 18px; z-index: 50; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font-family: inherit; font-weight: 800; font-size: 22px; line-height: 1; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.to-top:hover { border-color: var(--red); }
+.to-top[hidden] { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
