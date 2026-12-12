@@ -6,11 +6,16 @@
   // The Voice lives on the Karaoke Club's site now: old links and QR codes (with their ?code=… and the rest) go straight there
   if (/\/projects\/the-voice\//.test(location.pathname) && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) location.replace('https://karaokeclubsuo.ca/the-voice/' + location.search + location.hash);
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
-  // Only the big screen draws edge to edge; on phones the browser keeps the page clear of the notch / Dynamic Island
-  // (with viewport-fit=cover, Brave on iPhone put the page under the Dynamic Island after a pull-to-refresh)
-  if (new URLSearchParams(location.search).has('screen')) document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
+  // Brave on iPhone sometimes comes back from a pull-to-refresh with the safe-area insets read as 0, so the top of the page
+  // sits under the Dynamic Island. Setting the viewport again makes WebKit work the insets out afresh.
+  (() => {
+    const m = document.querySelector('meta[name=viewport]'), c = m.content;
+    const nudge = () => { m.content = c.replace(', viewport-fit=cover', ''); requestAnimationFrame(() => { m.content = c; }); };
+    addEventListener('pageshow', () => setTimeout(nudge, 50));
+    addEventListener('load', () => setTimeout(nudge, 300));
+  })();
 </script>
 <title>The Voice UBCO 2027 | Live Voting</title>
 <meta name="description" content="Live audience and judge voting for The Voice UBCO 2027.">
@@ -126,6 +131,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=148"></script>
+<script type="module" src="voice.js?v=149"></script>
 </body>
 </html>

@@ -86,8 +86,8 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   if (cards.length) {
     const inp = await cards[0].$('.jscore-input');
     if (!(await inp.isDisabled())) {
-      await inp.fill('3.5'); await sleep(300);
-      check((await cards[0].textContent()).includes('Preview: not saved'), 'a preview score is not saved');
+      await inp.fill('3.5'); await sleep(2500);
+      check((await cards[0].textContent()).includes('✓ Saved for'), 'the host saves a score as the judge');
     }
   }
 

@@ -179,7 +179,7 @@ async function checkSoon(cond, msg, ms = 4000) {
   check((await j1.textContent('#judgeHello')) === 'Hello Virgil Abou-Mechaiel Fitzgerald', 'judge greeted by name');
   await j1.screenshot({ path: `${OUT}/08a-judge-unscored.png` });
   // judge 1 (phone): swipe the wheel to 8
-  await j1.evaluate(() => { const p = document.querySelector('.picker'); p.dispatchEvent(new Event('touchstart')); p.scrollTo({ left: 16 * 56, behavior: 'smooth' }); });
+  await j1.evaluate(() => { const p = document.querySelector('.picker'); p.dispatchEvent(new Event('touchstart')); p.scrollTo({ left: 17 * 56, behavior: 'smooth' }); });
   await checkSoon(async () => (await j1.locator('.jcard .save-status').first().textContent()).includes('Saved'), async () => 'judge 1 swiped to a score and it saved', 4500);
   check(await j1.evaluate(() => document.querySelector('.pick.mid').dataset.v) === '8', 'wheel settled on 8');
   // judge 2 (computer): type 7.5
@@ -187,7 +187,7 @@ async function checkSoon(cond, msg, ms = 4000) {
   await j2.fill('.jscore-input', '7.5');
   await checkSoon(async () => (await j2.locator('.jcard .save-status').first().textContent()).includes('Saved'), async () => 'judge 2 typed score saved', 4200);
   const left2 = await j2.evaluate(() => document.querySelector('.picker').scrollLeft);
-  check(Math.abs(left2 - 15 * 56) < 2, `wheel moved to the typed score (scrollLeft ${left2})`);
+  check(Math.abs(left2 - 16 * 56) < 2, `wheel moved to the typed score (scrollLeft ${left2})`);
   await j2.screenshot({ path: `${OUT}/08b-judge-desktop.png` });
   // judge 3: tap the 9 on the wheel
   const j3 = await page(browser, phone); await signIn(j3, 'judge3@example.com');
