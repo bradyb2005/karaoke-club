@@ -52,7 +52,8 @@ service cloud.firestore {
     }
 
     // clubTeam/{id} { name, title, photo, order, updatedAt }: "Our Team" on the home page. Everyone reads it; only
-    // the site owner changes it. photo is a data URL of a small JPEG (the page shrinks it to 480 px).
+    // the site owner changes it. photo is a data URL of a small JPEG (the page shrinks it to 480 px). No pattern check on
+    // the photo (a pattern check over a string that long refused photos); Voice photos are checked the same way.
     match /clubTeam/{id} {
       allow read: if true;
       allow delete: if isOwner();
@@ -61,8 +62,7 @@ service cloud.firestore {
         && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 60
         && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
         && request.resource.data.get('order', 0) is number
-        && request.resource.data.get('photo', '') is string && request.resource.data.get('photo', '').size() <= 300000
-        && (request.resource.data.get('photo', '') == '' || request.resource.data.photo.matches('^data:image/(jpeg|png|webp);base64,.*'));
+        && request.resource.data.get('photo', '') is string && request.resource.data.get('photo', '').size() <= 300000;
     }
 
     match /voice/{docId} {

@@ -137,7 +137,8 @@ function pickPhoto(m) {
     if (!f) return;
     say('Uploading photo…');
     try {
-      const bmp = await createImageBitmap(f);
+      if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) throw new Error('That photo is HEIC (iPhone format), which this browser can\'t open. Export it as a JPEG or PNG first.');
+      const bmp = await createImageBitmap(f).catch(() => { throw new Error("Couldn't open that photo. Try a JPEG or PNG."); });
       const side = Math.min(bmp.width, bmp.height), size = Math.min(480, side);
       const c = document.createElement('canvas');
       c.width = c.height = size;
