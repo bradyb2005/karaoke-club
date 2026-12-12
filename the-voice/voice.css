@@ -1380,17 +1380,17 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* Duos on the singer slide: the captain's photo top left and on top, the teammate's 25% smaller below to the right,
    overlapping only slightly */
-.slide-duo { --d: 50vh; position: relative; flex-shrink: 0; width: calc(var(--d) * 1.44); height: calc(var(--d) * 1.44); }
+.slide-duo { --d: 45vh; position: relative; flex-shrink: 0; width: calc(var(--d) * 1.44); height: calc(var(--d) * 1.44); }
 .slide-duo .slide-photo { position: absolute; }
 .slide-duo .duo-cap { width: var(--d); height: var(--d); left: 0; top: 0; z-index: 2; }
 .slide-duo .duo-mate { width: calc(var(--d) * .75); height: calc(var(--d) * .75); left: calc(var(--d) * .69); top: calc(var(--d) * .69); z-index: 1; }
 .slide-duo .duo-mate span { font-size: 12vh; }
-.slide-info.duo-info { max-width: calc(90vw - 72vh - 4.5vw); }
-.singer .slide-duo { --d: 36vh; }
+.slide-info.duo-info { max-width: calc(90vw - 65vh - 4.5vw); }
+.singer .slide-duo { --d: 33vh; }
 .singer .slide-duo .slide-photo { width: var(--d); height: var(--d); }
 .singer .slide-duo .duo-mate { width: calc(var(--d) * .75); height: calc(var(--d) * .75); }
 .singer .slide-duo .duo-mate span { font-size: 8vh; }
-.singer .slide-info.duo-info { max-width: calc(90vw - 52vh - 4.5vw); }
+.singer .slide-info.duo-info { max-width: calc(90vw - 48vh - 4.5vw); }
 .vt-phase #screen .slide-duo .duo-mate { view-transition-name: none; }
 /* Performers tab: a teammate's chip */
 .team-chip { display: inline-block; margin-left: .4em; padding: .1em .55em; border-radius: 999px; font-size: .78em; background: rgba(255, 255, 255, .08); color: var(--muted, #bbb); white-space: nowrap; }

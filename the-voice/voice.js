@@ -3778,15 +3778,20 @@ function voteWave(text) {
 
 function singerSlide(cur, phase) {
   const s = scoreFor(cur.id);
+  // A duo: "Captain &" over "Teammate", and both photos (the captain's on top, the teammate's smaller, down and to the right)
+  const mate = L.teammatesOf(performers(), cur.id)[0];
+  // Each hometown gets a line of its own when the two are from different places
+  const homes = [cur, mate].filter((p) => p?.hometown).filter((p, i, all) => all.findIndex((q) => q.hometown.trim().toLowerCase() === p.hometown.trim().toLowerCase()) === i);
   const lines = [
     cur.song && ['note', cur.song],
     cur.artist && ['person', cur.artist],
-    cur.hometown && ['pin', placeWithFlag(cur)],
+    ...homes.map((p) => ['pin', placeWithFlag(p)]),
   ].filter(Boolean);
   const voteLayout = phase === 'voting' || phase === 'closed';
-  // A duo: "Captain & Teammate", and both photos (the captain's on top, the teammate's smaller, down and to the right)
-  const mate = L.teammatesOf(performers(), cur.id)[0], name = actName(cur);
-  const nameSize = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, name.length))); // long names start smaller; fitSlide() does the rest
+  const names = mate ? [`${cur.name} &`, mate.name] : [cur.name];
+  const nameHtml = names.map(esc).join('<br>');
+  const nameLen = Math.max(...names.map((n) => n.length));
+  const nameSize = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, nameLen))); // long names start smaller; fitSlide() does the rest
   const circle = (p, cls = '') => { const pic = photo(p.id); return `<div class="slide-photo${cls}">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(String(p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>`; };
   // Straight under the heading: "Vote now on your phone" with the timer and votes under it, or "Voting closed"
   const votes = `${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'}`;
@@ -3805,7 +3810,7 @@ function singerSlide(cur, phase) {
     <div class="slide-body">
       ${mate ? `<div class="slide-duo">${circle(cur, ' duo-cap')}${circle(mate, ' duo-mate')}</div>` : circle(cur)}
       <div class="slide-info${mate ? ' duo-info' : ''}">
-        <div class="slide-name" style="font-size:calc(${nameSize.toFixed(2)}vh * var(--name-fit, 1) * var(--fit))">${esc(name)}</div>
+        <div class="slide-name" style="font-size:calc(${nameSize.toFixed(2)}vh * var(--name-fit, 1) * var(--fit))">${nameHtml}</div>
         <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span class="dash">-</span><span>${keepFlag(text)}</span></li>`).join('')}</ul>
       </div>
     </div>
