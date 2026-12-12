@@ -1446,8 +1446,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* The published show order (singers, audience, judges) */
 .po-card h2 { margin: 0 0 4px; }
-.po-list { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 10px; }
-.po-act { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--line);
+.po-list { list-style: none; padding: 0 4px 4px 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 10px; position: relative;
+  max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+.po-act { display: flex; gap: 14px; align-items: flex-start; flex: none; padding: 12px; border-radius: 16px; border: 1px solid var(--line);
   background: radial-gradient(120% 140% at 0% 0%, rgba(255, 31, 61, .16), transparent 60%), var(--card2); }
 .po-act.now { border-color: var(--red); box-shadow: 0 0 24px rgba(255, 31, 61, .35); }
 .po-act.done { opacity: .6; }
@@ -1464,7 +1465,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .po-lines { list-style: none; padding: 0; margin: 6px 0 0; font-size: 14px; }
 .po-lines li { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; }
 .po-lines svg { width: 1em; height: 1em; margin-top: .2em; flex: none; fill: #fff; }
-.po-break { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
+.po-break { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
   background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); color: var(--gold); }
 .o-pub { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
 
@@ -1474,3 +1475,22 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .to-top:hover { border-color: var(--red); }
 .to-top[hidden] { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Show order on a computer: the name on one line, every detail on the next, bigger */
+@media (min-width: 641px) {
+  .po-act { align-items: center; padding: 14px 18px; }
+  .po-name { font-size: 24px; }
+  .po-time { font-size: 16px; }
+  .po-lines { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 18px; margin-top: 8px; }
+  .po-lines li { margin: 0; }
+  .po-br { display: none; }
+  .po-break { font-size: 18px; }
+}
+/* On a phone: smaller pictures lined up with the text; a duo's teammate goes under the captain */
+@media (max-width: 640px) {
+  .po-sep { display: none; }
+  .po-act { gap: 12px; }
+  .avatar.po { width: 64px; height: 64px; font-size: 20px; }
+  .duo-av.po { --d: 64px; flex-direction: column; align-items: flex-start; width: 64px; }
+  .duo-av.po > .avatar.duo-av-mate { margin: calc(var(--d) * -.2) 0 0 calc(var(--d) * .3); }
+}

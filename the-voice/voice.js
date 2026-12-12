@@ -3724,7 +3724,7 @@ $('roleTabs').addEventListener('click', (e) => {
 // Each act with their picture, song, artist and hometown (a duo: both names and hometowns, like the big screen),
 // the estimated start time, and the intermissions
 function drawShowOrder(open) {
-  const el = $('showOrder');
+  const el = $('showOrder'), opening = open && el.hidden;
   el.hidden = !open;
   if (!open) return;
   const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
@@ -3732,17 +3732,27 @@ function drawShowOrder(open) {
   const items = rows.map((r, i) => {
     const p = perfById(r.id), mate = L.teammatesOf(performers(), p.id)[0];
     const homes = [p, mate].filter((x) => x?.hometown).filter((x, k, all) => all.findIndex((y) => y.hometown.trim().toLowerCase() === x.hometown.trim().toLowerCase()) === k);
-    const lines = [p.song && ['note', esc(p.song)], p.artist && ['person', esc(p.artist)], homes.length && ['pin', homes.map((x) => keepFlag(placeWithFlag(x))).join('<br>')]].filter(Boolean);
+    const lines = [p.song && ['note', esc(p.song)], p.artist && ['person', esc(p.artist)], homes.length && ['pin', homes.map((x) => keepFlag(placeWithFlag(x))).join('<span class="po-sep"> · </span><br class="po-br">')]].filter(Boolean);
     const now = live.current === p.id, done = !now && opened.includes(p.id);
     const tag = now ? '<span class="po-tag now">On stage</span>' : done ? '<span class="po-tag">Sung</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
     const brk = r.brk ? `<li class="po-break"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : ''}</li>` : '';
     return `<li class="po-act${now ? ' now' : ''}${done ? ' done' : ''}">${actAvatar(p, 'po')}
-      <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp;<br>${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
+      <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp; <br class="po-br">${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
         <ul class="po-lines">${lines.map(([icon, text]) => `<li>${ICON[icon]}<span>${text}</span></li>`).join('')}</ul></div></li>${brk}`;
   }).join('');
-  setHtml(el, `<p class="eyebrow">The Voice UBCO 2027 🎤</p><h2>Show order</h2>
-    ${ms ? `<p class="show-when">📅 ${esc(showWhenText())} · times are estimates</p>` : ''}
+  // The heading stays put and the list scrolls under it; a redraw keeps where you'd scrolled to
+  const keep = el.querySelector('.po-list')?.scrollTop || 0;
+  setHtml(el, `<div class="po-head"><p class="eyebrow">The Voice UBCO 2027 🎤</p><h2>Show order</h2>
+    ${ms ? `<p class="show-when">📅 ${esc(showWhenText())} · times are estimates</p>` : ''}</div>
     ${list.length ? `<ol class="po-list">${items}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
+  const box = el.querySelector('.po-list');
+  if (!box) return;
+  box.scrollTop = keep;
+  // Opening it during the show: straight to whoever's on stage (else the next one up)
+  if (opening) {
+    const at = box.querySelector('.po-act.now') || box.querySelector('.po-act:not(.done)');
+    box.scrollTop = at && box.querySelector('.po-act.done') ? at.offsetTop - box.offsetTop - 8 : 0;
+  }
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
 let viewPhotosFor = '', viewPhotosStop = null;
