@@ -382,13 +382,13 @@ async function startFinale() {
   if (!confirm(`Start the results finale? This locks in the ranking as it is now.${warn.length ? `\n\n${warn.join('\n')}` : ''}`)) return;
   try {
     await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: { ...buildFinale(), thanks: finThanks() } });
-    await setLive({ current: null, phase: 'finale', step: 0, shown: 0, endsAt: null, resumeAt: null });
+    await setLive({ current: null, phase: 'finale', step: 0, shown: 0, endsAt: null, resumeAt: null, winnerMusic: null });
   } catch (err) { fail("Couldn't start the finale")(err); }
 }
 // One click = one reveal (a name on the top lists, the winner on a place slide), then on to the next slide
 function finaleMove(dir) {
   const r = L.finaleMove(secret?.finale, live.step, live.shown, dir);
-  if (r) setLive(r);
+  if (r) setLive({ ...r, winnerMusic: null }); // the celebration music plays again if 1st place is revealed again
 }
 
 // The big screen's finale slides
@@ -452,24 +452,29 @@ function finaleSlide() {
     <div class="fin-winner${k ? (fresh === 0 ? ' pop' : '') : ' hidden'}">
       ${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(p.name)}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
     </div>
-    ${n === 1 && k ? `<div class="win-rays" aria-hidden="true"></div><canvas class="confetti" aria-hidden="true"></canvas>${fresh === 0 ? '<div class="win-flash" aria-hidden="true"></div>' : ''}` : ''}
+    ${n === 1 && k ? `<div class="win-rays" aria-hidden="true"></div><i class="confetti-mark" hidden></i>` : ''}
   </div>`;
 }
 // The winner's celebration, for as long as the slide is up: confetti cannons from both bottom corners, fireworks,
 // streamers, and a constant heavy fall of confetti
 function startConfetti() {
-  const c = document.querySelector('#screen canvas.confetti');
-  if (!c || c._running) return;
-  c._running = true;
+  // The slide holds a marker; the canvas itself sits on <body> so the slide's shake and scene change can't shrink or box it in
+  const mark = document.querySelector('#screen .confetti-mark');
+  if (!mark || mark._running) return;
+  mark._running = true;
+  const c = document.createElement('canvas');
+  c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+  document.body.append(c);
   const ctx = c.getContext('2d');
   const colors = ['#ff2d55', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff', '#ffffff', '#f7c948', '#ff375f'];
   const pick = () => colors[Math.floor(Math.random() * colors.length)];
   const R = Math.random;
   let W = 0, H = 0;
-  const size = () => { W = c.width = c.clientWidth * devicePixelRatio; H = c.height = c.clientHeight * devicePixelRatio; };
+  // Drawn at 1 pixel per screen point: confetti doesn't need retina sharpness, and it's 4× less work
+  const size = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
   size();
   const P = [];
-  const MAX = 2600;
+  const MAX = 1100;
   const piece = (x, y, vx, vy) => P.length < MAX && P.push({ k: 'c', x, y, vx, vy, spin: R() * 6.28, vs: (R() - 0.5) * 16, sway: R() * 6.28,
     w: 7 + R() * 9, h: R() < 0.2 ? 30 + R() * 26 : 11 + R() * 10, color: pick(), age: 0, life: 9 });
   const cannon = (side, n = 140) => {
@@ -479,7 +484,7 @@ function startConfetti() {
     }
   };
   const firework = () => {
-    const x = W * (0.12 + R() * 0.76), y = H * (0.1 + R() * 0.38), col = pick(), n = 90 + Math.floor(R() * 50);
+    const x = W * (0.12 + R() * 0.76), y = H * (0.1 + R() * 0.38), col = pick(), n = 60 + Math.floor(R() * 30);
     for (let i = 0; i < n && P.length < MAX; i++) {
       const a = (i / n) * 6.283 + R() * 0.08, sp = H * (0.28 + R() * 0.42);
       P.push({ k: 's', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: R() < 0.2 ? '#ffffff' : col, age: 0, life: 1.1 + R() * 0.7 });
@@ -490,19 +495,19 @@ function startConfetti() {
     len: H * (0.1 + R() * 0.1), age: 0, life: 9 });
   const rain = (n) => { for (let i = 0; i < n; i++) piece(W * R(), -H * (0.02 + R() * 0.5), (R() - 0.5) * H * 0.1, H * (0.05 + R() * 0.15)); };
   // The opening blast
-  cannon(0, 260); cannon(1, 260); rain(260);
+  cannon(0, 200); cannon(1, 200); rain(160);
   for (let i = 0; i < 4; i++) setTimeout(() => c.isConnected && firework(), 150 + i * 220);
   for (let i = 0; i < 10; i++) streamer();
   let last = performance.now(), tCannon = 1.2, tFire = 0.9, tStream = 0.5, side = 0;
   const frame = (now) => {
-    if (!c.isConnected) return;
-    if (c.clientWidth * devicePixelRatio !== W) size();
+    if (!mark.isConnected) { c.remove(); return; }
+    if (innerWidth !== W || innerHeight !== H) size();
     const dt = Math.min(50, now - last) / 1000; last = now;
     // Keep it going
-    if ((tCannon -= dt) <= 0) { cannon(side ^= 1, 110); tCannon = 1.1 + R() * 0.6; }
-    if ((tFire -= dt) <= 0) { firework(); if (R() < 0.4) firework(); tFire = 0.45 + R() * 0.5; }
+    if ((tCannon -= dt) <= 0) { cannon(side ^= 1, 90); tCannon = 1.1 + R() * 0.6; }
+    if ((tFire -= dt) <= 0) { firework(); if (R() < 0.3) firework(); tFire = 0.55 + R() * 0.5; }
     if ((tStream -= dt) <= 0) { streamer(); tStream = 0.35; }
-    if (P.filter((p) => p.k === 'c').length < 420) rain(12);
+    if (P.length < 500) rain(10);
     ctx.clearRect(0, 0, W, H);
     const s = H / 900, g = H * 1.15;
     for (let i = P.length - 1; i >= 0; i--) {
@@ -513,8 +518,10 @@ function startConfetti() {
         p.sway += dt * 3; p.spin += p.vs * dt;
         p.x += (p.vx + Math.sin(p.sway) * H * 0.04) * dt; p.y += p.vy * dt;
         if (p.y > H * 1.08 || p.age > 14) { P.splice(i, 1); continue; }
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin); ctx.scale(Math.cos(p.spin * 1.3), 1);
-        ctx.fillStyle = p.color; ctx.fillRect(-p.w * s / 2, -p.h * s / 2, p.w * s, p.h * s); ctx.restore();
+        const co = Math.cos(p.spin), si = Math.sin(p.spin), fl = Math.cos(p.spin * 1.3);
+        ctx.setTransform(co * fl, si * fl, -si, co, p.x, p.y);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.w * s / 2, -p.h * s / 2, p.w * s, p.h * s);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
       } else if (p.k === 't') {
         p.wob += dt * 4; p.y += p.vy * dt; p.x += Math.sin(p.wob) * H * 0.03 * dt;
         if (p.y - p.len > H) { P.splice(i, 1); continue; }
@@ -529,7 +536,6 @@ function startConfetti() {
           const drag = Math.pow(0.25, dt); p.vx *= drag; p.vy = p.vy * drag + H * 0.45 * dt;
           p.x += p.vx * dt; p.y += p.vy * dt;
           ctx.globalAlpha = f; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, (2 + 2.5 * f) * s, 0, 6.283); ctx.fill();
-          ctx.globalAlpha = f * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, (7 + 6 * f) * s, 0, 6.283); ctx.fill();
         } else { // the flash ring of a firework
           ctx.globalAlpha = f * 0.8; ctx.strokeStyle = p.color; ctx.lineWidth = 6 * s * f;
           ctx.beginPath(); ctx.arc(p.x, p.y, H * 0.2 * (1 - f * f), 0, 6.283); ctx.stroke();
@@ -645,7 +651,8 @@ function renderLive() {
       <b class="fin-up-name">${esc(up.name)}</b>${up.song || up.artist ? `<span class="fin-up-song">${up.song ? `“${esc(up.song)}”` : ''}${up.artist ? ` by ${esc(up.artist)}` : ''}</span>` : ''}</div></div>` : '';
     controls = `<p class="fin-now">On screen: <b>${esc(finaleStepLabel(steps[i], k))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>${upCard}
       ${nxt ? `<button class="btn primary big-btn" data-act="fin-next">${esc(nxt)} ▶</button>` : '<p class="muted">That\'s the end of the finale.</p>'}
-      <button class="btn" data-act="fin-back"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>`;
+      <button class="btn" data-act="fin-back"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>
+      ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span><span class="muted">left on the break</span>
       <button class="btn" data-act="more-break">+1 minute</button>
@@ -800,6 +807,7 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
+  else if (act === 'winner-music') setLive({ winnerMusic: live.winnerMusic === 'off' ? null : 'off' });
   else if (act === 'fin-back') finaleMove(-1);
   else if (act === 'intermission') {
     if (live.phase === 'voting' && !confirm('Voting is still open for the current singer. Close it and start the intermission?')) return;
@@ -3937,16 +3945,39 @@ const WINNER_SRC = 'sounds/Celebration.mp3';
 const winnerSrc = () => secret?.winnerSong?.url || WINNER_SRC;
 const winnerPlayer = corsAudio();
 winnerPlayer.preload = 'auto';
-let lastWinner;
+let lastWinner, winnerFade = 0;
+// 1st place is on screen (or the finale has moved past it)
+function winnerRevealed() {
+  const steps = inFinale() ? finaleSteps() : [], i = steps.indexOf('p1');
+  return i >= 0 && ((live.step || 0) > i || ((live.step || 0) === i && (live.shown || 0) > 0));
+}
+// Fades the celebration music out over 3 seconds, then pauses it where it is
+function fadeWinner() {
+  if (winnerFade || winnerPlayer.paused) return;
+  const from = volumeFor('winner', winnerSrc()), t0 = performance.now();
+  winnerFade = setInterval(() => {
+    const f = Math.min(1, (performance.now() - t0) / 3000);
+    setVol(winnerPlayer, from * (1 - f));
+    if (f >= 1) { clearInterval(winnerFade); winnerFade = 0; winnerPlayer.pause(); }
+  }, 50);
+}
 function maybeWinnerSong() {
   if (!SCREEN || !isOwner()) return;
   const url = winnerSrc();
   if (url && winnerPlayer.dataset.src !== url) { winnerPlayer.dataset.src = url; winnerPlayer.src = url; measureSrc(url); }
-  const steps = inFinale() ? finaleSteps() : [], i = steps.indexOf('p1');
-  const revealed = i >= 0 && ((live.step || 0) > i || ((live.step || 0) === i && (live.shown || 0) > 0));
+  const revealed = winnerRevealed();
   const first = lastWinner === undefined;
+  // The host's "Fade out / Play celebration music" button
+  if (revealed && revealed === lastWinner) {
+    if (live.winnerMusic === 'off') fadeWinner();
+    else if (winnerPlayer.paused && !winnerPlayer.ended && winnerPlayer.currentTime > 0) {
+      clearInterval(winnerFade); winnerFade = 0; setVol(winnerPlayer, volumeFor('winner', url)); winnerPlayer.play().catch(() => {});
+    }
+    return;
+  }
   if (revealed === lastWinner) return;
   lastWinner = revealed;
+  clearInterval(winnerFade); winnerFade = 0;
   if (!revealed) { winnerPlayer.pause(); winnerPlayer.currentTime = 0; return; }
   if (first || !url) return; // don't start it when the screen opens partway through
   setVol(winnerPlayer, volumeFor('winner', url)); winnerPlayer.currentTime = 0; winnerPlayer.play().catch(() => {});

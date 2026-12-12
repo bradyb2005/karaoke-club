@@ -1307,3 +1307,5 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 18vh); gap: 1vh .4vw; margin-top: 1vh; align-content: space-evenly; }
 .fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 35vh; height: 35vh; }
 .fin-top.n5 .fin-cell { gap: .8vh; }
+/* The winner's confetti covers the whole window (the canvas sits on <body>, above the slide) */
+body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 8; }
