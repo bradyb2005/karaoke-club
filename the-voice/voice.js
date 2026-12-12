@@ -203,8 +203,11 @@ const fmtScore = (n) => (n == null ? '–' : Number.isInteger(n) ? String(n) : n
 const newId = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'x');
 // ?emulator&fast (tests only): the timers run 5 times quicker, so tests don't sit waiting on the real clock
 const FAST = params.has('emulator') && params.has('fast');
-const ROTATE_MS = (FAST ? 12 : 60) * 1000; // a new venue code every minute
-const GRACE_MS = (FAST ? 6 : 30) * 1000; // the old code still works this long after it changes
+// How long each venue code lasts: Audience tab → "Change it every … seconds" (config.codeSecs, 60 by default)
+const codeSecs = () => Math.min(600, Math.max(10, Math.round(Number(config.codeSecs) || 60)));
+const ROTATE_MS_FN = () => (FAST ? 12 : codeSecs()) * 1000;
+const GRACE_MS_FN = () => Math.min((FAST ? 6 : 30) * 1000, ROTATE_MS_FN()); // the old code still works this long after it changes
+const everyText = () => (codeSecs() === 60 ? 'every minute' : codeSecs() % 60 === 0 ? `every ${codeSecs() / 60} minutes` : `every ${codeSecs()} seconds`);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => CODE_CHARS[n % CODE_CHARS.length]).join('');
 // ---- photos: loaded on demand and kept live; renders pick them up when they arrive
 const photos = {}; // id -> data URL ('' = none)
@@ -979,10 +982,11 @@ function renderAudience() {
         <div class="actions">
           <button class="btn" id="newCode">New code now</button>
           <label class="switch"><input type="checkbox" id="joinToggle"${config.joinOpen ? ' checked' : ''}> Check-in open</label>
-          <label class="switch"><input type="checkbox" id="rotateToggle"${secret?.rotate !== false ? ' checked' : ''}> Change it every minute</label>
+          <label class="switch"><input type="checkbox" id="rotateToggle"${secret?.rotate !== false ? ' checked' : ''}> Change it every</label>
+          <label class="code-secs"><input id="codeSecs" type="number" inputmode="numeric" min="10" max="600" step="5" value="${codeSecs()}" aria-label="Seconds each code lasts"> seconds</label>
         </div>
       </div>
-      <p class="hint">The code is only shown on the big screen and here. While check-in is open it changes every minute, so a code or link sent to someone who isn't here stops working in about a minute (the previous code keeps working for 30 seconds after it changes).
+      <p class="hint">The code is only shown on the big screen and here. While check-in is open it changes ${everyText()}, so a code or link sent to someone who isn't here soon stops working (the previous code keeps working for ${Math.round(GRACE_MS_FN() / 1000)} more seconds after it changes).
       People who already checked in always stay in. The code only changes while this page or the big screen is open.</p>
       <p class="hint">Check-in link (it fills in the code): <a href="${esc(joinUrl(code))}" target="_blank">${esc(joinUrl(code))}</a></p>
     </article>`;
@@ -1062,6 +1066,11 @@ $('tab-audience').addEventListener('click', async (e) => {
 $('tab-audience').addEventListener('change', (e) => {
   if (e.target.id === 'audSort') { audSort = e.target.value; renderAudience(); return; }
   if (e.target.id === 'joinToggle') setConfig({ joinOpen: e.target.checked });
+  if (e.target.id === 'codeSecs') {
+    const n = Math.round(Number(e.target.value));
+    if (!(n >= 10 && n <= 600)) { notice('Pick between 10 and 600 seconds.', 'err'); e.target.value = codeSecs(); return; }
+    setConfig({ codeSecs: n });
+  }
   if (e.target.id === 'rotateToggle') {
     fs.setDoc(fs.doc(db, 'voice', 'secret'), { rotate: e.target.checked }, { merge: true }).catch(fail("Couldn't save"));
   }
@@ -2687,7 +2696,7 @@ $('joinForm').addEventListener('submit', async (e) => {
     history.replaceState(null, '', location.pathname);
   } catch (err) {
     notice(err.code === 'permission-denied'
-      ? (config.joinOpen ? "That code didn't work. The code changes every minute, so enter the one on the big screen right now. If it keeps happening, find the host." : 'Check-in is closed right now.')
+      ? (config.joinOpen ? `That code didn't work. The code changes ${everyText()}, so enter the one on the big screen right now. If it keeps happening, find the host.` : 'Check-in is closed right now.')
       : `Couldn't check in: ${esc(err.code || err.message)}`, 'err');
   }
   $('joinBtn').disabled = false;
@@ -3807,7 +3816,7 @@ function cycleSlide(id) {
       <ol class="scan-steps">
         <li><b>1</b><span>Point your phone's camera at the code</span></li>
         <li><b>2</b><span>Sign in with Google</span></li>
-        <li><b>3</b><span>${open ? `Check in with the code <span class="code">${esc(code)}</span>` : 'Check in when the show starts: the code goes up on this screen'}</span></li>
+        <li><b>3</b><span>${open ? `Check in with the code <span class="code">${esc(code)}</span>${rotating() ? `<small class="code-every">(code changes ${everyText().replace(/^every minute$/, 'every 60 seconds')})</small>` : ''}` : 'Check in when the show starts: the code goes up on this screen'}</span></li>
         <li><b>4</b><span>See who's up next, and vote after every singer</span></li>
       </ol></div>${foot}</div>`;
 }
@@ -4396,7 +4405,7 @@ function scheduleRender() {
 
 // ---------------------------------------------------------------- rotating venue code (host)
 const rotating = () => isOwner() && !!config.joinOpen && secret?.rotate !== false && !!secret?.code;
-const rotateLeftMs = () => Math.max(0, (secret?.codeSetAt?.toMillis?.() ?? 0) + ROTATE_MS - Date.now());
+const rotateLeftMs = () => Math.max(0, (secret?.codeSetAt?.toMillis?.() ?? 0) + ROTATE_MS_FN() - Date.now());
 let rotatingNow = false, rotateRetryAt = 0;
 // Both the host page and the big screen may be open; a transaction makes sure only one of them changes the code.
 async function rotateCode(force = false) {
@@ -4407,11 +4416,11 @@ async function rotateCode(force = false) {
       const ref = fs.doc(db, 'voice', 'secret');
       const cur = (await tx.get(ref)).data() || {};
       const age = Date.now() - (cur.codeSetAt?.toMillis?.() ?? 0);
-      if (!force && cur.code && age < ROTATE_MS - 500) return; // someone else just changed it
+      if (!force && cur.code && age < ROTATE_MS_FN() - 500) return; // someone else just changed it
       const now = Date.now();
       tx.set(ref, {
         code: newCode(), codeSetAt: fs.Timestamp.fromMillis(now),
-        prevCode: cur.code || '', prevUntil: fs.Timestamp.fromMillis(now + GRACE_MS),
+        prevCode: cur.code || '', prevUntil: fs.Timestamp.fromMillis(now + GRACE_MS_FN()),
       }, { merge: true });
     });
   } catch (err) { rotateRetryAt = Date.now() + 30000; fail("Couldn't change the code")(err); } // wait before trying again
@@ -4429,7 +4438,7 @@ function tick() {
   if (rotating()) {
     const left = rotateLeftMs();
     for (const el of document.querySelectorAll('[data-rotate]')) el.textContent = `${Math.ceil(left / 1000)}s`;
-    for (const el of document.querySelectorAll('[data-rotate-bar]')) el.style.width = `${(left / ROTATE_MS) * 100}%`;
+    for (const el of document.querySelectorAll('[data-rotate-bar]')) el.style.width = `${(left / ROTATE_MS_FN()) * 100}%`;
     if (left === 0) rotateCode();
   }
   const t = countdownText();

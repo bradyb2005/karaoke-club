@@ -1360,3 +1360,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .np.wide .np-k { font-size: 1.4vh; gap: .8vh; }
 .np.wide .np-text b { font-size: 2.9vh; }
 .np.wide .np-text .np-artist { font-size: 2.4vh; }
+
+/* Voting instructions: "(code changes every … seconds)" under step 3 */
+.scan-steps .code-every { display: block; font-size: .5em; color: rgba(255, 255, 255, .75); margin-top: .3em; }
+/* Audience tab: how long each code lasts */
+.code-secs { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.code-secs input { width: 72px; }
