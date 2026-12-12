@@ -201,18 +201,17 @@ service cloud.firestore {
       allow delete: if isVoiceHost();
     }
 
-    // site/privacy { html, updatedAt, by }  an edited privacy policy, saved from karaokeclubsuo.ca/privacy/
-    // Anyone reads it; only the owner (Brady) and karaokeclubsuo@gmail.com change it
+    // site/github { token, updatedAt }  the GitHub access token the privacy page's editor saves with (karaokeclubsuo.ca/privacy/)
+    // Only the owner (Brady) and karaokeclubsuo@gmail.com can read or change it
     function isSiteEditor() {
       return isOwner() || (signedInEmail() && request.auth.token.email.lower() == 'karaokeclubsuo@gmail.com');
     }
-    match /site/{page} {
-      allow read: if page == 'privacy';
-      allow delete: if page == 'privacy' && isSiteEditor();
-      allow create, update: if page == 'privacy' && isSiteEditor()
-        && request.resource.data.keys().hasOnly(['html', 'updatedAt', 'by'])
-        && request.resource.data.html is string
-        && request.resource.data.html.size() < 300000
+    match /site/github {
+      allow read, delete: if isSiteEditor();
+      allow create, update: if isSiteEditor()
+        && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() < 400
         && request.resource.data.updatedAt == request.time;
     }
 

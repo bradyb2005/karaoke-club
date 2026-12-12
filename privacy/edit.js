@@ -1,16 +1,18 @@
-// Privacy policy: an edited version saved from this page (site/privacy in Firestore) replaces the built-in text,
-// and the club's editors (Brady's account and karaokeclubsuo@gmail.com) can sign in and change it right here.
-// Firestore rules (misc/firestore.rules, match /site/{page}) are what actually limit who can save.
+// Privacy policy: the club's editors (Brady's account and karaokeclubsuo@gmail.com) sign in and edit this page in place.
+// Save commits the page straight to the karaoke-club repo on GitHub, so every change is in git history and the
+// live site updates a minute or so later (GitHub Pages). The GitHub access token is pasted in once and kept in
+// Firestore at site/github, which only the editors can read (misc/firestore.rules).
 import { firebaseConfig, OWNER_UID } from '../the-voice/firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const CLUB_EMAIL = 'karaokeclubsuo@gmail.com';
+const REPO = 'bradyb2005/karaoke-club', FILE = 'privacy/index.html', BRANCH = 'main';
 const main = document.querySelector('main');
 const bar = document.getElementById('edBar');
-const builtIn = main.innerHTML;
-let app, fs, db, authApi, auth, saved = null, editing = false;
+let app, fs, db, authApi, auth, editing = false, before = '';
 
 const isEditor = (u) => !!u && (u.uid === OWNER_UID || (u.emailVerified && (u.email || '').toLowerCase() === CLUB_EMAIL));
+const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Only plain content is kept: no scripts, frames, styles or event handlers
 function clean(html) {
@@ -26,38 +28,24 @@ function clean(html) {
   return t.innerHTML;
 }
 
-function show(html) {
-  if (main.innerHTML === html) return;
-  main.innerHTML = html;
-  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
-}
-
-async function start() {
-  const [a, f] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-firestore.js`)]);
+async function loadFirebase() {
+  if (app) return;
+  const [a, f, au] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-firestore.js`), import(`${SDK}/firebase-auth.js`)]);
   app = a.initializeApp(firebaseConfig);
   fs = f; db = f.getFirestore(app);
-  try {
-    const snap = await f.getDoc(f.doc(db, 'site', 'privacy'));
-    saved = snap.exists() ? snap.data() : null;
-    if (saved?.html) show(clean(saved.html));
-  } catch { /* the built-in text stays */ }
-  if (localStorage.getItem('privacyEditor')) loadAuth(false);
+  authApi = au; auth = au.getAuth(app);
+  au.onAuthStateChanged(auth, (u) => {
+    if (isEditor(u)) { localStorage.setItem('privacyEditor', '1'); renderBar(); return; }
+    localStorage.removeItem('privacyEditor');
+    stopEditing(); bar.hidden = true;
+    if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
+  });
 }
 
 // The Voice UBCO shares this sign-in (same site), so someone else signed in is never signed out from here
 let askedSignIn = false;
-async function loadAuth(signIn) {
-  if (!authApi) {
-    authApi = await import(`${SDK}/firebase-auth.js`);
-    auth = authApi.getAuth(app);
-    authApi.onAuthStateChanged(auth, (u) => {
-      if (isEditor(u)) { localStorage.setItem('privacyEditor', '1'); renderBar(); return; }
-      localStorage.removeItem('privacyEditor');
-      stopEditing(); bar.hidden = true;
-      if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
-    });
-  }
-  if (!signIn) return;
+async function signIn() {
+  await loadFirebase();
   await auth.authStateReady();
   if (isEditor(auth.currentUser)) { startEditing(); return; }
   askedSignIn = true;
@@ -71,16 +59,17 @@ async function loadAuth(signIn) {
 
 function renderBar(status = '') {
   bar.hidden = false;
-  const who = auth.currentUser?.email || '';
+  const who = escHtml(auth.currentUser?.email || '');
   bar.innerHTML = editing
     ? `<span>Editing: click any text to change it</span>${status ? ` <span>${status}</span>` : ''}
        <button class="primary" data-ed="save">Save</button><button data-ed="cancel">Cancel</button>`
-    : `<span>Signed in as ${who.replace(/[<>&]/g, '')}${saved?.html ? ' · showing your edited version' : ''}</span>${status ? ` <span>${status}</span>` : ''}
-       <button class="primary" data-ed="edit">Edit this page</button>${saved?.html ? '<button data-ed="reset">Back to the built-in version</button>' : ''}<button data-ed="out">Sign out</button>`;
+    : `<span>Signed in as ${who}</span>${status ? ` <span>${status}</span>` : ''}
+       <button class="primary" data-ed="edit">Edit this page</button><button data-ed="out">Sign out</button>`;
 }
 
 function startEditing() {
   editing = true;
+  before = main.innerHTML;
   main.contentEditable = 'true';
   main.focus();
   renderBar();
@@ -91,22 +80,61 @@ function stopEditing() {
   main.removeAttribute('contenteditable');
 }
 
-// Saving also sets "Last updated" to today
-function today() { return new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); }
+const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+// UTF-8 safe base64, both ways (GitHub's API sends and takes file contents as base64)
+const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+function b64(s) { // btoa on a long string of bytes, in chunks so it never overflows the call stack
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// The GitHub access token: from Firestore, or pasted in the first time
+async function githubToken(ask = false) {
+  const ref = fs.doc(db, 'site', 'github');
+  if (!ask) {
+    const snap = await fs.getDoc(ref);
+    if (snap.exists() && snap.data().token) return snap.data().token;
+  }
+  const t = (prompt('Paste the GitHub access token for the karaoke-club repo (only needed once):') || '').trim();
+  if (!t) return '';
+  await fs.setDoc(ref, { token: t, updatedAt: fs.serverTimestamp() });
+  return t;
+}
 
 async function save() {
   stopEditing();
   const upd = main.querySelector('.updated');
   if (upd) upd.textContent = `Last updated: ${today()}`;
-  const html = clean(main.innerHTML);
+  const body = clean(main.innerHTML);
   renderBar('Saving…');
   try {
-    await fs.setDoc(fs.doc(db, 'site', 'privacy'), { html, updatedAt: fs.serverTimestamp(), by: auth.currentUser.email });
-    saved = { html };
-    renderBar('✓ Saved');
+    let token = await githubToken();
+    if (!token) throw new Error('No GitHub token, so nothing was saved.');
+    const api = `https://api.github.com/repos/${REPO}/contents/${FILE}`;
+    const call = (opts = {}) => fetch(opts.url || `${api}?ref=${BRANCH}`, { ...opts, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', ...(opts.headers || {}) } });
+    let res = await call();
+    if (res.status === 401 || res.status === 403 || res.status === 404) { // token wrong or expired: ask for a new one once
+      token = await githubToken(true);
+      if (!token) throw new Error('No GitHub token, so nothing was saved.');
+      res = await call();
+    }
+    if (!res.ok) throw new Error(`GitHub said ${res.status} reading the page.`);
+    const file = await res.json();
+    // Only what's inside <main> changes; the rest of the file (styles, scripts) stays exactly as it is
+    const src = fromB64(file.content);
+    const a = src.indexOf('<main>'), z = src.lastIndexOf('</main>');
+    if (a < 0 || z < a) throw new Error("Couldn't find the page's <main> in the file.");
+    const next = `${src.slice(0, a + 6)}${body}${src.slice(z)}`;
+    if (next === src) { renderBar('No changes to save.'); return; }
+    const put = await call({ url: api, method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: `Privacy: edited on the site by ${auth.currentUser.email}`, content: b64(next), sha: file.sha, branch: BRANCH }) });
+    if (!put.ok) throw new Error(`GitHub said ${put.status} saving the page.`);
+    renderBar('✓ Saved to GitHub. The live page updates in about a minute.');
   } catch (e) {
-    startEditing();
-    renderBar(`Couldn't save (${e.code || e.message}). Have the new Firestore rules been published?`);
+    main.innerHTML = body; startEditing();
+    renderBar(`Couldn't save: ${escHtml(e.message || e.code)}`);
   }
 }
 
@@ -114,16 +142,11 @@ bar.addEventListener('click', async (e) => {
   const act = e.target.closest('[data-ed]')?.dataset.ed;
   if (act === 'edit') startEditing();
   else if (act === 'save') save();
-  else if (act === 'cancel') { stopEditing(); show(saved?.html ? clean(saved.html) : builtIn); renderBar(); }
-  else if (act === 'reset') {
-    if (!confirm('Go back to the built-in version of this page? Your edited version is deleted.')) return;
-    try { await fs.deleteDoc(fs.doc(db, 'site', 'privacy')); saved = null; show(builtIn); renderBar('✓ Back to the built-in version'); }
-    catch (err) { renderBar(`Couldn't change it (${err.code || err.message}).`); }
-  }
+  else if (act === 'cancel') { stopEditing(); main.innerHTML = before; renderBar(); }
   else if (act === 'out') { stopEditing(); await authApi.signOut(auth); }
 });
-document.getElementById('edSignIn').addEventListener('click', () => loadAuth(true));
+document.getElementById('edSignIn').addEventListener('click', signIn);
 // Ask before leaving with unsaved edits
 addEventListener('beforeunload', (e) => { if (editing) e.preventDefault(); });
-
-start();
+// An editor who signed in before gets their bar straight away
+if (localStorage.getItem('privacyEditor')) loadFirebase();
