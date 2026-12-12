@@ -2393,7 +2393,7 @@ function renderJudge() {
   const order = [...opened].reverse().sort((a, b) => (b.id === live.current) - (a.id === live.current));
   const upcoming = acts().length - opened.length;
   const locked = !!config.judgingLocked && !viewRole(); // the host can always change a judge's scores
-  const sig = JSON.stringify([order.map((p) => [p.id, p.name, p.song, photo(p.id).length]), live.current, locked]);
+  const sig = JSON.stringify([order.map((p) => [p.id, actName(p), p.song, photo(p.id).length, ...L.teammatesOf(performers(), p.id).map((t) => photo(t.id).length)]), live.current, locked]); // a teammate's picture too
   const list = $('judgeList');
   if (list._sig !== sig) {
     list._sig = sig;
@@ -3652,8 +3652,9 @@ function singersSlide(foot) {
     ${foot || `<div class="slide-foot">${followFoot()}</div>`}
   </div>`;
 }
-// Photos go in a ring: a full row along the top and bottom and a column down each side, in running order clockwise
-// from the top left. The biggest photo size that still fits everyone wins, so 8 singers get big photos and 40 get small ones.
+// Photos go in frames around the title: a row along the top and bottom and a column down each side, in running order
+// clockwise from the top left. With lots of singers there can be two or three frames, one inside the other, so the photos
+// stay big and the title gets smaller. The biggest photo size that still fits everyone wins.
 function layoutSingers() {
   const ring = document.querySelector('#screen .sing-ring');
   if (!ring) return;
@@ -3661,50 +3662,62 @@ function layoutSingers() {
   const W = ring.clientWidth, H = ring.clientHeight;
   if (!n || !W || !H) return;
   const GAP = 0.14; // space between photos, as a share of a photo
-  // On the pre-show slides the QR corner sits over the top-right: the top row stops short of it
-  const box = document.querySelector('#screen .cyc-join');
-  const cutBase = box ? Math.max(0, ring.getBoundingClientRect().right - box.getBoundingClientRect().left) : 0;
+  // On the pre-show slides the QR corner sits over the top-right: top rows that reach it stop short of it
+  const box = document.querySelector('#screen .cyc-join'), rr = ring.getBoundingClientRect(), br = box?.getBoundingClientRect();
+  const cutX = br ? Math.max(0, rr.right - br.left) : 0, cutY = br ? Math.max(0, br.bottom - rr.top) : 0;
+  // The title keeps at least this much room in the middle
+  const MIN_W = W * 0.4, MIN_H = H * 0.22;
+  const frameOf = (j, d) => {
+    const step = d * (1 + GAP), o = j * step, w = W - 2 * o, h = H - 2 * o;
+    const across = Math.floor((w + d * GAP) / step), down = Math.floor((h - 2 * step + d * GAP) / step);
+    const cut = cutX && o < cutY ? Math.max(0, cutX - o) : 0, topW = w - (cut ? cut + d * GAP : 0);
+    return { o, w, h, across, down, topW, acrossTop: Math.floor((topW + d * GAP) / step) };
+  };
   let best = null;
-  for (let d = Math.min(H * 0.24, W * 0.16); d > 8; d *= 0.98) { // never so big that the words get squeezed
+  for (let d = Math.min(H * 0.24, W * 0.16); d > 8 && !best; d *= 0.98) {
     const step = d * (1 + GAP);
-    const across = Math.floor((W + d * GAP) / step); // photos in the top and bottom rows
-    const down = Math.floor((H - 2 * step + d * GAP) / step); // photos in each side column, between those rows
-    const topW = cutBase ? W - cutBase - d * GAP : W, acrossTop = Math.floor((topW + d * GAP) / step);
-    if (across < 2 || acrossTop < 1 || down < 0) continue;
-    if (acrossTop + across + 2 * down >= n) { best = { d, across, acrossTop, topW, down }; break; }
+    for (let k = 1; k <= 3; k++) {
+      if (W - 2 * k * step < MIN_W || H - 2 * k * step < MIN_H) break;
+      const frames = Array.from({ length: k }, (_, j) => frameOf(j, d));
+      if (frames.some((f) => f.across < 2 || f.acrossTop < 1 || f.down < 0)) break;
+      const caps = frames.map((f) => f.acrossTop + f.across + 2 * f.down);
+      if (caps.reduce((a, b) => a + b, 0) >= n) { best = { d, step, frames, caps }; break; }
+    }
   }
   if (!best) return;
-  const { d } = best;
-  // Share the singers between the rows and the columns in proportion to the room each has, so the ring stays balanced
-  const cap = best.acrossTop + best.across + 2 * best.down;
-  // Both side columns get the same number (at least one each from 6 singers up, so the words are surrounded)
-  let perSide = Math.min(best.down, Math.max(n >= 6 && best.down ? 1 : 0, Math.round((n * best.down) / cap)));
-  while (n - 2 * perSide > best.acrossTop + best.across) perSide++;
-  const rows = n - 2 * perSide;
-  const top = Math.min(best.acrossTop, Math.ceil(rows / 2));
-  const count = { top, bottom: rows - top, right: perSide, left: perSide };
-  // Evenly spread along each side (centres), then walk clockwise
+  const { d, step, frames, caps } = best, r = d / 2;
+  // Share the singers between the frames in proportion to their room (outside first), then place each frame's share
+  let left = n, capLeft = caps.reduce((a, b) => a + b, 0);
   const spots = [];
   const line = (m, from, to) => Array.from({ length: m }, (_, i) => (m === 1 ? (from + to) / 2 : from + ((to - from) * i) / (m - 1)));
-  const r = d / 2, step = d * (1 + GAP);
-  for (const x of line(count.top, r, best.topW - r)) spots.push([x, r]);
-  // Side columns share the space between the top and bottom rows evenly (each photo gets a whole cell, so they never overlap)
-  const sideLine = (m) => (m ? Array.from({ length: m }, (_, i) => step + ((H - 2 * step) * (i + 0.5)) / m) : []);
-  for (const y of sideLine(count.right)) spots.push([W - r, y]);
-  for (const x of line(count.bottom, r, W - r).reverse()) spots.push([x, H - r]);
-  for (const y of sideLine(count.left).reverse()) spots.push([r, y]);
+  frames.forEach((f, j) => {
+    const m = j === frames.length - 1 ? left : Math.min(caps[j], Math.round((left * caps[j]) / capLeft));
+    left -= m; capLeft -= caps[j];
+    if (!m) return;
+    // Both side columns get the same number (at least one each from 6 singers up, so the words are surrounded)
+    let perSide = Math.min(f.down, Math.max(m >= 6 && f.down ? 1 : 0, Math.round((m * f.down) / caps[j])));
+    while (m - 2 * perSide > f.acrossTop + f.across && perSide < f.down) perSide++;
+    const rows = m - 2 * perSide, top = Math.min(f.acrossTop, Math.ceil(rows / 2)), bottom = rows - top;
+    const { o, w, h } = f;
+    for (const x of line(top, o + r, o + f.topW - r)) spots.push([x, o + r]);
+    // Side columns share the space between the top and bottom rows evenly (each photo gets a whole cell, so they never overlap)
+    const sideLine = (c) => (c ? Array.from({ length: c }, (_, i) => o + step + ((h - 2 * step) * (i + 0.5)) / c) : []);
+    for (const y of sideLine(perSide)) spots.push([o + w - r, y]);
+    for (const x of line(bottom, o + r, o + w - r).reverse()) spots.push([x, o + h - r]);
+    for (const y of sideLine(perSide).reverse()) spots.push([o + r, y]);
+  });
   pics.forEach((p, i) => {
-    const [x, y] = spots[i];
+    const [x, y] = spots[i] || [-d, -d];
     Object.assign(p.style, { width: `${d}px`, height: `${d}px`, left: `${x - r}px`, top: `${y - r}px`, fontSize: `${d * 0.32}px` });
   });
-  // The title fills the space inside the ring
+  // The title fills the space inside the frames
   const title = ring.querySelector('.sing-title');
-  const padY = step + d * 0.2, padX = count.left || count.right ? step + d * 0.25 : d * 0.25; // breathing room around the words
+  const k = frames.length, padY = k * step + d * 0.15, padX = k * step + d * 0.2; // breathing room around the words
   const innerW = W - 2 * padX, innerH = H - 2 * padY;
   title.style.inset = `${padY}px ${padX}px`;
   let fs = Math.min(innerH / 2.6, innerW / 6.5, H * 0.17);
   title.style.fontSize = `${fs}px`;
-  for (let k = 0; k < 40 && (title.scrollWidth > innerW + 1 || title.scrollHeight > innerH + 1); k++) { fs *= 0.95; title.style.fontSize = `${fs}px`; }
+  for (let t = 0; t < 40 && (title.scrollWidth > innerW + 1 || title.scrollHeight > innerH + 1); t++) { fs *= 0.95; title.style.fontSize = `${fs}px`; }
   ring.classList.add('ready');
 }
 if (SCREEN) addEventListener('resize', layoutSingers);
