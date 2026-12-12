@@ -3662,7 +3662,8 @@ function layoutSingers() {
   const W = ring.clientWidth, H = ring.clientHeight;
   if (!n || !W || !H) return;
   const GAP = 0.06; // space between photos, as a share of a photo
-  const MIN_H = H * 0.26, MIN_W = W * 0.55; // the title's room in the middle
+  // The title's room in the middle: on one line when there are no side columns, else on two
+  const MIN_H1 = H * 0.14, MIN_H = H * 0.26, MIN_W = W * 0.55;
   // On the pre-show slides the QR corner sits over the top-right: top rows that reach it stop short of it
   const box = document.querySelector('#screen .cyc-join'), rr = ring.getBoundingClientRect(), br = box?.getBoundingClientRect();
   const cutX = br ? Math.max(0, rr.right - br.left) : 0, cutY = br ? Math.max(0, br.bottom - rr.top) : 0;
@@ -3672,13 +3673,13 @@ function layoutSingers() {
     for (let k = 1; k <= 3 && !best; k++) {
       // Two rows sit staggered by half a photo, so they nest closer together (a honeycomb); three are stacked straight
       const vs = k === 2 ? step * 0.866 : step, band = d + (k - 1) * vs, ih = H - 2 * band;
-      if (ih < MIN_H) break;
+      if (ih < MIN_H1) break;
       // Each row: its y, how wide it can be, how many fit (a honeycomb row is half a photo shorter, for the stagger)
       const hex = k === 2 ? step / 2 : 0, rows = [];
       for (let j = 0; j < k; j++) { const y = d / 2 + j * vs, w = (cutX && y - d / 2 < cutY ? W - cutX - d * GAP : W) - hex; rows.push({ y, w, cap: fits(w) }); }
       for (let j = k - 1; j >= 0; j--) rows.push({ y: H - d / 2 - j * vs, w: W - hex, cap: fits(W - hex), bottom: true });
       for (const sides of [false, true]) {
-        if (sides && W - 2 * step < MIN_W) continue;
+        if (sides && (W - 2 * step < MIN_W || ih < MIN_H)) continue;
         const down = sides ? fits(ih) : 0, cap = rows.reduce((t, r) => t + r.cap, 0) + 2 * down;
         if (cap >= n && rows.every((r) => r.cap >= 1)) { best = { d, step, k, band, hex, rows, down, sides }; break; }
       }
@@ -3712,7 +3713,9 @@ function layoutSingers() {
   const padY = band + d * 0.04, padX = perSide ? step + d * 0.12 : d * 0.12;
   const innerW = W - 2 * padX, innerH = H - 2 * padY;
   title.style.inset = `${padY}px ${padX}px`;
-  let fs = Math.min(innerH / 2.4, innerW / 6, H * 0.2);
+  const oneLine = !perSide;
+  title.classList.toggle('one-line', oneLine);
+  let fs = oneLine ? Math.min(innerH / 1.2, innerW / 10, H * 0.2) : Math.min(innerH / 2.4, innerW / 6, H * 0.2);
   title.style.fontSize = `${fs}px`;
   for (let t = 0; t < 40 && (title.scrollWidth > innerW + 1 || title.scrollHeight > innerH + 1); t++) { fs *= 0.95; title.style.fontSize = `${fs}px`; }
   ring.classList.add('ready');

@@ -808,6 +808,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
   color: #fff; text-align: center; text-shadow: 0 0 .08em rgba(255, 31, 61, .95), 0 0 .3em rgba(255, 31, 61, .6), .04em .05em 0 #b0001f;
   filter: blur(0); } /* plain filter, so the focus-in blur eases smoothly */
 .sing-title span { white-space: nowrap; padding-right: .1em; }
+.sing-title.one-line { flex-direction: row; gap: .3em; } /* "33 amazing singers" on one line between the rows of photos */
 .sing-ring.ready .sing-title { opacity: 1; animation: sing-focus .9s ease-out both; animation-delay: calc(var(--n) * 25ms); }
 .sing .slide-foot { opacity: 0; }
 .sing-ring.ready + .slide-foot { opacity: 1; animation: sing-fade .6s ease both; animation-delay: calc(var(--n) * 40ms + .3s); }
