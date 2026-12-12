@@ -1130,6 +1130,9 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .vt-cycle #screen .join-qr { view-transition-name: join-qr; }
 .vt-cycle::view-transition-old(cyc-foot) { animation: none; opacity: 0; }
 .vt-cycle::view-transition-new(cyc-foot) { animation: none; }
+/* Slide 1 has no footer: going to or from it, the footer fades with the rest of the slide instead of popping in or vanishing */
+.vt-cycle::view-transition-new(cyc-foot):only-child { animation: cyc-in .8s cubic-bezier(.2, .8, .2, 1) .2s both; }
+.vt-cycle::view-transition-old(cyc-foot):only-child { opacity: 1; animation: cyc-out .55s cubic-bezier(.4, 0, 1, 1) both; }
 .vt-cycle::view-transition-group(*) { animation-duration: .8s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
 .vt-cycle::view-transition-old(screen-main) { animation: cyc-out .55s cubic-bezier(.4, 0, 1, 1) both; }
 .vt-cycle::view-transition-new(screen-main) { animation: cyc-in .8s cubic-bezier(.2, .8, .2, 1) .2s both; }
