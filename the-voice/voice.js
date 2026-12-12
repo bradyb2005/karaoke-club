@@ -854,10 +854,15 @@ $('tab-live').addEventListener('change', (e) => {
 });
 
 // ---------------------------------------------------------------- host: Results tab
+// Results: sorted by any column (click a heading; again to flip). # is the running-order number, not the placing.
+let resSort = { col: 'final', dir: -1 };
 function renderResults() {
+  const val = (r) => (resSort.col === 'num' ? perfNumber(r.p.id) : resSort.col === 'name' ? r.p.name.toLowerCase() : resSort.col === 'final' ? r.s.final
+    : resSort.col === 'aud' ? r.s.audienceAvg : r.s.judges[Number(resSort.col.slice(1))]?.score);
   const rows = performers().map((p) => ({ p, s: scoreFor(p.id), opened: (live.opened || []).includes(p.id) }))
     .filter((r) => r.opened)
-    .sort((a, b) => (b.s.final ?? -1) - (a.s.final ?? -1));
+    .sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * resSort.dir || perfNumber(a.p.id) - perfNumber(b.p.id); }); // no score yet: last
+  const th = (col, label) => `<th${resSort.col === col ? ` aria-sort="${resSort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button class="th-sort" data-sort="${col}">${label}${resSort.col === col ? (resSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
   setHtml($('tab-results'), `
     <article class="card">
       <div class="toggles">
@@ -866,9 +871,9 @@ function renderResults() {
       <p class="hint">Final = weighted average of each judge and the audience average (the audience counts as one judge, weight ${esc(config.audienceWeight ?? 1)}). Change weights in Judges.</p>
     </article>
     ${rows.length ? `<div class="table-wrap"><table class="results">
-      <thead><tr><th>#</th><th>Singer</th><th>Final</th><th>Audience</th>${judges().map((j) => `<th>${esc(j.name)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(({ p, s }, i) => `<tr>
-        <td>${i + 1}</td><td><b>${esc(p.name)}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
+      <thead><tr>${th('num', '#')}${th('name', 'Singer')}${th('final', 'Final')}${th('aud', 'Audience')}${judges().map((j, i) => th(`j${i}`, esc(j.name))).join('')}</tr></thead>
+      <tbody>${rows.map(({ p, s }) => `<tr>
+        <td>${perfNumber(p.id)}</td><td><b>${esc(p.name)}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
         <td class="num strong">${fmt(s.final)}${s.complete ? '' : '*'}</td>
         <td class="num">${fmt(s.audienceAvg)} <span class="muted small">(${s.audienceVotes})</span>${(() => { const n = commentsFor(p.id).length; return n ? ` <button class="btn sm ghost" data-comments="${esc(p.id)}" title="Audience comments">💬 ${n}</button>` : ''; })()}</td>
         ${s.judges.map((j) => `<td class="num" title="${esc(j.note)}">${fmtScore(j.score)}${j.note ? ' 📝' : ''}</td>`).join('')}
@@ -878,6 +883,14 @@ function renderResults() {
     : '<p class="hint">Scores show up here once singers have been on stage.</p>'}`);
 }
 
+$('tab-results').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sort]');
+  if (!b) return;
+  const col = b.dataset.sort;
+  // A new column starts with what's most useful: scores highest first, # and names in order
+  resSort = resSort.col === col ? { col, dir: -resSort.dir } : { col, dir: col === 'num' || col === 'name' ? 1 : -1 };
+  renderResults();
+});
 $('tab-results').addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'lockToggle') setConfig({ judgingLocked: t.checked });

@@ -1234,3 +1234,8 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 @keyframes win-glow { from { box-shadow: 0 0 0 .6vh rgba(255, 214, 10, .25), 0 0 6vh rgba(255, 214, 10, .45); }
   to { box-shadow: 0 0 0 1vh rgba(255, 214, 10, .45), 0 0 14vh rgba(255, 214, 10, .8); } }
 @media (prefers-reduced-motion: reduce) { .st-card.stomp, .st-card.out, .st-stage.stomped, .win-rays, .win-flash, .win-shake, .place-1 .fin-winner .avatar { animation: none; } .win-flash { display: none; } }
+
+/* Results: sortable column headings */
+.th-sort { all: unset; cursor: pointer; white-space: nowrap; }
+.th-sort:hover { color: var(--text); }
+.th-sort:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
