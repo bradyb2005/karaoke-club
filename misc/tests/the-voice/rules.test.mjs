@@ -1,7 +1,7 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, Timestamp, collection, query, where, getDocs, addDoc, updateDoc } from 'firebase/firestore';
 import fs from 'node:fs';
-const OWNER = 'tzH8f0VRROT8mLOpDKfaMRP8dkN2';
+const OWNER = 'JeT60M1osIfmDjqYrrXXtjaD3Sp2';
 const env = await initializeTestEnvironment({ projectId: 'demo-voice', firestore: { rules: fs.readFileSync(new URL('firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.FS_PORT || 8080) } });
 const as = (uid, email) => env.authenticatedContext(uid, { email, email_verified: true }).firestore();
 const owner = as(OWNER, 'brady@example.com');

@@ -3,7 +3,7 @@ const path = require('path'), fs = require('fs');
 const SITE = path.resolve(__dirname, '../../..'), NM = path.join(__dirname, 'node_modules');
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
-const OWNER = 'tzH8f0VRROT8mLOpDKfaMRP8dkN2';
+const OWNER = 'JeT60M1osIfmDjqYrrXXtjaD3Sp2';
 // Which test database to use (run.sh gives each parallel run its own)
 const FS_PORT = process.env.FS_PORT || '8080', AUTH_PORT = process.env.AUTH_PORT || '9099';
 const AUTH = `http://127.0.0.1:${AUTH_PORT}`;

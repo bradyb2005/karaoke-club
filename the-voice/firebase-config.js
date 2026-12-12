@@ -10,4 +10,4 @@ export const firebaseConfig = {
 };
 
 // Brady's Firebase user ID: the owner, who can always host.
-export const OWNER_UID = "tzH8f0VRROT8mLOpDKfaMRP8dkN2";
+export const OWNER_UID = "JeT60M1osIfmDjqYrrXXtjaD3Sp2";
