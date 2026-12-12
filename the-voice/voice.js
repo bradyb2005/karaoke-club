@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=15';
+import * as L from './show-logic.js?v=16';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -703,8 +703,8 @@ function renderLive() {
       ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span>
-      <span class="break-group"><label class="break-len">Time left <input id="setBreakLeft" type="number" inputmode="numeric" min="1" max="90" step="1" placeholder="min" aria-label="Set the time left on the break in minutes"> min</label>
-        <button class="btn sm" data-act="set-break-left" title="Restart the break's countdown from this many minutes">Set</button></span>
+      <span class="break-group"><label class="break-len">Time left <input id="setBreakLeft" type="text" inputmode="decimal" placeholder="m:ss" maxlength="5" aria-label="Set the time left on the break, in minutes and seconds (like 2:30)"></label>
+        <button class="btn sm" data-act="set-break-left" title="Restart the break's countdown from this (2:30, 2.5 or 0 minutes)">Set</button></span>
       <button class="btn" data-act="sound" title="Plays on the big screen">🔊 Play sound again</button>`;
   } else if (intro) {
     // Show intro: a big Next, Back, and the slides to jump to underneath
@@ -879,9 +879,9 @@ $('tab-live').addEventListener('click', (e) => {
   } else if (act === 'sound') {
     setLive({ soundAt: fs.Timestamp.now() });
   } else if (act === 'set-break-left') {
-    const n = cleanBreakMins($('setBreakLeft')?.value);
-    if (!n) { notice('Enter 1 to 90 minutes.', 'err', 3000); return; }
-    setLive({ resumeAt: fs.Timestamp.fromMillis(Date.now() + n * 60000) });
+    const secs = L.parseBreakLeft($('setBreakLeft')?.value);
+    if (secs == null) { notice('Enter the time left like 2:30 (or 0), up to 90 minutes.', 'err', 3000); return; }
+    setLive({ resumeAt: fs.Timestamp.fromMillis(Date.now() + secs * 1000) });
   } else if (act === 'more-break') {
     const base = Math.max(Date.now(), live.resumeAt?.toMillis?.() ?? Date.now());
     setLive({ resumeAt: fs.Timestamp.fromMillis(base + 60000) });

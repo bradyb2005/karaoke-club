@@ -415,3 +415,15 @@ test('the lineup picks up the teams from the singers\' sign-in docs', () => {
   // A teammate whose captain isn't in the lineup yet waits
   assert.equal(L.syncTeams(ps, [{ pid: 'ztm1', captain: 'z' }]), null);
 });
+
+test('intermission time left: minutes and seconds, decimals or 0', () => {
+  assert.equal(L.parseBreakLeft('2:30'), 150);
+  assert.equal(L.parseBreakLeft('0:45'), 45);
+  assert.equal(L.parseBreakLeft('2.5'), 150);
+  assert.equal(L.parseBreakLeft('0'), 0);
+  assert.equal(L.parseBreakLeft(' 5 '), 300);
+  assert.equal(L.parseBreakLeft('91'), null);
+  assert.equal(L.parseBreakLeft('2:75'), null);
+  assert.equal(L.parseBreakLeft(''), null);
+  assert.equal(L.parseBreakLeft('abc'), null);
+});

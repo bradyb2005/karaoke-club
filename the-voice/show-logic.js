@@ -174,6 +174,13 @@ export function finaleNextLabel(f, step, shown, nameOf) {
 }
 
 // ---------------------------------------------------------------- timers
+// Intermission "Time left": "2:30", "2.5" or "0" (minutes), up to 90 minutes. Returns seconds, or null if it isn't one
+export function parseBreakLeft(v) {
+  const t = String(v ?? '').trim();
+  const m = t.match(/^(\d{1,2}):([0-5]?\d)$/);
+  const secs = m ? Number(m[1]) * 60 + Number(m[2]) : /^\d*\.?\d+$/.test(t) ? Math.round(Number(t) * 60) : NaN;
+  return Number.isFinite(secs) && secs >= 0 && secs <= 90 * 60 ? secs : null;
+}
 export const cleanBreakMins = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= 90 ? n : null; };
 export const cleanVoteSecs = (v) => { const n = Math.round(Number(v)); return String(v).trim() !== '' && n >= 0 && n <= 600 ? n : null; };
 // Seconds left to vote, or null when there's no timer running
