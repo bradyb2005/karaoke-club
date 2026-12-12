@@ -1367,9 +1367,9 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 .singer .slide-vote .votes-in { font-size: 3.8vh; }
 .singer .slide-vote.quiet { font-size: 4.6vh; gap: .8vh; }
 .singer .slide-vote .vote-total { font-size: 3.8vh; }
-.singer .slide-photo { width: 33vh; height: 33vh; } /* a little smaller, to make room for the vote call above */
-.singer .slide-photo span { font-size: 9.5vh; }
-.singer .slide-info { max-width: calc(90vw - 33vh - 4.5vw); } /* the words keep the same room to run across */
+.singer .slide-photo { width: 38vh; height: 38vh; }
+.singer .slide-photo span { font-size: 11vh; }
+.singer .slide-info { max-width: calc(90vw - 38vh - 4.5vw); } /* the words keep the same room to run across */
 .singer .slide-name { margin-bottom: 1.75vh; }
 .singer .slide-info li { font-size: calc(5.75vh * var(--fit)); }
 .np-room { flex: none; height: 15.2vh; } /* room for the wide Now playing bar (12.65vh) */
