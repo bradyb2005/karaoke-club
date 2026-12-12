@@ -679,7 +679,7 @@ function renderLive() {
   const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' ? '' : 'primary'}" data-act="start" data-pid="${next.id}">Next: ${esc(next.name)} ▶</button>` : '';
   const onSlide = onSingers() || onPrizes() || onJudges();
   const started = showStarted();
-  const toPreshow = inFinale() ? '<button class="btn ghost" data-act="preshow" title="Back to the pre-show slides">End finale</button>'
+  const toPreshow = inFinale() ? '<button class="btn ghost" data-act="clear" title="Back to the show with an empty stage">End finale</button>'
     : cur || onBreak() || onSlide ? `<button class="btn ghost" data-act="clear" title="The big screen shows the logo and who's next">${onBreak() ? 'End intermission' : 'Clear stage'}</button>` : '';
   const singersBtn = !cur && !onBreak() && !inFinale() && !onSingers() && performers().length ? `<button class="btn" data-act="singers" title="Every singer's photo around &quot;${performers().length} amazing singers&quot;">Singers slide 🎤</button>` : '';
   const judgesBtn = !cur && !onBreak() && !inFinale() && !onJudges() && judgeList().length ? '<button class="btn" data-act="judges" title="&quot;Introducing your judges&quot;, then one judge per click">Introduce judges 🎙️</button>' : '';
