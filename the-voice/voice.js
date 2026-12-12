@@ -3921,8 +3921,9 @@ function fitCycle() {
     h.style.fontSize = '';
     let f = parseFloat(getComputedStyle(h).fontSize);
     // A little spare room: italic letters lean past the edge of their box
-    const widest = () => Math.max(...[...h.children].map((c) => c.scrollWidth), h.scrollWidth);
-    for (let k = 0; k < 30 && h.clientWidth > innerWidth * 0.2 && widest() > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
+    // (The heading's own scrollWidth is never less than its width, so it only counts when it really overflows)
+    const tooWide = () => [...h.children].some((c) => c.scrollWidth > h.clientWidth * 0.97) || h.scrollWidth > h.clientWidth + 1;
+    for (let k = 0; k < 30 && h.clientWidth > innerWidth * 0.2 && tooWide(); k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
   }
   // The prize pool's title too
   const pt = el.querySelector('.cycle-mode .prz-title');
