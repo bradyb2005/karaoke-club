@@ -1280,3 +1280,6 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 #notice.toast.toast-nudge { animation: toast-nudge .4s ease; }
 @keyframes toast-nudge { 30% { transform: translate(-50%, 0) scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { #notice.toast { transition: none; } #notice.toast.toast-nudge { animation: none; } }
+
+/* Audio balance: the master slider on top */
+.aud-master { margin: 4px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }

@@ -252,7 +252,8 @@ test('audio balance: loud clips come down to -20 dB, quiet ones are never pushed
   near(L.manualVol({ a: 0.4 }, 'a'), 0.4);
   near(L.manualVol({}, 'a'), 1);
   near(L.manualVol(undefined, 'a'), 1);
-  near(L.manualVol({ a: 3 }, 'a'), 1);
+  near(L.manualVol({ a: 1.5 }, 'a'), 1.5); // up to 200%
+  near(L.manualVol({ a: 3 }, 'a'), 2);
   near(L.manualVol({ a: -1 }, 'a'), 0);
 });
 

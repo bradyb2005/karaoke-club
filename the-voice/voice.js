@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=13';
+import * as L from './show-logic.js?v=14';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -1531,14 +1531,31 @@ function clipLevel(key, src) {
   if (key.startsWith('track:')) { const v = singerDetails[key.slice(6)]?.trackDb; if (v !== '' && v != null) return Number(v); }
   return levels.get(src) ?? null;
 }
-const volumeFor = (key, src) => levelGain(clipLevel(key, src)) * manualVol(key);
+// Balanced level × the clip's slider × the master slider (each up to 200%)
+const volumeFor = (key, src) => levelGain(clipLevel(key, src)) * manualVol(key) * manualVol('master');
+// Above 100% needs the Web Audio API: once the page has had a click, each player is routed through its own gain.
+// crossOrigin lets Web Audio hear files from Firebase Storage (it allows any site); without a click, it's capped at 100%.
+let audioCtx = null;
+const corsAudio = (el = new Audio()) => { el.crossOrigin = 'anonymous'; return el; };
+function setVol(el, v) {
+  v = Math.max(0, Number(v) || 0);
+  if (!el._gain && navigator.userActivation?.hasBeenActive !== false) {
+    try {
+      audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      el._gain = audioCtx.createGain();
+      audioCtx.createMediaElementSource(el).connect(el._gain).connect(audioCtx.destination);
+    } catch { el._gain = null; }
+  }
+  if (el._gain) { el.volume = 1; el._gain.gain.value = v; } else el.volume = Math.min(1, v);
+}
 
-const walkonPlayer = new Audio();
+const walkonPlayer = corsAudio();
 function playWalkon(id) {
   const clip = photo(`${id}-walkon`);
   if (!clip) return;
   if (!walkonPlayer.paused && walkonPlayer.src === clip) { walkonPlayer.pause(); return; }
-  walkonPlayer.src = clip; walkonPlayer.volume = volumeFor(`walkon:${id}`, clip); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
+  walkonPlayer.src = clip; setVol(walkonPlayer, volumeFor(`walkon:${id}`, clip)); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
 }
 // Mono 16-bit WAV as a data URL
 function wavDataUrl(samples, rate) {
@@ -2196,7 +2213,7 @@ function audioClips() {
   }
   return out;
 }
-const previewPlayer = new Audio();
+const previewPlayer = corsAudio();
 let previewKey = '';
 function renderAudio() {
   const el = $('tab-audio');
@@ -2213,11 +2230,14 @@ function renderAudio() {
   setHtml(el, `<article class="card">
     <h3>Audio balance</h3>
     <p class="hint">Everything the big screen plays is measured and loud clips are turned down so they all sound about the same.
-      Fine-tune any of them with its slider (100% = the balanced level). Changes apply on the big screen straight away. ▶ plays it here so you can compare.</p>
+      Fine-tune any of them with its slider (100% = the balanced level, up to 200%). The master slider turns everything up or down together. Changes apply on the big screen straight away. ▶ plays it here so you can compare.</p>
+    <ul class="aud-list aud-master"><li><div class="aud-name"><b>Master volume</b><div class="small muted">Everything the big screen plays</div></div><span></span>
+      <input type="range" min="0" max="200" step="1" value="${Math.round(manualVol('master') * 100)}" data-vol="master" aria-label="Master volume">
+      <output class="aud-pct">${Math.round(manualVol('master') * 100)}%</output></li></ul>
     ${groups.map((g) => `<h4 class="aud-group">${esc(g)}</h4><ul class="aud-list">${clips.filter((c) => c.group === g).map((c) => `<li>
       <div class="aud-name"><b>${esc(c.name)}</b>${c.sub ? ` <span class="muted small">${esc(c.sub)}</span>` : ''}<div class="small">${lvText(c)}</div></div>
       <button class="btn sm" data-preview="${esc(c.key)}" aria-label="Play ${esc(c.name)} here">${previewKey === c.key && !previewPlayer.paused ? '⏸' : '▶'}</button>
-      <input type="range" min="0" max="100" step="1" value="${Math.round(manualVol(c.key) * 100)}" data-vol="${esc(c.key)}" aria-label="${esc(c.name)} volume">
+      <input type="range" min="0" max="200" step="1" value="${Math.round(manualVol(c.key) * 100)}" data-vol="${esc(c.key)}" aria-label="${esc(c.name)} volume">
       <output class="aud-pct">${Math.round(manualVol(c.key) * 100)}%</output></li>`).join('')}</ul>`).join('')}
     ${clips.some((c) => c.track) ? '' : '<p class="muted small">Singers\' backing tracks show up here once they upload one on their sign-up form.</p>'}
   </article>`);
@@ -2226,7 +2246,8 @@ $('tab-audio').addEventListener('input', (e) => {
   const r = e.target.closest('input[data-vol]');
   if (!r) return;
   r.nextElementSibling.textContent = `${r.value}%`;
-  if (previewKey === r.dataset.vol) { const c = audioClips().find((x) => x.key === previewKey); if (c) previewPlayer.volume = levelGain(clipLevel(c.key, c.src)) * (r.value / 100); }
+  if (previewKey === r.dataset.vol) { const c = audioClips().find((x) => x.key === previewKey); if (c) setVol(previewPlayer, levelGain(clipLevel(c.key, c.src)) * (r.value / 100) * manualVol('master')); }
+  else if (r.dataset.vol === 'master' && previewKey) { const c = audioClips().find((x) => x.key === previewKey); if (c) setVol(previewPlayer, levelGain(clipLevel(c.key, c.src)) * manualVol(c.key) * (r.value / 100)); }
 });
 $('tab-audio').addEventListener('change', (e) => {
   const r = e.target.closest('input[data-vol]');
@@ -2241,7 +2262,7 @@ $('tab-audio').addEventListener('click', async (e) => {
   if (!c) return;
   if (b.dataset.preview) {
     if (previewKey === c.key && !previewPlayer.paused) previewPlayer.pause();
-    else { previewKey = c.key; previewPlayer.src = c.src; previewPlayer.volume = volumeFor(c.key, c.src); previewPlayer.currentTime = 0; previewPlayer.play().catch(() => {}); }
+    else { previewKey = c.key; previewPlayer.src = c.src; setVol(previewPlayer, volumeFor(c.key, c.src)); previewPlayer.currentTime = 0; previewPlayer.play().catch(() => {}); }
     $('tab-audio')._html = null; renderAudio();
   } else if (b.dataset.measure) {
     b.disabled = true; b.textContent = 'Measuring…';
@@ -3846,7 +3867,8 @@ $('screen').addEventListener('click', (e) => { if (e.target.id === 'screenSignIn
 // ---------------------------------------------------------------- intermission sound (big screen only)
 // Browsers only allow sound after someone clicks the page, so the screen asks for one click until it has had it.
 const INTERMISSION_SRC = 'sounds/intermission-time.mp3?v=3';
-const sound = new Audio(INTERMISSION_SRC);
+const sound = corsAudio();
+sound.src = INTERMISSION_SRC;
 sound.preload = 'auto';
 let soundReady = false, lastSoundAt = undefined;
 function unlockSound() {
@@ -3870,13 +3892,13 @@ function maybeWalkon() {
   if (first) return; // don't play when the screen opens partway through
   const clip = photo(`${key}-walkon`);
   if (!clip) { walkonPlayer.pause(); return; }
-  walkonPlayer.src = clip; walkonPlayer.volume = volumeFor(`walkon:${key}`, clip); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
+  walkonPlayer.src = clip; setVol(walkonPlayer, volumeFor(`walkon:${key}`, clip)); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
 }
 // The winner's song starts the moment 1st place is revealed, and stops if the host steps back before it
 // The built-in song (sounds/Celebration.mp3) unless a different one is uploaded in Setup
 const WINNER_SRC = 'sounds/Celebration.mp3';
 const winnerSrc = () => secret?.winnerSong?.url || WINNER_SRC;
-const winnerPlayer = new Audio();
+const winnerPlayer = corsAudio();
 winnerPlayer.preload = 'auto';
 let lastWinner;
 function maybeWinnerSong() {
@@ -3890,7 +3912,7 @@ function maybeWinnerSong() {
   lastWinner = revealed;
   if (!revealed) { winnerPlayer.pause(); winnerPlayer.currentTime = 0; return; }
   if (first || !url) return; // don't start it when the screen opens partway through
-  winnerPlayer.volume = Math.min(1, volumeFor('winner', url)); winnerPlayer.currentTime = 0; winnerPlayer.play().catch(() => {});
+  setVol(winnerPlayer, volumeFor('winner', url)); winnerPlayer.currentTime = 0; winnerPlayer.play().catch(() => {});
 }
 function maybePlaySound() {
   if (!SCREEN || !isOwner()) return;
@@ -3899,7 +3921,7 @@ function maybePlaySound() {
   if (at === lastSoundAt) return;
   lastSoundAt = at;
   if (first || at == null || Date.now() - at > 15000) return; // don't replay an old one when the screen opens
-  sound.volume = volumeFor('intermission', INTERMISSION_SRC);
+  setVol(sound, volumeFor('intermission', INTERMISSION_SRC));
   sound.currentTime = 0;
   sound.play().catch(() => {});
 }
@@ -3907,7 +3929,7 @@ function maybePlaySound() {
 // ---------------------------------------------------------------- singers' backing tracks (big screen only)
 // The host's Play / Pause / Restart / Stop go through voice/live.track; the screen plays the track of whoever is on stage,
 // and stops it as soon as someone else is (or nobody is).
-const trackPlayer = new Audio();
+const trackPlayer = corsAudio();
 trackPlayer.preload = 'auto';
 let lastTrackN;
 function stageTrack() {
@@ -3925,7 +3947,7 @@ function maybeTrackCmd() {
     return;
   }
   if (trackPlayer.src !== tr.src) trackPlayer.src = tr.src;
-  trackPlayer.volume = volumeFor(`track:${tr.pid}`, tr.src);
+  setVol(trackPlayer, volumeFor(`track:${tr.pid}`, tr.src));
   const first = lastTrackN === undefined;
   if (t.n === lastTrackN) return;
   lastTrackN = t.n;
@@ -3939,8 +3961,10 @@ function maybeTrackCmd() {
 function applyVolumes() {
   if (!SCREEN) return;
   const tr = stageTrack();
-  if (tr) trackPlayer.volume = volumeFor(`track:${tr.pid}`, tr.src);
-  sound.volume = volumeFor('intermission', INTERMISSION_SRC);
+  if (tr) setVol(trackPlayer, volumeFor(`track:${tr.pid}`, tr.src));
+  setVol(sound, volumeFor('intermission', INTERMISSION_SRC));
+  if (!winnerPlayer.paused) setVol(winnerPlayer, volumeFor('winner', winnerSrc()));
+  if (!walkonPlayer.paused && lastWalkon) setVol(walkonPlayer, volumeFor(`walkon:${lastWalkon}`, walkonPlayer.src));
 }
 // Host: the backing-track controls on the Live tab (only while a singer with an uploaded track is on stage)
 function trackRow() {

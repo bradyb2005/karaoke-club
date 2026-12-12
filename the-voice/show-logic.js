@@ -160,7 +160,8 @@ export const codeToFlag = (code) => String.fromCodePoint(...[...code].map((c) =>
 // Turn a clip down so its loudness (dB, quiet parts ignored) matches the target. Never turned up (that would distort).
 export const levelGain = (db, target) => (db == null || !Number.isFinite(db) ? 1 : Math.min(1, 10 ** ((target - db) / 20)));
 // The host's slider for a clip (0 to 1, default 1)
-export const manualVol = (volumes, key) => Math.max(0, Math.min(1, Number(volumes?.[key] ?? 1)));
+// A clip's slider in Audio balance, and the master: 0 to 2 (200%)
+export const manualVol = (volumes, key) => Math.max(0, Math.min(2, Number(volumes?.[key] ?? 1)));
 
 // ---------------------------------------------------------------- pre-show slides
 // Each slide's length in seconds: its own, else the "all slides" length (10 by default), at least 3
