@@ -130,10 +130,11 @@ function setHtml(el, html) {
 // Browsers without view transitions just swap, and so does anyone who asked their device for reduced motion.
 const canAnimate = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sceneTurn = 0;
+let npHold = false; // a slide change is about to animate: the now-playing card waits to change size until the new slide goes in
 function setScene(el, html, scene, after) {
   const prev = el._scene;
   el._scene = scene;
-  const run = () => { setHtml(el, html); after?.(); if (SCREEN) requestAnimationFrame(() => npFit()); };
+  const run = () => { npHold = false; setHtml(el, html); after?.(); if (SCREEN) { npSize(); requestAnimationFrame(() => npFit()); } };
   // While the old screen is tumbling out, later redraws of the same scene just wait their turn
   if (el._exitTimer) {
     if (prev === scene) { el._pending = run; return; }
@@ -154,6 +155,7 @@ function setScene(el, html, scene, after) {
   const root = document.documentElement, turn = ++sceneTurn;
   root.classList.remove('vt-phase', 'vt-swap', 'vt-snap', 'vt-judges', 'vt-cycle');
   root.classList.add(kind);
+  if (el.id === 'screen') npHold = true;
   const vt = document.startViewTransition(run);
   vt.ready.catch(() => {}); // a newer scene cut this one short: not an error
   vt.finished.finally(() => { if (turn === sceneTurn) root.classList.remove(kind); });
@@ -3567,7 +3569,8 @@ function showNowPlaying() {
   el.classList.toggle('on', on);
   // The big card on the welcome slide and between singers; a small strip on the other pre-show slides
   const cid = on && onCycle() ? cycleNow().id : '';
-  el.classList.toggle('compact', !!cid && cid !== 'welcome');
+  el._compact = !!cid && cid !== 'welcome';
+  npSize();
   const fadingIn = Date.now() < npFadeInUntil;
   el.classList.toggle('fading', on && !!np?.fading && !fadingIn);
   el.classList.toggle('fading-in', on && fadingIn);
@@ -3582,6 +3585,11 @@ function showNowPlaying() {
   }
   npFit(el);
   npMarquee(el);
+}
+// Big card or small strip. During a slide change it switches with the new slide, so it glides from one to the other.
+function npSize() {
+  const el = $('nowPlaying');
+  if (el && !npHold && el.classList.contains('compact') !== !!el._compact) { el.classList.toggle('compact', !!el._compact); npMarquee(el); }
 }
 // A new album cover fades in over the old one, which is removed once it's covered
 function npArt(box, src) {
