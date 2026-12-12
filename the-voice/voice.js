@@ -639,7 +639,8 @@ function renderLive() {
       const now = p.id === live.current;
       const s = done ? scoreFor(p.id) : null;
       return `<li class="${now ? 'now' : done ? 'done' : ''}">
-        ${avatar(p.id, p.name, 'sm')}<span class="who-name"><b>${esc(p.name)}</b>${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
+        ${avatar(p.id, p.name, 'sm')}<span class="who-name">${singerDetails[p.id]?.submittedAt
+          ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
         <span class="mini">${now ? 'On stage' : done ? `${fmt(s.final)}${s.complete ? '' : '*'}` : ''}</span>
         ${now ? '' : `<button class="btn sm" data-act="start" data-pid="${p.id}">${done ? 'Bring back' : 'Start'}</button>`}
       </li>`;
@@ -657,6 +658,9 @@ function histogram(pid) {
 }
 
 $('tab-live').addEventListener('click', (e) => {
+  // A singer's name in the running order opens what they filled in
+  const n = e.target.closest('[data-details]');
+  if (n) { openDetails(n.dataset.details); return; }
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const act = b.dataset.act;

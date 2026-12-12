@@ -1106,3 +1106,8 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .sing-grid { gap: var(--gap, 2vh); margin-top: 1vh; }
 .sing-grid > li { animation-duration: .3s; animation-delay: calc(var(--i) * 15ms); }
 .sing-grid .circle { font-size: calc(var(--d) * .32); }
+
+/* Live → Running order: a singer's name opens their sign-up details */
+.name-link { all: unset; cursor: pointer; border-radius: 4px; }
+.name-link:hover b, .name-link:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+.name-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
