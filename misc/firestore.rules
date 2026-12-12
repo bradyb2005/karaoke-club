@@ -201,6 +201,21 @@ service cloud.firestore {
       allow delete: if isVoiceHost();
     }
 
+    // site/privacy { html, updatedAt, by }  an edited privacy policy, saved from karaokeclubsuo.ca/privacy/
+    // Anyone reads it; only the owner (Brady) and karaokeclubsuo@gmail.com change it
+    function isSiteEditor() {
+      return isOwner() || (signedInEmail() && request.auth.token.email.lower() == 'karaokeclubsuo@gmail.com');
+    }
+    match /site/{page} {
+      allow read: if page == 'privacy';
+      allow delete: if page == 'privacy' && isSiteEditor();
+      allow create, update: if page == 'privacy' && isSiteEditor()
+        && request.resource.data.keys().hasOnly(['html', 'updatedAt', 'by'])
+        && request.resource.data.html is string
+        && request.resource.data.html.size() < 300000
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // A singer's photos for their introduction, id "<pid>-1" to "<pid>-3" (shrunk JPEGs as data URLs)
     match /voiceSingerPhotos/{photoId} {
       allow read: if isVoiceHost() || (isVoiceSinger() && photoId == singerPid() + '-1');

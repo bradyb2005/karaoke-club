@@ -53,8 +53,39 @@
   .part + .jump:target { margin-top: 28px; } /* clear of the orange divider above it */
   @keyframes jump-flash { from { box-shadow: 0 0 0 6px rgba(255, 196, 149, .45); } to { box-shadow: 0 0 0 0 transparent; } }
   @media (max-width: 600px) { .jump:target { --pad: 12px; } }
+  /* The Voice UBCO part: full width; the colour shifts from the blue to The Voice's black and red over the first and last stretch */
+  body { overflow-x: clip; }
+  .voice-zone { --fade: 240px; --vz-bg: #07050a; position: relative; isolation: isolate;
+    margin: 0 calc(50% - 50vw); padding: calc(var(--fade) - 40px) calc(50vw - 50%) calc(var(--fade) - 20px);
+    background: linear-gradient(var(--blue), var(--vz-bg) var(--fade), var(--vz-bg) calc(100% - var(--fade)), var(--blue)); }
+  /* The Voice page's red glow and neon streaks, held on screen while you scroll through, faded in and out with the colour */
+  .vz-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+    mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+  .vz-spot { position: sticky; top: 0; height: 100vh; height: 100lvh;
+    background:
+      linear-gradient(58deg, transparent calc(50% - 1px), rgba(255, 60, 90, .55) 50%, transparent calc(50% + 1px)) 0 0 / 100% 100%,
+      linear-gradient(-58deg, transparent calc(50% - 1px), rgba(255, 60, 90, .45) 50%, transparent calc(50% + 1px)) 0 0 / 100% 100%,
+      linear-gradient(58deg, transparent 30%, rgba(255, 31, 61, .10) 45%, transparent 60%),
+      linear-gradient(-58deg, transparent 35%, rgba(255, 31, 61, .08) 50%, transparent 65%),
+      radial-gradient(ellipse 55% 45% at 50% 25%, rgba(255, 31, 61, .32), transparent 70%),
+      radial-gradient(circle at 50% 120%, rgba(176, 0, 31, .35), transparent 50%);
+    filter: drop-shadow(0 0 6px rgba(255, 31, 61, .6)); }
+  .voice-zone :is(p, li, b, h2, h3, a, code) { color: #fff; }
+  .vz-logo { margin: 0 0 10px; }
+  .vz-logo img { display: block; width: min(560px, 100%); height: auto; }
+  .voice-zone .jump:target { background: none; border: 0; padding: 0; margin: 0; animation: none; } /* no highlight box here */
   footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
+  /* Editing (club editors only) */
+  .ed-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; opacity: .7; }
+  .ed-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px);
+    padding: 10px 14px; border-radius: 14px; background: #1c2f86; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
+  .ed-bar button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-card); color: var(--cream); cursor: pointer; }
+  .ed-bar button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .ed-bar button:disabled { opacity: .5; cursor: default; }
+  main[contenteditable="true"] { outline: 2px dashed var(--peach); outline-offset: 12px; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -108,9 +139,11 @@
     <p>Our website links to third-party platforms such as Instagram, Linktree, and Rubric. Those services operate under their own privacy policies, which this policy does not cover.</p>
   </section>
 
-  <div class="part"></div>
+  <!-- The Voice UBCO part: the page fades from the club's blue into The Voice's own look and back -->
+  <div class="voice-zone">
+  <div class="vz-bg" aria-hidden="true"><div class="vz-spot"></div></div>
   <section id="voice" class="jump">
-    <h2>The Voice UBCO</h2>
+    <h2 class="vz-logo"><img src="/the-voice/img/voice-ubco-2027-logo-line.webp" alt="The Voice UBCO 2027"></h2>
     <p><b>The Voice UBCO</b> is the singing competition hosted by the SUO Karaoke Club. Its pages (<code>karaokeclubsuo.ca/the-voice/</code>) allow contestants to register and allow judges and live audience members to vote during the event.</p>
   </section>
 
@@ -164,8 +197,8 @@
     <h3>Local browser storage</h3>
     <p>The Voice UBCO pages use your browser's <code>localStorage</code> to save small, functional items on your device—such as the display name you typed at check-in and in-progress registration drafts—so your work is not lost if the page refreshes. This data stays strictly on your device and can be cleared anytime through your browser settings.</p>
   </section>
+  </div>
 
-  <div class="part"></div>
   <section id="services" class="jump">
     <h2>Services we use</h2>
     <p>To operate this site and The Voice UBCO pages without charging fees or running ads, we rely on the following third-party providers:</p>
@@ -196,7 +229,9 @@
   </section>
   </main>
 
-  <footer>© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO) · <a href="../">Home</a></footer>
+  <footer>© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO) · <a href="../">Home</a> · <button type="button" class="ed-link" id="edSignIn">Edit</button></footer>
 </div>
+<div class="ed-bar" id="edBar" hidden></div>
+<script type="module" src="edit.js?v=1"></script>
 </body>
 </html>
