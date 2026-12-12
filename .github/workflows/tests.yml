@@ -2,6 +2,7 @@
 #   Every push: the unit tests (about 15 seconds).
 #   On demand: the browser tests too (about 3 minutes). Actions tab → "Tests" → "Run workflow",
 #   or from a terminal: gh workflow run tests.yml
+#   Just some of them: gh workflow run tests.yml -f tests="e2e-finale.cjs e2e-slides.cjs"
 # Results: the Actions tab (✓/✗ and a summary); a browser run's screenshots and timed logs are under "Artifacts".
 name: Tests
 
@@ -9,6 +10,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Only these test files, space-separated (empty = all)'
+        required: false
+        default: ''
 
 # Only reads the code (and uploads screenshots as artifacts): no write access to the repo
 permissions:
@@ -83,7 +89,12 @@ jobs:
 
       - name: Browser tests
         timeout-minutes: 10
-        run: JOBS=3 ./run.sh
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          # Only file names like e2e-finale.cjs or rules.test.mjs get through
+          for t in $TESTS; do [[ "$t" =~ ^[a-z0-9-]+(\.test)?\.(cjs|mjs)$ ]] || { echo "Not a test file: $t"; exit 1; }; done
+          JOBS=3 ./run.sh $TESTS
 
       - name: Keep screenshots and logs
         if: always()

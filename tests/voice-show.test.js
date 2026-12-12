@@ -375,3 +375,15 @@ test('a judge with two score docs (one entered by the host): the newest counts',
   assert.equal(L.scoreFor('p', { jscores, judges, voters: new Set(), audienceWeight: 0 }).final, 8);
   assert.equal(L.newest([jscores[1], { score: 5, at: null }]).score, 5); // still saving = newest
 });
+
+test('special thanks come straight after "results coming shortly": the heading alone, then one person per click', () => {
+  const f = { thanks: [{ id: 'a', title: 'Mike Ouellet', sub: 'for the venue' }, { id: 'b', title: 'Sam' }], top10: [], top5: [], places: ['x', 'y', 'z'] };
+  assert.deepEqual(L.finaleSteps(f), ['soon', 'st', 'p3', 'p2', 'p1', 'thanks']);
+  assert.equal(L.finaleItems(f, 'st'), 2);
+  assert.equal(L.finaleNextLabel(f, 0, 0, () => ''), 'Next: Special thanks');
+  assert.equal(L.finaleNextLabel(f, 1, 0, () => ''), 'Special thanks: Mike Ouellet (1 of 2)');
+  assert.equal(L.finaleStepLabel(f, 'st', 0), 'Special thanks (just the heading so far)');
+  assert.equal(L.finaleStepLabel(f, 'st', 2), 'Special thanks: Sam (2 of 2)');
+  assert.deepEqual(L.finaleMove(f, 1, 2, 1), { step: 2, shown: 0 });
+  assert.deepEqual(L.finaleSteps({ places: ['x'] }), ['soon', 'p1', 'thanks'], 'no special thanks: no slide');
+});

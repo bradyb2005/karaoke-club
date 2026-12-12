@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=12';
+import * as L from './show-logic.js?v=13';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -136,7 +136,7 @@ let npHold = false; // a slide change is animating: the now-playing card keeps i
 function setScene(el, html, scene, after) {
   const prev = el._scene;
   el._scene = scene;
-  const run = () => { setHtml(el, html); after?.(); if (SCREEN) { npSize(); requestAnimationFrame(() => npFit()); } };
+  const run = () => { setHtml(el, html); after?.(); if (SCREEN) { npSize(); requestAnimationFrame(() => npFit()); setTimeout(() => npFit(), 1300); } };
   // While the old screen is tumbling out, later redraws of the same scene just wait their turn
   if (el._exitTimer) {
     if (prev === scene) { el._pending = run; return; }
@@ -184,6 +184,7 @@ const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid &&
 // Host: "View as" another role. Scores and notes made as a judge save as that judge; audience votes stay on this screen.
 let viewAs = ''; // '' = host, 'judge:<email>', 'singer:<pid>', 'audience'
 let previewVotes = {}; // audience votes the host tried in a preview, never saved
+let winnerUp = ''; // host: upload progress of the winner's song
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
@@ -375,6 +376,8 @@ const ranking = () => L.ranking(performers(), live.opened || [], scoreFor);
 const buildFinale = () => L.buildFinale(performers().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
 const finaleSteps = () => L.finaleSteps(secret?.finale);
+// Special thanks for the finale (Setup → Results finale), kept with the ranking when the finale starts
+const finThanks = () => (config.finThanks || []).filter((x) => String(x.title || '').trim()).map((x) => ({ id: x.id, title: x.title.trim(), sub: String(x.sub || '').trim() }));
 const finaleItems = (step) => L.finaleItems(secret?.finale, step);
 const finalePid = (step, k) => L.finalePid(secret?.finale, step, k);
 const finaleName = (pid) => perfById(pid)?.name || '?';
@@ -385,7 +388,7 @@ async function startFinale() {
   const warn = L.finaleWarnings(ranked, live.phase === 'voting');
   if (!confirm(`Start the results finale? This locks in the ranking as it is now.${warn.length ? `\n\n${warn.join('\n')}` : ''}`)) return;
   try {
-    await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: buildFinale() });
+    await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: { ...buildFinale(), thanks: finThanks() } });
     await setLive({ current: null, phase: 'finale', step: 0, shown: 0, endsAt: null, resumeAt: null });
   } catch (err) { fail("Couldn't start the finale")(err); }
 }
@@ -419,7 +422,17 @@ function finaleSlide() {
   const entering = !lastShown || lastShown[0] !== i;
   const fresh = !entering && k > lastShown[1] ? k - 1 : -1;
   if (!lastShown || lastShown[0] !== i || lastShown[1] !== k) lastShown = [i, k];
+  // From the top 10 to 1st place there's no footer: the reveal gets the room
   const foot = `<div class="slide-foot">${followFoot()}</div>`;
+  if (step === 'st') {
+    const list = secret.finale.thanks || [];
+    const card = (x, cls) => (x ? `<div class="st-card ${cls}">${photo(`ft-${x.id}`) ? `<img class="st-pic" src="${photo(`ft-${x.id}`)}" alt="">` : ''}
+      <h1 class="st-title">${esc(x.title)}</h1>${x.sub ? `<p class="st-sub">${esc(x.sub)}</p>` : ''}</div>` : '');
+    // The heading stays put; the last person fades away as the next one stomps in
+    return `<div class="slide fin fin-st${entering ? ' enter' : ''}">
+      <h2 class="fin-head st-head">But first, some special thanks</h2>
+      <div class="st-stage${fresh >= 0 ? ' stomped' : ''}">${fresh >= 1 ? card(list[fresh - 1], 'out') : ''}${k ? card(list[k - 1], fresh === k - 1 ? 'stomp' : '') : ''}</div>${foot}</div>`;
+  }
   if (step === 'soon' || step === 'thanks') {
     return `<div class="slide fin fin-${step}${entering ? ' enter' : ''}"><div class="fin-center">
       <img class="fin-logo" src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027">
@@ -433,53 +446,102 @@ function finaleSlide() {
         const p = perfById(pid);
         if (j >= k || !p) return '<div class="fin-cell hidden"><span class="fin-pic q">?</span><span class="fin-name">&nbsp;</span></div>';
         return `<div class="fin-cell${j === fresh ? ' pop' : ''}">${avatar(p.id, p.name, 'fin-pic')}<span class="fin-name">${esc(p.name)}</span></div>`;
-      }).join('')}</div>${foot}</div>`;
+      }).join('')}</div></div>`;
   }
   const n = Number(step[1]), p = perfById(finalePid(step, 0));
   const trophy = photo(`trophy${n}`) ? `<img class="fin-trophy" src="${photo(`trophy${n}`)}" alt="">` : trophySvg(n);
   const prize = photo(`prize${n}`) ? `<img class="fin-prize" src="${photo(`prize${n}`)}" alt="">` : '';
-  return `<div class="slide fin fin-place place-${n}${entering ? ' enter' : ''}">
+  return `<div class="slide fin fin-place place-${n}${entering ? ' enter' : ''}${n === 1 && fresh === 0 ? ' win-shake' : ''}">
     <div class="fin-podium">
       <div class="fin-cup">${trophy}<span class="fin-rank">${PLACE[n].toUpperCase()}</span></div>${prize}
     </div>
     <div class="fin-winner${k ? (fresh === 0 ? ' pop' : '') : ' hidden'}">
       ${k && p ? `${avatar(p.id, p.name, 'fin-win-pic')}<span class="fin-win-name">${esc(p.name)}</span>` : '<span class="fin-win-pic q">?</span><span class="fin-win-name">&nbsp;</span>'}
     </div>
-    ${n === 1 && k ? '<canvas class="confetti" aria-hidden="true"></canvas>' : ''}
-    ${foot}
+    ${n === 1 && k ? `<div class="win-rays" aria-hidden="true"></div><canvas class="confetti" aria-hidden="true"></canvas>${fresh === 0 ? '<div class="win-flash" aria-hidden="true"></div>' : ''}` : ''}
   </div>`;
 }
-// Streamers and confetti for the winner, falling for as long as the slide is up
+// The winner's celebration, for as long as the slide is up: confetti cannons from both bottom corners, fireworks,
+// streamers, and a constant heavy fall of confetti
 function startConfetti() {
   const c = document.querySelector('#screen canvas.confetti');
   if (!c || c._running) return;
   c._running = true;
   const ctx = c.getContext('2d');
-  const colors = ['#ff2d55', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff', '#ffffff'];
+  const colors = ['#ff2d55', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2', '#ff9f0a', '#64d2ff', '#ffffff', '#f7c948', '#ff375f'];
+  const pick = () => colors[Math.floor(Math.random() * colors.length)];
+  const R = Math.random;
   let W = 0, H = 0;
   const size = () => { W = c.width = c.clientWidth * devicePixelRatio; H = c.height = c.clientHeight * devicePixelRatio; };
   size();
-  const bits = Array.from({ length: 220 }, (_, i) => ({
-    x: Math.random(), y: -Math.random() * 1.2, v: 0.12 + Math.random() * 0.22, sway: Math.random() * 6.28, spin: Math.random() * 6.28,
-    w: 6 + Math.random() * 8, h: i % 5 === 0 ? 34 + Math.random() * 30 : 10 + Math.random() * 8, color: colors[i % colors.length],
-  }));
-  let last = performance.now();
+  const P = [];
+  const MAX = 2600;
+  const piece = (x, y, vx, vy) => P.length < MAX && P.push({ k: 'c', x, y, vx, vy, spin: R() * 6.28, vs: (R() - 0.5) * 16, sway: R() * 6.28,
+    w: 7 + R() * 9, h: R() < 0.2 ? 30 + R() * 26 : 11 + R() * 10, color: pick(), age: 0, life: 9 });
+  const cannon = (side, n = 140) => {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (side ? -1 : 1) * (0.12 + R() * 0.55), sp = H * (1.25 + R() * 1.05);
+      piece(side ? W * 1.01 : -W * 0.01, H * 1.02, Math.cos(a) * sp, Math.sin(a) * sp);
+    }
+  };
+  const firework = () => {
+    const x = W * (0.12 + R() * 0.76), y = H * (0.1 + R() * 0.38), col = pick(), n = 90 + Math.floor(R() * 50);
+    for (let i = 0; i < n && P.length < MAX; i++) {
+      const a = (i / n) * 6.283 + R() * 0.08, sp = H * (0.28 + R() * 0.42);
+      P.push({ k: 's', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: R() < 0.2 ? '#ffffff' : col, age: 0, life: 1.1 + R() * 0.7 });
+    }
+    P.push({ k: 'r', x, y, color: col, age: 0, life: 0.55 });
+  };
+  const streamer = () => P.length < MAX && P.push({ k: 't', x: W * R(), y: -H * 0.08, vx: 0, vy: H * (0.22 + R() * 0.22), color: pick(), wob: R() * 6.28,
+    len: H * (0.1 + R() * 0.1), age: 0, life: 9 });
+  const rain = (n) => { for (let i = 0; i < n; i++) piece(W * R(), -H * (0.02 + R() * 0.5), (R() - 0.5) * H * 0.1, H * (0.05 + R() * 0.15)); };
+  // The opening blast
+  cannon(0, 260); cannon(1, 260); rain(260);
+  for (let i = 0; i < 4; i++) setTimeout(() => c.isConnected && firework(), 150 + i * 220);
+  for (let i = 0; i < 10; i++) streamer();
+  let last = performance.now(), tCannon = 1.2, tFire = 0.9, tStream = 0.5, side = 0;
   const frame = (now) => {
     if (!c.isConnected) return;
     if (c.clientWidth * devicePixelRatio !== W) size();
     const dt = Math.min(50, now - last) / 1000; last = now;
+    // Keep it going
+    if ((tCannon -= dt) <= 0) { cannon(side ^= 1, 110); tCannon = 1.1 + R() * 0.6; }
+    if ((tFire -= dt) <= 0) { firework(); if (R() < 0.4) firework(); tFire = 0.45 + R() * 0.5; }
+    if ((tStream -= dt) <= 0) { streamer(); tStream = 0.35; }
+    if (P.filter((p) => p.k === 'c').length < 420) rain(12);
     ctx.clearRect(0, 0, W, H);
-    const s = H / 900;
-    for (const b of bits) {
-      b.y += b.v * dt; b.sway += dt * 2.2; b.spin += dt * 5;
-      if (b.y > 1.1) { b.y = -0.1; b.x = Math.random(); }
-      ctx.save();
-      ctx.translate((b.x + Math.sin(b.sway) * 0.015) * W, b.y * H);
-      ctx.rotate(b.spin);
-      ctx.scale(Math.cos(b.spin * 1.3), 1);
-      ctx.fillStyle = b.color;
-      ctx.fillRect(-b.w * s / 2, -b.h * s / 2, b.w * s, b.h * s);
-      ctx.restore();
+    const s = H / 900, g = H * 1.15;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
+      p.age += dt;
+      if (p.k === 'c') {
+        p.vy += g * dt; const drag = Math.pow(0.12, dt); p.vx *= drag; p.vy = Math.min(p.vy * drag + g * 0.02 * dt, H * 0.32);
+        p.sway += dt * 3; p.spin += p.vs * dt;
+        p.x += (p.vx + Math.sin(p.sway) * H * 0.04) * dt; p.y += p.vy * dt;
+        if (p.y > H * 1.08 || p.age > 14) { P.splice(i, 1); continue; }
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin); ctx.scale(Math.cos(p.spin * 1.3), 1);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.w * s / 2, -p.h * s / 2, p.w * s, p.h * s); ctx.restore();
+      } else if (p.k === 't') {
+        p.wob += dt * 4; p.y += p.vy * dt; p.x += Math.sin(p.wob) * H * 0.03 * dt;
+        if (p.y - p.len > H) { P.splice(i, 1); continue; }
+        ctx.strokeStyle = p.color; ctx.lineWidth = 5 * s; ctx.lineCap = 'round'; ctx.beginPath();
+        for (let q = 0; q <= 12; q++) { const yy = p.y - (q / 12) * p.len; const xx = p.x + Math.sin(p.wob + q * 0.9) * 14 * s; q ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+        ctx.stroke();
+      } else {
+        if (p.age > p.life) { P.splice(i, 1); continue; }
+        const f = 1 - p.age / p.life;
+        ctx.globalCompositeOperation = 'lighter';
+        if (p.k === 's') {
+          const drag = Math.pow(0.25, dt); p.vx *= drag; p.vy = p.vy * drag + H * 0.45 * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          ctx.globalAlpha = f; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, (2 + 2.5 * f) * s, 0, 6.283); ctx.fill();
+          ctx.globalAlpha = f * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, (7 + 6 * f) * s, 0, 6.283); ctx.fill();
+        } else { // the flash ring of a firework
+          ctx.globalAlpha = f * 0.8; ctx.strokeStyle = p.color; ctx.lineWidth = 6 * s * f;
+          ctx.beginPath(); ctx.arc(p.x, p.y, H * 0.2 * (1 - f * f), 0, 6.283); ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
     }
     requestAnimationFrame(frame);
   };
@@ -974,6 +1036,7 @@ function draftFromConfig() {
     slideOff: [...(config.slideOff || [])],
     sponsors: (config.sponsors || []).map((x) => ({ ...x })),
     thanks: (config.thanks || []).map((x) => ({ ...x })),
+    finThanks: (config.finThanks || []).map((x) => ({ ...x })),
   };
 }
 // ---- hosts (main host only): saved straight away, not with Save setup
@@ -1215,6 +1278,20 @@ function renderSetup() {
       </li>`).join('')}</ul>
     </article>
     <article class="card">
+      <h3>Results finale: special thanks</h3>
+      <p class="hint">Straight after "Results coming shortly": the screen says "But first, some special thanks", then each click stomps in the next one. A title is needed; the circle picture and the line under it are optional. They're locked in when you start the finale.</p>
+      <ul class="edit-list">${draft.finThanks.map((x, i) => `<li>${photoSlot(`ft-${x.id}`, 'Picture')}
+        <input data-k="finThanks" data-i="${i}" data-f="title" value="${esc(x.title || '')}" placeholder="${['Mike Ouellet', 'UBCO Students\' Union'][i % 2]}" maxlength="50" aria-label="Title">
+        <input data-k="finThanks" data-i="${i}" data-f="sub" value="${esc(x.sub || '')}" placeholder="${['for providing an amazing venue!', 'for the sound system'][i % 2]}" maxlength="80" aria-label="Line under the title (optional)">
+        <button class="btn sm ghost trash" data-del="finThanks" data-i="${i}" title="Remove" aria-label="Remove this special thanks">${TRASH}</button></li>`).join('')}</ul>
+      <div class="actions"><button class="btn sm" data-add="finThanks">+ Add a special thanks</button></div>
+      <h4 class="sub-head">Winner's song</h4>
+      <p class="hint">Plays on the big screen the moment 1st place is revealed (set its volume in Audio balance).</p>
+      <div class="actions">${secret?.winnerSong?.url ? `<span class="muted small">♪ ${esc(secret.winnerSong.name || 'Song uploaded')}</span>` : '<span class="muted small">No song yet.</span>'}
+        <button class="btn sm" data-setup="winner-song"${winnerUp ? ' disabled' : ''}>${winnerUp ? `Uploading… ${winnerUp}` : secret?.winnerSong?.url ? 'Replace the song' : 'Upload a song'}</button>
+        ${secret?.winnerSong?.url ? '<button class="btn sm ghost" data-setup="winner-song-del">Remove</button>' : ''}</div>
+    </article>
+    <article class="card">
       <h3>Singer sign-up form</h3>
       <p class="hint">The info at the top of the form singers fill in the first time they sign in. A line that's just <code>[judges]</code> becomes the list of judges and their titles; <code>## </code> starts a heading, <code>- </code> a bullet, <code>**bold**</code> is bold and <code>__underline__</code> is underlined.</p>
       <textarea data-k="singerInfo" rows="14" aria-label="Sign-up form info">${esc(draft.singerInfo)}</textarea>
@@ -1305,7 +1382,7 @@ onSetup('click', async (e) => {
     return;
   }
   if (t.dataset.add === 'performers') { draft.performers.push({ id: newId(), name: '', first: '', last: '', email: singerAccessLoaded ? '' : undefined, song: '', artist: '', hometown: '' }); draftDirty = true; renderSetup(); $('tab-singers').querySelector('.edit-list li:last-child input')?.focus(); }
-  else if (t.dataset.add === 'sponsors' || t.dataset.add === 'thanks') { draft[t.dataset.add].push({ id: newId() }); draftDirty = true; renderSetup(); }
+  else if (t.dataset.add === 'sponsors' || t.dataset.add === 'thanks' || t.dataset.add === 'finThanks') { draft[t.dataset.add].push({ id: newId() }); draftDirty = true; renderSetup(); }
   else if (t.dataset.add === 'judges') { draft.judges.push({ id: newId(), name: '', email: '', weight: 1 }); draftDirty = true; renderSetup(); }
   else if (t.dataset.del) {
     const item = draft[t.dataset.del][t.dataset.i];
@@ -1328,6 +1405,10 @@ onSetup('click', async (e) => {
       .catch(fail("Couldn't save the date"));
   }
   else if (t.dataset.setup === 'import') openImport();
+  else if (t.dataset.setup === 'winner-song') winnerInput.click();
+  else if (t.dataset.setup === 'winner-song-del') {
+    if (confirm("Remove the winner's song?")) fs.setDoc(fs.doc(db, 'voice', 'secret'), { winnerSong: fs.deleteField() }, { merge: true }).catch(fail("Couldn't remove it"));
+  }
   else if (t.dataset.setup === 'form-preview') { formPreview = true; $('sform')._for = null; for (const k of Object.keys(myPhotos)) delete myPhotos[k]; render(); scrollTo(0, 0); }
   else if (t.id === 'resetAll') resetAll();
   else if (t.id === 'backupDl') downloadBackup();
@@ -1540,6 +1621,7 @@ photoInput.addEventListener('change', async () => {
     const kind = /^sp-/.test(id) ? { aspect: 1, round: true, title: 'Sponsor logo' }
       : /^th-.*-logo$/.test(id) ? { aspect: 1, round: true, title: 'Logo (who provided it)' }
       : /^th-/.test(id) ? { aspect: 1, round: true, title: 'Picture' }
+      : /^ft-/.test(id) ? { aspect: 1, round: true, title: 'Special thanks picture' }
       : id === 'logo' ? { free: true, title: 'Club logo' }
       : /-logo$/.test(id) ? { free: true, title: 'Judge logo' }
       : /^(trophy|prize)/.test(id) ? { free: true, title: id.startsWith('trophy') ? 'Trophy picture' : 'Prize picture' }
@@ -1829,6 +1911,7 @@ function slideSave() {
     sponsors: draft.sponsors.map((x) => ({ id: x.id, name: String(x.name || '').trim() })).filter((x) => x.name || photo(`sp-${x.id}`)),
     thanks: draft.thanks.map((x) => ({ id: x.id, what: String(x.what || '').trim(), by: String(x.by || '').trim() }))
       .filter((x) => x.what || x.by || photo(`th-${x.id}`) || photo(`th-${x.id}-logo`)),
+    finThanks: draft.finThanks.map((x) => ({ id: x.id, title: String(x.title || '').trim(), sub: String(x.sub || '').trim() })).filter((x) => x.title || photo(`ft-${x.id}`)),
   };
 }
 
@@ -2074,6 +2157,7 @@ function renderHost() {
 // ---------------------------------------------------------------- audio balance (host)
 function audioClips() {
   const out = [{ key: 'intermission', src: INTERMISSION_SRC, name: 'Intermission sound', group: 'Sounds' }];
+  if (secret?.winnerSong?.url) out.push({ key: 'winner', src: secret.winnerSong.url, name: "Winner's song", sub: secret.winnerSong.name || '', group: 'Sounds' });
   for (const j of judgeList()) { const c = photo(`${j.id}-walkon`); if (c) out.push({ key: `walkon:${j.id}`, src: c, name: j.name, group: 'Judges\' walk-on clips' }); }
   for (const p of performers()) {
     const d = singerDetails[p.id];
@@ -2970,6 +3054,29 @@ sTrackInput.addEventListener('change', async () => {
   trackBusy = false; drawTrack();
 });
 
+// Host: the winner's song (Setup → Results finale), in Storage; its link is kept in voice/secret, which only hosts can read
+const winnerInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*,.mp3,.m4a,.wav,.aac', hidden: true });
+document.body.append(winnerInput);
+winnerInput.addEventListener('change', async () => {
+  const file = winnerInput.files[0];
+  winnerInput.value = '';
+  if (!file) return;
+  if (!/^audio\//.test(file.type) || file.size > 30 * 1024 * 1024) { notice('Pick an audio file (MP3 or M4A) under 30 MB.', 'err'); return; }
+  winnerUp = '0%'; redrawSetup();
+  try {
+    const { st, bucket } = await storageApi();
+    const ref = st.ref(bucket, 'voiceShow/winner-song');
+    const task = st.uploadBytesResumable(ref, file, { contentType: file.type, customMetadata: { name: file.name } });
+    task.on('state_changed', (snap) => { winnerUp = `${Math.floor((snap.bytesTransferred / snap.totalBytes) * 100)}%`; redrawSetup(); });
+    await task;
+    await fs.setDoc(fs.doc(db, 'voice', 'secret'), { winnerSong: { url: await st.getDownloadURL(ref), name: file.name } }, { merge: true });
+    notice("✓ Winner's song uploaded.", '', 3000);
+  } catch (err) {
+    notice(err.code === 'storage/unauthorized' ? "Couldn't upload: the Storage rules for the winner's song may not be published yet." : `Couldn't upload: ${err.code || err.message}`, 'err');
+  }
+  winnerUp = ''; redrawSetup();
+});
+
 const sPhotoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
 document.body.append(sPhotoInput);
 sPhotoInput.addEventListener('change', async () => {
@@ -3683,7 +3790,9 @@ function renderScreen() {
   const cycCls = cyc ? ` cycle-mode cyc-${cyc.id}${cyc.id === 'prizes' ? ' prizes-mode' : ''}` : '';
   const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
   const after = () => { fitCycle(); fitSlide(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
-  const full = `${soundNote}<div class="screen-inner${cycCls}${slide ? ' slide-mode' : ''}${preshow ? ' preshow-mode' : ''}${finale ? ' finale-mode' : ''}${onSingers() ? ' singers-mode' : ''}${onPrizes() ? ' prizes-mode' : ''}${onJudges() ? ' judges-mode' : ''}">${cur ? '<header class="screen-top"><img class="brandmark-logo" src="img/voice-ubco-2027-logo-text-no-slant.png" alt="The Voice UBCO 2027"></header>' : ''}
+  const fstep = finale ? finaleSteps()[Math.min(live.step || 0, finaleSteps().length - 1)] : '';
+  const cornerLogo = cur || onBreak() || (finale && fstep !== 'soon' && fstep !== 'thanks');
+  const full = `${soundNote}<div class="screen-inner${cycCls}${slide ? ' slide-mode' : ''}${onBreak() ? ' break-mode' : ''}${preshow ? ' preshow-mode' : ''}${finale ? ' finale-mode' : ''}${onSingers() ? ' singers-mode' : ''}${onPrizes() ? ' prizes-mode' : ''}${onJudges() ? ' judges-mode' : ''}">${cornerLogo ? '<header class="screen-top"><img class="brandmark-logo" src="img/voice-ubco-2027-logo-text-no-slant.png" alt="The Voice UBCO 2027"></header>' : ''}
     <main>${main}</main>${join}</div>`;
   // Only the check-in corner changed (a new code, someone checked in): swap just that, so the slide's own animations don't replay
   const rest = `${soundNote}|${cycCls}|${main}`;
@@ -3725,6 +3834,23 @@ function maybeWalkon() {
   const clip = photo(`${key}-walkon`);
   if (!clip) { walkonPlayer.pause(); return; }
   walkonPlayer.src = clip; walkonPlayer.volume = volumeFor(`walkon:${key}`, clip); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
+}
+// The winner's song starts the moment 1st place is revealed, and stops if the host steps back before it
+const winnerPlayer = new Audio();
+winnerPlayer.preload = 'auto';
+let lastWinner;
+function maybeWinnerSong() {
+  if (!SCREEN || !isOwner()) return;
+  const url = secret?.winnerSong?.url || '';
+  if (url && winnerPlayer.dataset.src !== url) { winnerPlayer.dataset.src = url; winnerPlayer.src = url; measureSrc(url); }
+  const steps = inFinale() ? finaleSteps() : [], i = steps.indexOf('p1');
+  const revealed = i >= 0 && ((live.step || 0) > i || ((live.step || 0) === i && (live.shown || 0) > 0));
+  const first = lastWinner === undefined;
+  if (revealed === lastWinner) return;
+  lastWinner = revealed;
+  if (!revealed) { winnerPlayer.pause(); winnerPlayer.currentTime = 0; return; }
+  if (first || !url) return; // don't start it when the screen opens partway through
+  winnerPlayer.volume = Math.min(1, volumeFor('winner', url)); winnerPlayer.currentTime = 0; winnerPlayer.play().catch(() => {});
 }
 function maybePlaySound() {
   if (!SCREEN || !isOwner()) return;
@@ -3883,15 +4009,19 @@ function npFit(el = $('nowPlaying')) {
     if (b.tagName === 'IMG' || b.classList.contains('join-box')) rects.push(b.getBoundingClientRect());
     else { range.selectNodeContents(b); rects.push(...range.getClientRects()); } // tight box around the words, not the full-width block
   }
-  const hits = () => {
-    const r = el.getBoundingClientRect();
+  // Where the card sits by layout (offset*), so its fade-in slide doesn't throw the measurement off. It's pinned to its
+  // bottom-left corner and every part of it scales with --s, so its box at any size follows from its box now.
+  const cur = parseFloat(getComputedStyle(el).getPropertyValue('--s')) || 1.3;
+  const left = el.offsetLeft, bottom = el.offsetTop + el.offsetHeight, w0 = el.offsetWidth / cur, h0 = el.offsetHeight / cur;
+  const hitsAt = (sz) => {
+    const r = { left, right: left + w0 * sz, top: bottom - h0 * sz, bottom };
     return rects.some((o) => o.width && o.height && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top);
   };
   // The small strip doesn't shrink: it stays off a slide it would cover
-  if (el.classList.contains('compact')) { el.classList.toggle('blocked', hits()); return; }
+  if (el.classList.contains('compact')) { el.classList.toggle('blocked', hitsAt(cur)); return; }
   let sz = 1.3;
-  el.style.setProperty('--s', sz);
-  while (sz > 1 && hits()) { sz = Math.max(1, +(sz - 0.05).toFixed(2)); el.style.setProperty('--s', sz); }
+  while (sz > 1 && hitsAt(sz)) sz = Math.max(1, +(sz - 0.05).toFixed(2));
+  el.style.setProperty('--s', sz); // --s is animated in voice.css, so a change glides instead of snapping
 }
 if (SCREEN) document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') npFit(); }, true); // logos change the layout as they load
 // Text too long for the card slides left and back, like Apple Music
@@ -4186,7 +4316,9 @@ function listenForRole() {
   const on = (ref, fn, what) => stops.push(fs.onSnapshot(ref, fn, fail(`Couldn't load ${what}`)));
   if (role === 'owner') {
     on(fs.doc(db, 'voice', 'secret'), (s) => {
+      const song = secret?.winnerSong?.url;
       secret = s.data() || null;
+      if (song !== secret?.winnerSong?.url) { if (!SCREEN) redrawSetup(); maybeWinnerSong(); }
       // First time: make a venue code
       if (!secret?.code && !SCREEN) rotateCode(true);
       scheduleRender();
@@ -4267,7 +4399,7 @@ function listenForRole() {
   }
 
   fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));
-  fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeMusicCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
+  fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeWinnerSong(); maybeMusicCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
 
   auth.getRedirectResult(authObj).catch((e) => notice(esc(e.message), 'err'));
   $('signIn').onclick = signIn;

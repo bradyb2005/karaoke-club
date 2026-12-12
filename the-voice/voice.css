@@ -550,7 +550,8 @@ body.screen-mode { overflow: hidden; }
 .slide-mode main { display: block; min-height: 0; overflow: hidden; }
 /* The corner logo only shows while someone is on stage, floating in the top-left so it takes no room from the slide */
 .screen-inner .screen-top { position: absolute; top: 3vh; left: 3vw; z-index: 1; }
-.screen-inner .brandmark-logo { height: 14vh; margin: -2vh; }
+.screen-inner .brandmark-logo { height: 21vh; margin: -3vh; } /* singers' slides and the intermission */
+.finale-mode .brandmark-logo { height: 13vh; margin: -2vh; } /* smaller in the finale, clear of the reveals */
 
 
 /* ---------- welcome page: the real logos */
@@ -607,6 +608,7 @@ body.screen-mode { overflow: hidden; }
 .fin-now { margin: 0 0 6px; width: 100%; }
 .finale-mode main { display: block; min-height: 0; overflow: hidden; }
 .fin { position: relative; justify-content: space-between; padding: 4vh 5vw 3vh; }
+.fin-top, .fin-place { padding: 2.5vh 5vw 3vh; } /* no footer on these: the reveal gets the room */
 .fin .slide-foot { position: relative; z-index: 2; }
 .fin-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vh; min-height: 0; }
 .fin-logo { height: 56vh; width: auto; margin: -3vh 0 -4vh; }
@@ -620,13 +622,13 @@ body.screen-mode { overflow: hidden; }
 .fin-head { font-family: 'Oswald', 'Avenir Next Condensed', 'Arial Narrow', sans-serif; font-weight: 400; font-style: normal; text-transform: uppercase;
   flex-shrink: 0; font-size: 9vh; line-height: 1; letter-spacing: .2em; margin: 0; color: #fff; text-shadow: 0 0 2.5vh rgba(255, 255, 255, .25); text-align: center; }
 .fin-head span { font-family: 'Montserrat', sans-serif; text-transform: none; letter-spacing: .02em; font-size: .78em; }
-.fin-grid { flex: 1; display: grid; grid-template-columns: repeat(5, 15.5vw); justify-content: center; align-content: center; gap: 2.5vh 1.8vw; min-height: 0; margin: 1vh auto 0; }
-.fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 9vw); gap: 2vh 2vw; margin-top: 3vh; }
+.fin-grid { flex: 1; display: grid; grid-template-columns: repeat(5, 28vh); justify-content: center; align-content: center; gap: 2.5vh 1.2vw; min-height: 0; margin: 1vh auto 0; }
+.fin-top.n5 .fin-grid { grid-template-columns: repeat(6, 16vh); gap: 3vh 1.2vw; margin-top: 2vh; }
 .fin-top.n5 .fin-cell { grid-column: span 2; }
 .fin-top.n5 .fin-cell:nth-child(4) { grid-column: 2 / span 2; }
 .fin-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1.4vh; }
-.avatar.fin-pic, .fin-pic.q { width: 22vh; height: 22vh; font-size: 7vh; box-shadow: 0 0 0 .5vh rgba(255, 255, 255, .06), 0 0 5vh rgba(255, 31, 61, .45); }
-.fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 24vh; height: 24vh; }
+.avatar.fin-pic, .fin-pic.q { width: 25vh; height: 25vh; font-size: 7vh; box-shadow: 0 0 0 .5vh rgba(255, 255, 255, .06), 0 0 5vh rgba(255, 31, 61, .45); }
+.fin-top.n5 .avatar.fin-pic, .fin-top.n5 .fin-pic.q { width: 29vh; height: 29vh; }
 .fin-pic.q, .fin-win-pic.q { display: grid; place-items: center; border-radius: 50%; border: .4vh dashed rgba(255, 255, 255, .18);
   background: rgba(0, 0, 0, .25); box-shadow: none; color: rgba(255, 255, 255, .22); font-family: 'Montserrat', sans-serif; font-weight: 900; }
 .fin-name { font-family: 'Montserrat', sans-serif; font-size: 3.3vh; line-height: 1.15; color: #fff; text-align: center; text-wrap: balance;
@@ -634,18 +636,18 @@ body.screen-mode { overflow: hidden; }
 /* place slides: trophy (and prize) on the left, the winner on the right */
 .fin-place { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; align-items: center; }
 .fin-place .slide-foot { grid-column: 1 / -1; }
-.fin-podium { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 1vw; height: 66vh; }
-.fin-cup { position: relative; height: 62vh; display: flex; justify-content: center; }
+.fin-podium { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 1vw; height: 74vh; }
+.fin-cup { position: relative; height: 70vh; display: flex; justify-content: center; }
 .fin-cup .fin-trophy { height: 100%; width: auto; max-width: 30vw; object-fit: contain; filter: drop-shadow(0 2vh 4vh rgba(0, 0, 0, .6)); }
 .fin-rank { position: absolute; top: 10%; left: -50%; right: -50%; text-align: center; font-family: 'Oswald', 'Avenir Next Condensed', 'Arial Narrow', sans-serif;
   font-weight: 700; font-size: 21vh; line-height: 1; letter-spacing: .06em; color: #fff; white-space: nowrap;
   text-shadow: 0 .4vh 0 rgba(0, 0, 0, .35), 0 0 3vh rgba(255, 255, 255, .55), 0 0 7vh rgba(255, 60, 80, .6); }
 .fin-prize { max-height: 34vh; max-width: 18vw; width: auto; object-fit: contain; margin-bottom: 6vh; filter: drop-shadow(0 2vh 3vh rgba(0, 0, 0, .55)); }
 .fin-winner { display: flex; flex-direction: column; align-items: center; gap: 2vh; }
-.avatar.fin-win-pic, .fin-win-pic.q { width: 56vh; height: 56vh; font-size: 16vh; box-shadow: 0 0 0 .6vh rgba(255, 255, 255, .06), 0 0 8vh rgba(255, 31, 61, .5); }
+.avatar.fin-win-pic, .fin-win-pic.q { width: 62vh; height: 62vh; font-size: 16vh; box-shadow: 0 0 0 .6vh rgba(255, 255, 255, .06), 0 0 8vh rgba(255, 31, 61, .5); }
 .fin-win-name { font-family: 'Montserrat', sans-serif; font-size: 8vh; line-height: 1.1; color: #fff; text-align: center; text-wrap: balance;
   text-shadow: 0 0 2vh rgba(255, 36, 64, .9), 0 0 5vh rgba(255, 36, 64, .5); }
-.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 /* Entrances: snappy, and only for what just appeared */
 .fin.enter .fin-cup { animation: fin-rise .55s cubic-bezier(.2, 1.3, .4, 1) .1s both; }
 .fin.enter .fin-rank { animation: fin-slam .45s cubic-bezier(.2, 1.4, .4, 1) .35s both; }
@@ -686,15 +688,16 @@ body.screen-mode { overflow: hidden; }
 }
 
 /* ---------- now playing (big screen): bottom-left on the title page and intermission; never over a singer or the finale */
+@property --s { syntax: '<number>'; inherits: true; initial-value: 1.3; }
 /* --s scales the whole card: 1.3 by default, shrunk by npFit() in voice.js if it would cover anything on the slide */
 .np { --s: 1.3; position: fixed; left: 1.8vw; bottom: 2.5vh; z-index: 6; width: calc((22vh + 3.6vh) * var(--s) + 2px); display: flex; flex-direction: column; gap: calc(1.2vh * var(--s));
   padding: calc(1.8vh * var(--s)); border-radius: calc(2.4vh * var(--s)); background: rgba(12, 6, 10, .62); border: 1px solid rgba(255, 255, 255, .1);
   -webkit-backdrop-filter: blur(1.5vh); backdrop-filter: blur(1.5vh); box-shadow: 0 1vh 4vh rgba(0, 0, 0, .45);
-  opacity: 0; transform: translateY(2vh); pointer-events: none; transition: opacity .9s ease, transform .9s ease, bottom .6s ease; }
+  opacity: 0; transform: translateY(2vh); pointer-events: none; transition: opacity .9s ease, transform .9s ease, bottom .6s ease, --s .6s ease; }
 .np.on { opacity: 1; transform: none; }
 /* Fading out with the music */
-.np.on.fading { opacity: 0; transform: translateY(1vh); transition-duration: 3s, 3s, .6s; }
-.np.on.fading-in { transition-duration: 3s, 3s, .6s; } /* fades in as slowly as the music does */
+.np.on.fading { opacity: 0; transform: translateY(1vh); transition-duration: 3s, 3s, .6s, .6s; }
+.np.on.fading-in { transition-duration: 3s, 3s, .6s, .6s; } /* fades in as slowly as the music does */
 .np-art-box { position: relative; width: 100%; aspect-ratio: 1; border-radius: calc(1.4vh * var(--s)); overflow: hidden; background: #2a1016; }
 .np .np-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #2a1016;
   display: grid; place-items: center; font-size: calc(8vh * var(--s)); color: rgba(255, 255, 255, .4); opacity: 0; transition: opacity .9s ease; }
@@ -1037,7 +1040,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
   /* as tall as the QR corner, so what's below never runs under it */
   min-height: max(0px, calc(var(--jb-h, 0px) - 1vh)); display: flex; align-items: center; justify-content: center;
   animation: cyc-head-in .35s cubic-bezier(.2, .8, .3, 1) both; }
-.cyc-scan .cyc-head { width: 100%; min-height: 0; margin-top: 1vh; }
+.cyc-scan .cyc-head { width: 100%; min-height: 0; margin-top: 6vh; }
 .cyc-head > span { white-space: nowrap; }
 .cyc-head .amp { color: var(--red); }
 .circles { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; width: 100%; display: grid; place-content: center;
@@ -1191,3 +1194,41 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px;
   background: var(--card2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .more-menu .btn { white-space: nowrap; }
+
+/* ---------- finale: special thanks. The heading stays; each person stomps in, the one before fades away */
+.fin-st { padding: 4vh 5vw 3vh; }
+.st-head { margin: 0; }
+.st-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.st-stage.stomped { animation: st-shake .5s .28s ease-out both; }
+.st-card { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; gap: 2.4vh; text-align: center; max-width: 80vw; }
+.st-pic { width: 38vh; height: 38vh; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 .6vh rgba(255, 255, 255, .08), 0 0 7vh rgba(255, 31, 61, .55); }
+.st-title { margin: 0; font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 9vh; line-height: 1.05;
+  color: #fff; letter-spacing: .02em; text-shadow: 0 0 3vh rgba(255, 36, 64, .7), 0 .6vh 0 #8a0f22; text-wrap: balance; }
+.st-sub { margin: 0; font-family: 'Montserrat', sans-serif; font-size: 4.4vh; color: rgba(255, 255, 255, .85); text-wrap: balance; }
+.st-card.stomp { animation: st-stomp .55s cubic-bezier(.3, 0, .2, 1) both; }
+.st-card.stomp::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10vh; height: 10vh; margin: -5vh; border-radius: 50%; pointer-events: none;
+  border: .8vh solid rgba(255, 210, 220, .8); animation: st-ring .6s .28s ease-out both; }
+.st-card { position: relative; }
+.st-card.out { animation: st-out .35s ease-in both; }
+@keyframes st-stomp { 0% { opacity: 0; transform: scale(3.2) translateY(-8vh); filter: blur(1.2vh); }
+  50% { opacity: 1; transform: scale(.92); filter: none; } 68% { transform: scale(1.05); } 84% { transform: scale(.985); } 100% { transform: none; } }
+@keyframes st-ring { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(9); } }
+@keyframes st-shake { 0%, 100% { transform: none; } 15% { transform: translate(-1.2vh, .8vh); } 30% { transform: translate(1.1vh, -.7vh); }
+  45% { transform: translate(-.8vh, .5vh); } 60% { transform: translate(.5vh, -.3vh); } 80% { transform: translate(-.2vh, .1vh); } }
+@keyframes st-out { to { opacity: 0; transform: scale(.85) translateY(3vh); filter: blur(.6vh); } }
+.fin.enter .st-head { animation: fin-slam .45s cubic-bezier(.2, 1.4, .4, 1) .1s both; }
+
+/* ---------- 1st place: light rays behind the winner, a white flash and a jolt as they're revealed */
+.place-1 .fin-winner { position: relative; z-index: 1; }
+.win-rays { position: absolute; z-index: 0; right: 0; top: 50%; width: 120vh; height: 120vh; margin: -60vh -10vh 0 0; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 10, .22) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 15%, transparent 68%); mask-image: radial-gradient(circle, #000 15%, transparent 68%);
+  animation: win-spin 24s linear infinite, fin-pop .8s ease-out both; }
+@keyframes win-spin { to { rotate: 360deg; } }
+.win-flash { position: fixed; inset: 0; z-index: 7; background: #fff; pointer-events: none; animation: win-flash .9s ease-out both; }
+@keyframes win-flash { from { opacity: .9; } to { opacity: 0; } }
+.win-shake { animation: st-shake .6s .05s ease-out both; }
+.place-1 .fin-winner .avatar { animation: win-glow 1.6s ease-in-out infinite alternate; }
+@keyframes win-glow { from { box-shadow: 0 0 0 .6vh rgba(255, 214, 10, .25), 0 0 6vh rgba(255, 214, 10, .45); }
+  to { box-shadow: 0 0 0 1vh rgba(255, 214, 10, .45), 0 0 14vh rgba(255, 214, 10, .8); } }
+@media (prefers-reduced-motion: reduce) { .st-card.stomp, .st-card.out, .st-stage.stomped, .win-rays, .win-flash, .win-shake, .place-1 .fin-winner .avatar { animation: none; } .win-flash { display: none; } }

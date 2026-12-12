@@ -87,14 +87,16 @@ export function finaleWarnings(ranked, votingOpen) {
   if (votingOpen) warn.push('Voting is still open for the current singer; it will close.');
   return warn;
 }
-// Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
+// Slides: results coming shortly, special thanks (if any), top 10, top 5, 3rd, 2nd, 1st, thank you
+// (the top lists only when there are more singers than that)
 export function finaleSteps(f = {}) {
-  return ['soon', ...(f.top10?.length ? ['top10'] : []), ...(f.top5?.length ? ['top5'] : []),
+  return ['soon', ...(f.thanks?.length ? ['st'] : []), ...(f.top10?.length ? ['top10'] : []), ...(f.top5?.length ? ['top5'] : []),
     ...[3, 2, 1].filter((n) => f.places?.[n - 1]).map((n) => `p${n}`), 'thanks'];
 }
 // How many reveals a slide has: each name on the top lists, the winner on a place slide
 export function finaleItems(f = {}, step) {
-  return step === 'top10' ? f.top10.length : step === 'top5' ? f.top5.length : /^p\d$/.test(step) ? 1 : 0;
+  // Special thanks: the header on its own first, then one click per person
+  return step === 'top10' ? f.top10.length : step === 'top5' ? f.top5.length : step === 'st' ? f.thanks.length : /^p\d$/.test(step) ? 1 : 0;
 }
 export const finalePid = (f = {}, step, k) => (step === 'top10' ? f.top10[k] : step === 'top5' ? f.top5[k] : f.places?.[Number(step[1]) - 1]);
 // One click = one reveal, then on to the next slide. Returns the new { step, shown }, or null at either end.
@@ -112,6 +114,7 @@ export function finaleMove(f, step, shown, dir) {
 export function finaleStepLabel(f, step, shown, nameOf) {
   if (step === 'soon') return 'Results coming shortly';
   if (step === 'thanks') return 'Thank you for attending';
+  if (step === 'st') return shown ? `Special thanks: ${f.thanks[shown - 1].title} (${shown} of ${f.thanks.length})` : 'Special thanks (just the heading so far)';
   if (step === 'top10' || step === 'top5') return `The top ${step.slice(3)} (${shown} of ${finaleItems(f, step)} shown)`;
   const n = Number(step[1]);
   return shown ? `${PLACE[n]} place: ${nameOf(finalePid(f, step, 0))}` : `${PLACE[n]} place (winner hidden)`;
@@ -120,12 +123,13 @@ export function finaleStepLabel(f, step, shown, nameOf) {
 export function finaleNextLabel(f, step, shown, nameOf) {
   const steps = finaleSteps(f), i = step || 0, k = shown || 0, cur = steps[i];
   if (k < finaleItems(f, cur)) {
+    if (cur === 'st') return `Special thanks: ${f.thanks[k].title} (${k + 1} of ${f.thanks.length})`;
     const name = nameOf(finalePid(f, cur, k));
     return /^p\d$/.test(cur) ? `Reveal ${PLACE[cur[1]]} place: ${name}` : `Reveal ${name} (${k + 1} of ${finaleItems(f, cur)})`;
   }
   if (i + 1 >= steps.length) return '';
   const n = steps[i + 1];
-  return n === 'thanks' ? 'Next: Thank you slide' : n === 'top10' || n === 'top5' ? `Next: The top ${n.slice(3)} slide` : /^p\d$/.test(n) ? `Next: ${PLACE[n[1]]} place slide` : 'Next';
+  return n === 'st' ? 'Next: Special thanks' : n === 'thanks' ? 'Next: Thank you slide' : n === 'top10' || n === 'top5' ? `Next: The top ${n.slice(3)} slide` : /^p\d$/.test(n) ? `Next: ${PLACE[n[1]]} place slide` : 'Next';
 }
 
 // ---------------------------------------------------------------- timers

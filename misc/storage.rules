@@ -1,6 +1,6 @@
 rules_version = '2';
 // Firebase Storage rules. Paste into Firebase console → Storage → Rules, then Publish.
-// The Voice backing tracks: voiceTracks/{pid}/track, one file per singer.
+// The Voice backing tracks: voiceTracks/{pid}/track, one file per singer. The winner's song: voiceShow/winner-song (hosts).
 //   a singer uploads and replaces their own; hosts (the owner plus voice/hosts emails) can listen to all of them.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -24,6 +24,14 @@ service firebase.storage {
         && request.resource.size < 30 * 1024 * 1024
         && request.resource.contentType.matches('audio/.*');
       allow delete: if isVoiceHost() || isSingerFor(pid);
+    }
+
+    // The show's own audio (the winner's song): hosts upload and play it
+    match /voiceShow/{file} {
+      allow read, delete: if isVoiceHost();
+      allow create, update: if isVoiceHost() && file == 'winner-song'
+        && request.resource.size < 30 * 1024 * 1024
+        && request.resource.contentType.matches('audio/.*');
     }
   }
 }
