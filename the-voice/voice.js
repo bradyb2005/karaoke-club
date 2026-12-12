@@ -775,7 +775,7 @@ function renderLive() {
       const s = done ? scoreFor(p.id) : null;
       return `<li class="${now ? 'now' : done ? 'done' : ''}">
         ${avatar(p.id, p.name, 'sm')}<span class="who-name">${singerDetails[p.id]?.submittedAt
-          ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${L.teammatesOf(performers(), p.id).map((t) => ` &amp; ${esc(t.name || 'teammate')}`).join('')}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
+          ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${L.teammatesOf(performers(), p.id).map((t) => `<b> &amp; ${esc(t.name || 'teammate')}</b>`).join('')}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
         <span class="mini">${now ? 'On stage' : done ? `${fmt(s.final)}${s.complete ? '' : '*'}` : ''}</span>
         ${now ? '' : `<button class="btn sm" data-act="start" data-pid="${p.id}">${done ? 'Bring back' : 'Start'}</button>`}
       </li>`;
