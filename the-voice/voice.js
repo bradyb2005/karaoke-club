@@ -1401,7 +1401,7 @@ function renderSetup() {
       <p class="hint">Use this after a rehearsal. It deletes every audience vote and judge score, and clears the stage and the results finale. Performers and judges stay.</p>
       <label class="switch"><input type="checkbox" id="resetAudience"> Also remove everyone who checked in</label>
       <div class="actions"><button class="btn danger" id="resetAll">Reset votes and scores</button></div>
-      <p class="hint">To practise the show: <b>Load test data</b> swaps in ${TEST_SINGERS.length} test singers (each with a made-up email and a filled-in sign-up; ${TEST_OPENED} already sung and scored, the rest still to go), 4 test judges, ${TEST_SPONSORS.length} sponsors and ${TEST_THANKS.length} special thanks for the pre-show slides, ${TEST_PRIZES.length} prizes and ${TEST_FIN_THANKS.length} special thanks for the finale, and ${TEST_FANS} checked-in test fans with votes. Your own singers and judges are saved first, and <b>Put my setup back</b> restores them.</p>
+      <p class="hint">To practise the show: <b>Load test data</b> swaps in ${TEST_SINGERS.length + 1} test singers (each with a made-up email and a filled-in sign-up; ${TEST_OPENED} already sung and scored, the rest still to go; Singer 15 is a duo's team captain with ${TEST_TEAM.name} as their teammate), 4 test judges, ${TEST_SPONSORS.length} sponsors and ${TEST_THANKS.length} special thanks for the pre-show slides, ${TEST_PRIZES.length} prizes and ${TEST_FIN_THANKS.length} special thanks for the finale, and ${TEST_FANS} checked-in test fans with votes. Your own singers and judges are saved first, and <b>Put my setup back</b> restores them.</p>
       <div class="actions"><button class="btn" id="loadTest">${config.testData ? 'Reload test data' : 'Load test data'}</button>
         ${secret?.setupBackup ? '<button class="btn" id="restoreSetup">Put my setup back</button>' : ''}</div>
     </article>`);
@@ -2122,6 +2122,8 @@ const TEST_SINGERS = [
 ];
 // Each test singer signs in with a made-up email and has filled in the sign-up form, so their details can be opened and edited
 const testSingerEmail = (i) => `singer${i + 1}.test@example.com`;
+// A duo: Singer 15 (next up once the test data loads) is the team captain, and this teammate sings with them
+const TEST_TEAM = { captain: 't15', id: 't15tm1', name: 'Teammate 15', email: 'teammate15.test@example.com' };
 const TEST_JUDGES = [['Judge Maya', 'maya.test@example.com'], ['Judge Theo', 'theo.test@example.com'], ['Judge Sam', 'sam.test@example.com'], ['Judge Riley', 'riley.test@example.com']];
 const TEST_OPENED = 14, TEST_FANS = 24; // more than 10 scored, so the finale has a top 10 slide
 // Pre-show slides: 4 "Brought to you by" logos and 3 "Special thanks" (made-up names; pictures drawn below)
@@ -2145,7 +2147,7 @@ function testPicture(text, bg) {
   return c.toDataURL('image/jpeg', 0.85);
 }
 async function loadTestData() {
-  if (!confirm(`Load test data? This deletes every vote, judge score and check-in, and swaps in ${TEST_SINGERS.length} test singers, 4 test judges, ${TEST_SPONSORS.length} sponsors, ${TEST_THANKS.length} special thanks, ${TEST_PRIZES.length} prizes and ${TEST_FIN_THANKS.length} finale special thanks.${config.testData ? '' : ' Your own singers, judges, sponsors, prizes and thanks are saved first; "Put my setup back" restores them.'}`)) return;
+  if (!confirm(`Load test data? This deletes every vote, judge score and check-in, and swaps in ${TEST_SINGERS.length + 1} test singers (one duo), 4 test judges, ${TEST_SPONSORS.length} sponsors, ${TEST_THANKS.length} special thanks, ${TEST_PRIZES.length} prizes and ${TEST_FIN_THANKS.length} finale special thanks.${config.testData ? '' : ' Your own singers, judges, sponsors, prizes and thanks are saved first; "Put my setup back" restores them.'}`)) return;
   setupStatus = 'Loading test data…'; renderSetup();
   try {
     // Test data from before prizes and finale thanks were part of it: save your own of those into the backup first
@@ -2158,6 +2160,8 @@ async function loadTestData() {
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { performers: performers(), judges: judges(), audienceWeight: config.audienceWeight ?? 1, sponsors: config.sponsors || [], thanks: config.thanks || [], prizes: config.prizes || [], finThanks: config.finThanks || [] } }, { merge: true });
     }
     const ps = TEST_SINGERS.map(([name, song, artist, hometown], i) => ({ id: `t${String(i + 1).padStart(2, '0')}`, name, song, artist, hometown }));
+    const cap = ps.find((p) => p.id === TEST_TEAM.captain), mate = { id: TEST_TEAM.id, name: TEST_TEAM.name, song: cap.song, artist: cap.artist, hometown: 'Kelowna, BC', captain: cap.id };
+    ps.splice(ps.indexOf(cap) + 1, 0, mate);
     const js = TEST_JUDGES.map(([name, email], i) => ({ id: `tj${i + 1}`, name, email, weight: 1 }));
     const sponsors = TEST_SPONSORS.map(([id, name]) => ({ id, name }));
     const thanks = TEST_THANKS.map(([id, what, by]) => ({ id, what, by }));
@@ -2170,15 +2174,18 @@ async function loadTestData() {
       ...TEST_THANKS.flatMap(([id, what, by, bg, logoBg]) => [pic(`th-${id}`, testPicture(what, bg)), ...(logoBg ? [pic(`th-${id}-logo`, testPicture(by, logoBg))] : [])]),
       ...TEST_FIN_THANKS.filter((_, i) => i !== 3).map(([id, title, , bg]) => pic(`ft-${id}`, testPicture(title, bg))), // one without a picture
     ]);
-    const opened = ps.slice(0, TEST_OPENED).map((p) => p.id);
+    const opened = L.acts(ps).slice(0, TEST_OPENED).map((p) => p.id); // the teammate isn't scored: their captain's act is
     await clearStage(opened);
-    const signups = ps.flatMap((p, i) => {
-      const email = testSingerEmail(i), [first, last] = splitName(p.name);
-      return [[fs.doc(db, 'voiceSingerAccess', email), { pid: p.id, first, last }],
-        [fs.doc(db, 'voiceSingers', p.id), { pid: p.id, uid: `test-s${String(i + 1).padStart(2, '0')}`, loginEmail: email, email, groupSize: '1 Person (solo)',
-          first, last, pronouns: ['She/Her', 'He/Him', 'They/Them'][i % 3], hometown: p.hometown, studentNumber: String(30000000 + i * 1379),
+    const signups = ps.flatMap((p) => {
+      const i = Number(p.id.slice(1, 3)) - 1, isMate = p.id === TEST_TEAM.id, isCap = p.id === TEST_TEAM.captain;
+      const email = isMate ? TEST_TEAM.email : testSingerEmail(i), [first, last] = splitName(p.name);
+      const team = isCap ? { groupSize: GROUP_SIZES[1], captain: CAPTAIN_YES, captainName: '', teammateEmail: TEST_TEAM.email }
+        : isMate ? { groupSize: GROUP_SIZES[1], captain: 'No', captainName: cap.name, prizeAgree: true } : { groupSize: GROUP_SIZES[0] };
+      return [[fs.doc(db, 'voiceSingerAccess', email), { pid: p.id, first, last, ...(isMate ? { captain: cap.id } : {}) }],
+        [fs.doc(db, 'voiceSingers', p.id), { pid: p.id, uid: isMate ? 'test-s15tm' : `test-s${String(i + 1).padStart(2, '0')}`, loginEmail: email, email, ...team,
+          first, last, pronouns: ['She/Her', 'He/Him', 'They/Them'][i % 3], hometown: p.hometown, studentNumber: String(30000000 + i * 1379 + (isMate ? 7 : 0)),
           song: p.song, artist: p.artist, karafun: 'Yes, I would like to play the KaraFun version.', kfFound: 'yes', key: '0 (Original Key)',
-          about: `Test singer ${i + 1}. Loves ${p.artist}.`, instagram: `testsinger${i + 1}`, consentShare: true, consentRules: true,
+          about: isMate ? `Test teammate: sings with ${cap.name}.` : `Test singer ${i + 1}. Loves ${p.artist}.`, instagram: isMate ? 'testteammate15' : `testsinger${i + 1}`, consentShare: true, consentRules: true,
           submittedAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() }]];
     });
     // Each singer gets a "true" level; judges and fans score around it
@@ -2199,7 +2206,7 @@ async function loadTestData() {
       await b.commit();
     }
     draftDirty = false;
-    setupStatus = `✓ Test data loaded: ${ps.length} singers (${TEST_OPENED} scored), ${TEST_FANS} fans, ${sponsors.length} sponsors, ${thanks.length} special thanks, ${prizes.length} prizes, ${finThanks.length} finale special thanks`;
+    setupStatus = `✓ Test data loaded: ${ps.length} singers (${TEST_OPENED} scored; Singer 15 and ${TEST_TEAM.name} are a duo), ${TEST_FANS} fans, ${sponsors.length} sponsors, ${thanks.length} special thanks, ${prizes.length} prizes, ${finThanks.length} finale special thanks`;
   } catch (err) {
     setupStatus = err.code === 'permission-denied'
       ? "Couldn't load test data: publish the latest misc/firestore.rules in the Firebase console first."
@@ -2218,7 +2225,8 @@ async function restoreSetup() {
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], judges: js, judgeEmails: js.map((j) => j.email), audienceWeight: b.audienceWeight ?? 1, testData: false,
       sponsors: b.sponsors || [], thanks: b.thanks || [], ...('prizes' in b ? { prizes: b.prizes, finThanks: b.finThanks || [] } : {}) }, { merge: true });
     // The test singers' sign-ups and the test pictures go too
-    await Promise.all(TEST_SINGERS.flatMap((_, i) => [fs.doc(db, 'voiceSingerAccess', testSingerEmail(i)), fs.doc(db, 'voiceSingers', `t${String(i + 1).padStart(2, '0')}`)])
+    await Promise.all([...TEST_SINGERS.flatMap((_, i) => [fs.doc(db, 'voiceSingerAccess', testSingerEmail(i)), fs.doc(db, 'voiceSingers', `t${String(i + 1).padStart(2, '0')}`)]),
+      fs.doc(db, 'voiceSingerAccess', TEST_TEAM.email), fs.doc(db, 'voiceSingers', TEST_TEAM.id)]
       .map((ref) => fs.deleteDoc(ref).catch(() => {})));
     await Promise.all([...TEST_SPONSORS.map(([id]) => `sp-${id}`), ...TEST_THANKS.flatMap(([id]) => [`th-${id}`, `th-${id}-logo`]), ...TEST_FIN_THANKS.map(([id]) => `ft-${id}`)]
       .map((id) => fs.deleteDoc(fs.doc(db, 'voicePhotos', id)).catch(() => {})));
