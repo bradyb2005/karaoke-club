@@ -94,3 +94,30 @@ export const musicBrainzUrl = (song, artist) => {
   const q = (t) => String(t).replace(/["\\]/g, ' ');
   return `https://musicbrainz.org/ws/2/recording?fmt=json&limit=40&query=${encodeURIComponent(`recording:"${q(song)}" AND artist:"${q(artist)}" AND status:official AND video:false`)}`;
 };
+
+// Duos: the team captain enters their teammate's email, which adds the teammate as a singer. The teammate's form has
+// "No" filled in (they can't change it) and they agree that the captain gets any prize.
+export const GROUP_SIZES = ['1 Person (solo)', '2 People (duo)'];
+export const CAPTAIN_YES = "Yes, I'm the team captain who paid for the ticket";
+export const CAPTAIN_ANSWERS = [CAPTAIN_YES, 'No'];
+export const NO_CAPTAIN_MSG = "No team captain has entered you as their teammate yet. Ask your team captain to enter your email (the one you signed in with) on their form first. If you're the team captain, pick Yes.";
+const EMAIL_RE = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/;
+// a: the form's answers. me: my sign-in email. captain: my team captain's id, if one has entered me ('' if not).
+// Returns { question: message } for each team answer that's missing or wrong.
+export function teamProblems(a, { me = '', captain = '' } = {}) {
+  const out = {};
+  if (captain) {
+    if (a.groupSize !== GROUP_SIZES[1] || a.captain !== 'No') out.captain = 'Your team captain entered you as their teammate.';
+    if (a.prizeAgree !== true) out.prizeAgree = 'Please check "I agree".';
+    return out;
+  }
+  if (a.groupSize !== GROUP_SIZES[1]) return out;
+  if (!a.captain) out.captain = 'Please answer this question.';
+  else if (a.captain === 'No') out.captain = NO_CAPTAIN_MSG;
+  else {
+    const em = String(a.teammateEmail || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(em)) out.teammateEmail = "Please enter your teammate's email.";
+    else if (em === String(me).toLowerCase()) out.teammateEmail = "That's your own email. Enter your teammate's.";
+  }
+  return out;
+}

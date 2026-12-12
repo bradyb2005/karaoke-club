@@ -388,3 +388,30 @@ test('special thanks come straight after "results coming shortly": the heading a
   assert.deepEqual(L.finaleMove(f, 1, 2, 1), { step: 2, shown: 0 });
   assert.deepEqual(L.finaleSteps({ places: ['x'] }), ['soon', 'p1', 'thanks'], 'no special thanks: no slide');
 });
+
+// ---------------------------------------------------------------- teams (duos)
+test('a teammate counts as a singer but only the captain\'s act is scored', () => {
+  const ps = [{ id: 'a', name: 'Ann Lee' }, { id: 'atm1', name: 'Tom Ray', captain: 'a' }, { id: 'b', name: 'Bo Kim' }, { id: 'c', name: 'Cy', captain: 'gone' }];
+  assert.deepEqual(ids(L.acts(ps)), ['a', 'b', 'c']); // a teammate whose captain is gone counts on their own
+  assert.deepEqual(ids(L.teammatesOf(ps, 'a')), ['atm1']);
+  assert.equal(L.actName(ps, ps[0]), 'Ann Lee & Tom Ray');
+  assert.equal(L.actName(ps, ps[2]), 'Bo Kim');
+  assert.equal(L.nextPerformer(L.acts(ps), 'a', ['a']).id, 'b');
+});
+
+test('the lineup picks up the teams from the singers\' sign-in docs', () => {
+  const ps = [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bo' }, { id: 'c', name: 'Cy' }];
+  // A captain enters someone new: added right after them
+  const added = L.syncTeams(ps, [{ email: 'a@x.ca', pid: 'a' }, { email: 't@x.ca', pid: 'atmq1', first: '', last: '', captain: 'a' }]);
+  assert.deepEqual(ids(added), ['a', 'atmq1', 'b', 'c']);
+  assert.equal(added[1].captain, 'a');
+  assert.equal(L.syncTeams(added, [{ pid: 'a' }, { pid: 'atmq1', captain: 'a' }]), null); // nothing changes the second time
+  // A captain picks a singer the host had added: they move up after their captain
+  const linked = L.syncTeams(ps, [{ pid: 'c', captain: 'a' }]);
+  assert.deepEqual(ids(linked), ['a', 'c', 'b']);
+  // Unlinked: the one the host added stays (no captain), the one the captain added goes
+  const un = L.syncTeams([...added.slice(0, 2), { id: 'b', name: 'Bo', captain: 'a' }, ps[2]], [{ pid: 'b' }]);
+  assert.deepEqual(un, ps);
+  // A teammate whose captain isn't in the lineup yet waits
+  assert.equal(L.syncTeams(ps, [{ pid: 'ztm1', captain: 'z' }]), null);
+});

@@ -170,3 +170,25 @@ test('song length: wording and the 4-minute warning', () => {
   assert.equal(lengthWarning(245), "⚠️ The original recording is about 4m 5s. If the KaraFun version is over 4m, you'll need to pick a different song.");
   assert.equal(lengthWarning(null), '');
 });
+
+import { teamProblems, GROUP_SIZES, CAPTAIN_YES, NO_CAPTAIN_MSG } from '../the-voice/form-logic.js';
+
+test('duos: the captain enters their teammate, and "No" needs a captain who entered you', () => {
+  const [solo, duo] = GROUP_SIZES;
+  assert.deepEqual(teamProblems({ groupSize: solo }), {});
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: '' }), { captain: 'Please answer this question.' });
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: 'No' }), { captain: NO_CAPTAIN_MSG });
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: CAPTAIN_YES, teammateEmail: 'nope' }), { teammateEmail: "Please enter your teammate's email." });
+  assert.match(teamProblems({ groupSize: duo, captain: CAPTAIN_YES, teammateEmail: 'Me@x.ca' }, { me: 'me@x.ca' }).teammateEmail, /your own email/);
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: CAPTAIN_YES, teammateEmail: 'mate@x.ca' }, { me: 'me@x.ca' }), {});
+  // A teammate: "No" and the prize agreement
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: 'No', prizeAgree: false }, { captain: 'a' }), { prizeAgree: 'Please check "I agree".' });
+  assert.deepEqual(teamProblems({ groupSize: duo, captain: 'No', prizeAgree: true }, { captain: 'a' }), {});
+});
+
+test('Firestore rules: a captain can add their teammate, and a teammate can\'t vote on their own act', () => {
+  const access = RULES.slice(RULES.indexOf('match /voiceSingerAccess/{email}'));
+  assert.match(access, /allow create: if isCaptainSinger\(\)/);
+  assert.match(access, /pid\.matches\(singerPid\(\) \+ 'tm\[a-z0-9\]\{1,8\}'\)/);
+  assert.match(RULES, /request\.resource\.data\.pid != singerCaptain\(\)/);
+});

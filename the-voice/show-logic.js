@@ -59,6 +59,47 @@ export function nextPerformer(performers, current, opened = []) {
   return performers.slice(i + 1).find((p) => !opened.includes(p.id)) || performers.find((p) => !opened.includes(p.id));
 }
 
+// ---------------------------------------------------------------- teams (duos)
+// A teammate is a performer with captain: <their team captain's pid>. They count as a singer, but only the captain's act
+// goes on stage, gets votes and judge scores, and can place. A teammate whose captain is gone counts on their own.
+export function acts(performers) {
+  const ids = new Set(performers.map((p) => p.id));
+  return performers.filter((p) => !p.captain || !ids.has(p.captain));
+}
+export const teammatesOf = (performers, pid) => performers.filter((p) => p.captain === pid && p.id !== pid);
+// "Captain Name & Teammate Name"
+export const actName = (performers, p) => [p, ...teammatesOf(performers, p.id)].map((x) => x.name).filter(Boolean).join(' & ');
+// A teammate the captain added from their form (not one the host had added), id "<captain's pid>tm…"
+export const addedTeammate = (p) => !!p.captain && String(p.id).startsWith(`${p.captain}tm`);
+// The lineup with the teams from the singers' sign-in docs (access: [{ email, pid, first, last, captain }]): a teammate a
+// captain entered is added right after their captain; one who is nobody's teammate any more loses the link (and is taken
+// out if the captain had added them). Returns the new list, or null when nothing changes.
+export function syncTeams(performers, access) {
+  const capOf = new Map(access.map((a) => [a.pid, a.captain || '']));
+  let list = performers.map((p) => {
+    const cap = capOf.get(p.id) || '';
+    if ((p.captain || '') === cap) return p;
+    if (cap) return { ...p, captain: cap };
+    if (addedTeammate(p)) return null;
+    const { captain, ...rest } = p;
+    return rest;
+  }).filter(Boolean);
+  const ids = new Set(list.map((p) => p.id));
+  for (const a of access) {
+    if (!a.captain || !a.pid || ids.has(a.pid) || !ids.has(a.captain)) continue;
+    const first = a.first || '', last = a.last || '';
+    list.push({ id: a.pid, name: `${first} ${last}`.trim(), first, last, song: '', artist: '', hometown: '', flag: '', captain: a.captain });
+    ids.add(a.pid);
+  }
+  // Each teammate sits right after their captain (a captain who is a teammate themselves can't have one)
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const isMate = (p) => !!p.captain && byId.has(p.captain) && !byId.get(p.captain).captain;
+  const out = [];
+  for (const p of list) if (!isMate(p)) out.push(p, ...list.filter((t) => isMate(t) && t.captain === p.id));
+  for (const p of list) if (!out.includes(p)) out.push(p); // a teammate of a teammate: left where it is
+  return JSON.stringify(out) === JSON.stringify(performers) ? null : out;
+}
+
 // ---------------------------------------------------------------- results finale
 export const PLACE = { 1: '1st', 2: '2nd', 3: '3rd' };
 // Everyone who has sung, best first (the audience average breaks a tie). score: pid -> scoreFor result

@@ -29,8 +29,8 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=14';
-import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
+import * as L from './show-logic.js?v=15';
+import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
 // "Current Version: V58" under Host / Sign out (Setup → Page version) to tell whether the browser has the latest change.
@@ -159,6 +159,9 @@ const performers = () => config.performers || [];
 const judges = () => config.judges || [];
 const judgeId = L.judgeId;
 const perfById = (id) => performers().find((p) => p.id === id);
+// The acts that go on stage and get scored: every singer but the teammates (their captain's act is the one scored)
+const acts = () => L.acts(performers());
+const actName = (p) => L.actName(performers(), p);
 // The main host (the site owner) plus anyone they add in Setup → Hosts. Everything host-only checks isOwner();
 // only the main host can change who the hosts are.
 const isMainHost = () => !!user && user.uid === OWNER_UID;
@@ -169,7 +172,7 @@ const isJudge = () => !!user && !isOwner() && (config.judgeEmails || []).include
 // Singers: the host adds a singer's Google email in Performers. That saves voiceSingerAccess/{email} { pid, first, last },
 // which only hosts and that singer can read (emails stay out of the public voice/config).
 let singerDoc = undefined, singerStop = null; // my access doc: undefined = loading, null = not a singer
-const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid && !!perfById(singerDoc.pid);
+const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid && (!!perfById(singerDoc.pid) || !!(singerDoc.captain && perfById(singerDoc.captain)));
 // Host: "View as" another role. Scores and notes made as a judge save as that judge; audience votes stay on this screen.
 let viewAs = ''; // '' = host, 'judge:<email>', 'singer:<pid>', 'audience'
 let previewVotes = {}; // audience votes the host tried in a preview, never saved
@@ -180,6 +183,9 @@ const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : 
 const viewUid = () => (viewRole() === 'audience' ? user?.uid || '' : '');
 const viewId = () => viewAs.slice(viewAs.indexOf(':') + 1);
 const myPid = () => (viewRole() === 'singer' ? viewId() : viewRole() ? null : isSinger() ? singerDoc.pid : null);
+// Duos: a teammate's team captain (their act is the captain's), '' for everyone else
+const myCaptain = () => { const pid = myPid(); if (!pid) return ''; const c = viewRole() === 'singer' ? perfById(pid)?.captain : singerDoc?.captain; return c && perfById(c) ? c : ''; };
+const myActId = () => myCaptain() || myPid();
 const judgeEmail = () => (viewRole() === 'judge' ? viewId() : myEmail());
 const judgeScores = () => (viewRole() !== 'judge' ? myScores
   : newestByPid(jscores.filter((j) => j.email === viewId())));
@@ -294,7 +300,7 @@ function searchCountries(q) {
   };
   return countries().map((c) => [rank(c), c]).filter(([r]) => r < 9).sort((x, y) => x[0] - y[0]).map(([, c]) => c);
 }
-const perfNumber = (id) => performers().findIndex((p) => p.id === id) + 1;
+const perfNumber = (id) => acts().findIndex((p) => p.id === id) + 1; // place in the running order (teammates share their captain's)
 // "“Song” · Artist" for small spots (phones, judge cards)
 const songLine = (p) => [p.song ? `“${esc(p.song)}”` : '', p.artist ? esc(p.artist) : ''].filter(Boolean).join(' · ');
 
@@ -361,15 +367,15 @@ function upNextText() {
   const nxt = nextPerformer();
   return nxt ? `Up next: ${esc(nxt.name)}` : '';
 }
-const nextPerformer = () => L.nextPerformer(performers(), live.current, live.opened || []);
+const nextPerformer = () => L.nextPerformer(acts(), live.current, live.opened || []);
 
 // ---------------------------------------------------------------- results finale
 // The host locks in the ranking when the finale starts (kept in voice/secret, which only the host can read), so a late
 // score change can't reshuffle it mid-reveal. The top 10 and top 5 are shown in running order, so they give nothing away.
 const inFinale = () => !live.current && live.phase === 'finale';
 const PLACE = L.PLACE;
-const ranking = () => L.ranking(performers(), live.opened || [], scoreFor);
-const buildFinale = () => L.buildFinale(performers().map((p) => p.id), ranking().map((r) => r.p.id));
+const ranking = () => L.ranking(acts(), live.opened || [], scoreFor);
+const buildFinale = () => L.buildFinale(acts().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
 const finaleSteps = () => L.finaleSteps(secret?.finale);
 // The finale's first slide, "Results coming shortly"
@@ -378,7 +384,7 @@ const finaleSoon = () => inFinale() && finaleSteps()[live.step || 0] === 'soon';
 const finThanks = () => (config.finThanks || []).filter((x) => String(x.title || '').trim()).map((x) => ({ id: x.id, title: x.title.trim(), sub: String(x.sub || '').trim() }));
 const finaleItems = (step) => L.finaleItems(secret?.finale, step);
 const finalePid = (step, k) => L.finalePid(secret?.finale, step, k);
-const finaleName = (pid) => perfById(pid)?.name || '?';
+const finaleName = (pid) => { const p = perfById(pid); return p ? actName(p) : '?'; };
 const finaleStepLabel = (step, shown) => L.finaleStepLabel(secret?.finale, step, shown, finaleName);
 const finaleNextLabel = () => L.finaleNextLabel(secret?.finale, live.step, live.shown, finaleName);
 async function startFinale() {
@@ -687,7 +693,7 @@ function renderLive() {
     controls = `<p class="muted">The big screen shows the welcome slide${next ? ` with <b>Next up: ${esc(next.name)}</b>` : ''}.</p>`;
     if (!performers().length) controls = `<p class="muted">Add your performers in <b>Performers</b> first.</p>`;
   } else if (!cur) {
-    controls = performers().length
+    controls = acts().length
       ? `<p class="muted">Nobody's on stage. Start with the first singer when you're ready.</p><p class="muted small">Until then the big screen cycles through the pre-show slides (Setup → Pre-show slides).</p>`
       : `<p class="muted">Add your performers in <b>Performers</b> first.</p>`;
   } else if (phase === 'performing') {
@@ -709,7 +715,7 @@ function renderLive() {
   const judgesBtn = !cur && !onBreak() && !inFinale() && !onJudges() && judgeList().length ? '<button class="btn" data-act="judges" title="&quot;Introducing your judges&quot;, then one judge per click">Introduce judges 🎙️</button>' : '';
   const prizesBtn = !cur && !onBreak() && !inFinale() && !onPrizes() && prizeList().length ? '<button class="btn" data-act="prizes" title="The prizes for 1st, 2nd and 3rd (set them in Setup → Prize pool)">Prize pool slide 🎁</button>' : '';
   const finaleBtn = inFinale() || phase === 'voting' || !(live.opened || []).length ? '' : '<button class="btn" data-act="finale">Results finale 🏆</button>';
-  const breakBtn = onBreak() || inFinale() || phase === 'voting' || !performers().length ? '' : `<span class="break-group"><button class="btn" data-act="intermission">Intermission ☕</button>
+  const breakBtn = onBreak() || inFinale() || phase === 'voting' || !acts().length ? '' : `<span class="break-group"><button class="btn" data-act="intermission">Intermission ☕</button>
       <label class="break-len"><input id="breakMins" type="number" inputmode="numeric" min="1" max="90" step="1" value="${breakMins}" aria-label="Intermission length in minutes"> min</label>
       <span class="break-ends" data-break-ends>${breakEndsText()}</span></span>`;
 
@@ -742,13 +748,13 @@ function renderLive() {
 
   setHtml($('liveOrder'), `<article class="card">
     <h3>Running order</h3>
-    <ol class="order">${performers().map((p) => {
+    <ol class="order">${acts().map((p) => {
       const done = (live.opened || []).includes(p.id);
       const now = p.id === live.current;
       const s = done ? scoreFor(p.id) : null;
       return `<li class="${now ? 'now' : done ? 'done' : ''}">
         ${avatar(p.id, p.name, 'sm')}<span class="who-name">${singerDetails[p.id]?.submittedAt
-          ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
+          ? `<button class="name-link" data-details="${esc(p.id)}" title="See what they filled in"><b>${esc(p.name)}</b></button>` : `<b>${esc(p.name)}</b>`}${L.teammatesOf(performers(), p.id).map((t) => ` &amp; ${esc(t.name || 'teammate')}`).join('')}${p.song ? `<span class="muted"> · ${esc(p.song)}</span>` : ''}</span>
         <span class="mini">${now ? 'On stage' : done ? `${fmt(s.final)}${s.complete ? '' : '*'}` : ''}</span>
         ${now ? '' : `<button class="btn sm" data-act="start" data-pid="${p.id}">${done ? 'Bring back' : 'Start'}</button>`}
       </li>`;
@@ -891,7 +897,7 @@ const perfOpen = new Set(); // phones: performer and judge rows opened up to edi
 function renderResults() {
   const val = (r) => (resSort.col === 'num' ? perfNumber(r.p.id) : resSort.col === 'name' ? r.p.name.toLowerCase() : resSort.col === 'final' ? r.s.final
     : resSort.col === 'aud' ? r.s.audienceAvg : r.s.judges[Number(resSort.col.slice(1))]?.score);
-  const rows = performers().map((p) => ({ p, s: scoreFor(p.id), opened: (live.opened || []).includes(p.id) }))
+  const rows = acts().map((p) => ({ p, s: scoreFor(p.id), opened: (live.opened || []).includes(p.id) }))
     .filter((r) => r.opened)
     .sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * resSort.dir || perfNumber(a.p.id) - perfNumber(b.p.id); }); // no score yet: last
   const th = (col, label) => `<th${resSort.col === col ? ` aria-sort="${resSort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button class="th-sort" data-sort="${col}">${label}${resSort.col === col ? (resSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
@@ -949,9 +955,9 @@ $('tab-results').addEventListener('click', (e) => {
   if (e.target.id !== 'csv') return;
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const head = ['Singer', 'Song', 'Final', 'Audience average', 'Audience votes', ...judges().flatMap((j) => [j.name, `${j.name} note`]), 'Audience comments'];
-  const lines = performers().filter((p) => (live.opened || []).includes(p.id)).map((p) => {
+  const lines = acts().filter((p) => (live.opened || []).includes(p.id)).map((p) => {
     const s = scoreFor(p.id);
-    return [p.name, p.song, r2(s.final), r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note]),
+    return [actName(p), p.song, r2(s.final), r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note]),
       commentsFor(p.id).map((c) => `${c.name} (${c.score}): ${c.comment}`).join(' | ')].map(q).join(',');
   });
   const blob = new Blob([[head.map(q).join(','), ...lines].join('\n')], { type: 'text/csv' });
@@ -1022,7 +1028,7 @@ function renderAudience() {
 // Host: one audience member's votes and comments, in running order, with their average
 const audOpen = new Set();
 function audVotes(uid) {
-  const order = performers().map((p) => p.id);
+  const order = acts().map((p) => p.id);
   const mine = votes.filter((v) => v.uid === uid).sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
   if (!mine.length) return '<div class="aud-votes muted small">No votes yet.</div>';
   const avg = mine.reduce((s, v) => s + v.score, 0) / mine.length;
@@ -1145,7 +1151,7 @@ function moveRow(kind, from, to) {
 }
 // Only the draggable rows (the judges list ends with the fixed Audience row)
 const dragRows = (list) => [...list.children].filter((r) => r.hasAttribute('data-row'));
-function renumberRows(list) { dragRows(list).forEach((li, k) => { const n = li.querySelector('.order-num'); if (n) n.textContent = k + 1; }); }
+function renumberRows(list) { let k = 0; dragRows(list).forEach((li) => { const n = li.querySelector('.order-num'); if (n && n.textContent !== '+') n.textContent = ++k; }); } // a teammate (+) shares their captain's number
 function startRowDrag(e, handle) {
   const li = handle.closest('li'), list = li.parentElement, kind = handle.dataset.kind || 'performers';
   const rows = dragRows(list);
@@ -1216,6 +1222,10 @@ function renderSetup() {
     </div>`;
   const changes = notes.filter((n) => n.from === 'singer' && !n.seen).sort((a, b) => noteMs(b) - noteMs(a));
   const who = (pid) => { const p = perfById(pid), d = singerDetails[pid]; return p?.name || `${d?.first || ''} ${d?.last || ''}`.trim() || 'A singer'; };
+  // Duos: a teammate sits under their captain, numbered with them (+)
+  const teamOf = (p) => (p.captain ? draft.performers.find((x) => x.id === p.captain && !x.captain) : null);
+  const actNum = (i) => draft.performers.slice(0, i + 1).filter((x) => !teamOf(x)).length;
+  const teamCount = draft.performers.filter(teamOf).length;
   const lk = lockAt(), localVal = lk ? new Date(lk - new Date(lk).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
   setHtml($('tab-singers'), `
     ${changes.length ? `<article class="card changes-card">
@@ -1228,19 +1238,20 @@ function renderSetup() {
       ${changes.length > 1 ? '<button class="btn sm ghost" data-note-dismiss="all">Dismiss all</button>' : ''}
     </article>` : ''}
     <article class="card">
-      <h3>Performers <span class="muted small">in running order</span></h3>
+      <h3>Performers <span class="muted small">in running order · ${draft.performers.length} singer${draft.performers.length === 1 ? '' : 's'}${teamCount ? `, ${teamCount} of them teammate${teamCount === 1 ? '' : 's'} in a duo` : ''}</span></h3>
       <div class="lock-row">
         <label>Singers can change their details until <input type="datetime-local" id="singerLock" value="${localVal}"></label>
         <button class="btn sm" data-lock="save">Save date</button>${lk ? '<button class="btn sm ghost" data-lock="clear">No deadline</button>' : ''}
         <span class="muted small">${lk ? (singerLocked() ? `🔒 Locked since ${esc(whenText(lk))}` : `Open until ${esc(whenText(lk))}`) : 'No deadline: singers can change their details any time.'}</span>
       </div>
       <p class="hint">Tap <b>+ Photo</b> to add a picture. Photos save right away and show on the big screen, on phones and for the judges.
-        Add a singer's Google email and they can sign in, fill in the sign-up form and vote on the other singers. <b>✓ Details</b> shows what they filled in.</p>
+        Add a singer's Google email and they can sign in, fill in the sign-up form and vote on the other singers. <b>✓ Details</b> shows what they filled in.
+        A duo's team captain enters their teammate's email on their form, which adds the teammate here (🤝) right after them: they count as a singer, but only the captain's act is voted on and scored.</p>
       ${singerAccessErr ? `<p class="notice">Singer emails can't load (${esc(singerAccessErr)}). Have the new Firestore rules been published?</p>` : ''}
       <ol class="edit-list perf-list">${draft.performers.map((p, i) => `<li data-row="${i}"${perfOpen.has(p.id) ? ' class="open"' : ''}>
         <button class="drag-handle" data-drag="${i}" data-kind="performers" title="Drag to reorder (or use the arrow keys)" aria-label="Move ${esc(p.name || 'performer')}: drag, or press the up and down arrow keys">${GRIP}</button>
-        <span class="order-num" aria-hidden="true">${i + 1}</span>
-        <span class="perf-sum"><button class="perf-sum-name" data-perf-open="${esc(p.id)}" aria-expanded="${perfOpen.has(p.id)}">${esc([p.first, p.last].filter(Boolean).join(' ') || p.name || 'New performer')} <span aria-hidden="true">${perfOpen.has(p.id) ? '▴' : '▾'}</span></button>${detailsChip(p)}</span>
+        <span class="order-num" aria-hidden="true">${teamOf(p) ? '+' : actNum(i)}</span>
+        <span class="perf-sum"><button class="perf-sum-name" data-perf-open="${esc(p.id)}" aria-expanded="${perfOpen.has(p.id)}">${esc([p.first, p.last].filter(Boolean).join(' ') || p.name || 'New performer')} <span aria-hidden="true">${perfOpen.has(p.id) ? '▴' : '▾'}</span></button>${detailsChip(p)}${teamOf(p) ? `<span class="team-chip" title="Sings with their team captain. Counts as a singer; only the captain's act is voted on and scored.">🤝 Teammate of ${esc(teamOf(p).name || 'their captain')}</span>` : ''}</span>
         <span class="photo-slot"><button class="photo-btn" data-photo="${p.id}" title="${photo(p.id) ? 'Change photo' : 'Add a photo'}">${photo(p.id) ? `<img src="${photo(p.id)}" alt="">` : '<span>+ Photo</span>'}</button>${photo(p.id) ? `<button class="photo-del" data-photo-del="${p.id}" title="Remove photo" aria-label="Remove photo">✕</button>` : ''}</span>
         <div class="perf-fields">
           <div class="perf-line">
@@ -1271,7 +1282,7 @@ function renderSetup() {
         <span class="order-num" aria-hidden="true">${i + 1}</span>
         <span class="perf-sum"><button class="perf-sum-name" data-perf-open="${esc(j.id)}" aria-expanded="${perfOpen.has(j.id)}">${esc(j.name || 'New judge')} <span aria-hidden="true">${perfOpen.has(j.id) ? '▴' : '▾'}</span></button></span>
         <span class="photo-slot"><button class="photo-btn" data-photo="${j.id}" title="${photo(j.id) ? 'Change photo' : 'Add a photo'}">${photo(j.id) ? `<img src="${photo(j.id)}" alt="">` : '<span>+ Photo</span>'}</button>${photo(j.id) ? `<button class="photo-del" data-photo-del="${j.id}" title="Remove photo" aria-label="Remove photo">✕</button>` : ''}</span>
-        <input data-k="judges" data-i="${i}" data-f="name" value="${esc(j.name)}" placeholder="Name" maxlength="40" aria-label="Judge ${i + 1} name">
+        <input data-k="judges" data-i="${i}" data-f="name" value="${esc(j.name)}" placeholder="Name (optional)" maxlength="40" aria-label="Judge ${i + 1} name">
         <input data-k="judges" data-i="${i}" data-f="email" value="${esc(j.email)}" placeholder="Google email" type="email" maxlength="120" aria-label="Judge ${i + 1} email">
         <input data-k="judges" data-i="${i}" data-f="title" value="${esc(j.title || '')}" placeholder="Title, e.g. VP Events, SUO Music Club" maxlength="60" title="Shown under their name when they're introduced" aria-label="Judge ${i + 1} title">
         <span class="photo-slot"><button class="photo-btn logo jlogo" data-photo="${j.id}-logo" title="${photo(`${j.id}-logo`) ? 'Change logo' : 'Add a logo shown next to their name when they are introduced (optional)'}">${photo(`${j.id}-logo`) ? `<img src="${photo(`${j.id}-logo`)}" alt="">` : '<span>+ Logo</span>'}</button>${photo(`${j.id}-logo`) ? `<button class="photo-del" data-photo-del="${j.id}-logo" title="Remove logo" aria-label="Remove logo">✕</button>` : ''}</span>
@@ -1935,7 +1946,7 @@ async function saveSetup() {
     let first = String(p.first ?? '').trim(), last = String(p.last ?? '').trim();
     if (!first && !last && singerDetails[p.id]) { first = singerDetails[p.id].first || ''; last = singerDetails[p.id].last || ''; }
     return { id: p.id || newId(), name: `${first} ${last}`.trim(), first, last, song: (p.song || '').trim(), artist: (p.artist || '').trim(), hometown: (p.hometown || '').trim(), flag: p.flag || '',
-      email: p.email === undefined ? undefined : String(p.email).trim().toLowerCase() };
+      ...(p.captain ? { captain: p.captain } : {}), email: p.email === undefined ? undefined : String(p.email).trim().toLowerCase() };
   }).filter((p) => p.name || p.email);
   const badSinger = ps.find((p) => p.email && !/^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(p.email));
   if (badSinger) { setupStatus = `${badSinger.name || badSinger.email}: that email doesn't look right.`; return renderSetup(); }
@@ -1943,9 +1954,9 @@ async function saveSetup() {
   if (new Set(sEmails).size !== sEmails.length) { setupStatus = 'Two singers have the same email.'; return renderSetup(); }
   const js = draft.judges.map((j) => ({ id: judgeId(j), name: j.name.trim(), email: j.email.trim().toLowerCase(), weight: Math.max(0, Number(j.weight) || 0), title: (j.title || '').trim() }))
     .filter((j) => j.name || j.email);
-  // A judge needs a name; the email can wait (until it's added they can't sign in, but a host can score for them with View as)
-  const bad = js.find((j) => !j.name || (j.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(j.email)));
-  if (bad) { setupStatus = !bad.name ? `Each judge needs a name (check the judge with ${bad.email}).` : `${bad.name}: that email doesn't look right.`; return renderSetup(); }
+  // A judge needs an email (it's how they sign in); the name is optional
+  const bad = js.find((j) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(j.email));
+  if (bad) { setupStatus = !bad.email ? `Each judge needs an email${bad.name ? ` (add one for ${bad.name})` : ''}.` : `${bad.name || bad.email}: that email doesn't look right.`; return renderSetup(); }
   const emails = js.map((j) => j.email).filter(Boolean);
   if (new Set(emails).size !== emails.length) { setupStatus = 'Two judges have the same email.'; return renderSetup(); }
   const both = ps.find((p) => p.email && emails.includes(p.email));
@@ -1974,8 +1985,9 @@ async function saveSetup() {
     setupStatus = nameless ? `✓ Saved. ${nameless} singer${nameless === 1 ? ' has' : 's have'} no name yet: it fills in when they send the sign-up form (or type one).` : '✓ Saved';
     // Singer sign-in: one private doc per singer email (skipped if the emails never loaded, so nothing is lost)
     if (singerAccessLoaded) {
-      const want = new Map(ps.filter((p) => p.email).map((p) => [p.email, { pid: p.id, first: p.first, last: p.last }]));
-      const same = (a, d) => a && a.pid === d.pid && a.first === d.first && a.last === d.last;
+      // A teammate keeps the link to their captain
+      const want = new Map(ps.filter((p) => p.email).map((p) => [p.email, { pid: p.id, first: p.first, last: p.last, ...(p.captain ? { captain: p.captain } : {}) }]));
+      const same = (a, d) => a && a.pid === d.pid && a.first === d.first && a.last === d.last && (a.captain || '') === (d.captain || '');
       try {
         await Promise.all([
           ...[...want].filter(([em, d]) => !same(singerAccess.find((a) => a.email === em), d)).map(([em, d]) => fs.setDoc(fs.doc(db, 'voiceSingerAccess', em), d)),
@@ -2363,10 +2375,10 @@ const judgeName = () => judges().find((j) => j.email === judgeEmail())?.name || 
 function renderJudge() {
   const me = judges().find((j) => j.email === judgeEmail());
   setHtml($('judgeHello'), `${me ? avatar(judgeId(me), me.name, 'md') : ''}<span>${esc(`Hello ${judgeName()}`.trim())}</span>`);
-  const opened = performers().filter((p) => (live.opened || []).includes(p.id));
+  const opened = acts().filter((p) => (live.opened || []).includes(p.id));
   // Newest first, with whoever's on stage at the top
   const order = [...opened].reverse().sort((a, b) => (b.id === live.current) - (a.id === live.current));
-  const upcoming = performers().length - opened.length;
+  const upcoming = acts().length - opened.length;
   const locked = !!config.judgingLocked && !viewRole(); // the host can always change a judge's scores
   const sig = JSON.stringify([order.map((p) => [p.id, p.name, p.song, photo(p.id).length]), live.current, locked]);
   const list = $('judgeList');
@@ -2584,13 +2596,13 @@ function renderAudienceStage() {
       <h2>Intermission time</h2>
       <p class="muted">We'll resume the show <b data-resume>${resumeText()}</b>. Keep this page open.</p>
       ${upNext ? `<p class="up-next">Up next: ${avatar(upNext.id, upNext.name, 'sm')} <b>${esc(upNext.name)}</b></p>` : ''}`;
-  } else if (!cur && myPid()) {
-    const me = perfById(myPid());
-    html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">You're singing ${esc(showDayWord())}${me.first ? `, ${esc(me.first)}` : ''} 🎤</p>
+  } else if (!cur && myPid() && perfById(myActId())) {
+    const me = perfById(myActId()), first = perfById(myPid())?.first || singerDoc?.first || (myCaptain() ? '' : me.first);
+    html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
       ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-      <p class="muted">You're number <b>${perfNumber(me.id)}</b> of ${performers().length} in the running order. Keep this page open: you can vote on every other singer as soon as their song ends.</p>`;
-  } else if (cur && cur.id === myPid()) {
+      <p class="muted">You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.</p>`;
+  } else if (cur && cur.id === myActId()) {
     html = `${avatar(cur.id, cur.name, 'xl')}<p class="eyebrow">${phase === 'performing' ? "You're on!" : phase === 'voting' ? 'Voting is open for you' : 'Voting closed'}</p>
       <h2 class="stage-name">${esc(cur.name)}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
@@ -2628,7 +2640,7 @@ function renderAudienceStage() {
 // redraw of the card never wipes what they're typing.
 function renderVoteComment(cur, phase, mine) {
   let box = $('voteComment');
-  const show = !!cur && phase === 'voting' && cur.id !== myPid() && !!mine && secondsLeft() !== 0 && !inFinale() && !onBreak();
+  const show = !!cur && phase === 'voting' && cur.id !== myActId() && !!mine && secondsLeft() !== 0 && !inFinale() && !onBreak();
   if (!show) { if (box) box.hidden = true; return; }
   if (!box) {
     box = Object.assign(document.createElement('div'), { id: 'voteComment', className: 'card vote-comment' });
@@ -2666,7 +2678,7 @@ document.addEventListener('input', (e) => {
 
 $('stage').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-vote]');
-  if (!b || !live.current || live.current === myPid()) return;
+  if (!b || !live.current || live.current === myActId()) return;
   const score = Number(b.dataset.vote);
   const pid = live.current;
   if (viewRole() && !viewUid()) { previewVotes[pid] = score; return renderAudienceStage(); } // just looking: nothing saved
@@ -2772,18 +2784,18 @@ function infoHtml(text) {
 }
 
 const SQ = {
-  groupSize: ['1 Person (solo)', '2 People (duo)'],
+  groupSize: GROUP_SIZES,
   pronouns: ['He/Him', 'She/Her', 'They/Them'],
-  captain: ["Yes, I'm the team captain who paid for the ticket", 'No'],
+  captain: CAPTAIN_ANSWERS,
   karafun: ['Yes, I would like to play the KaraFun version.', 'No, I will provide an audio file for my backing track below.'],
   key: ['0 (Original Key)', '+1', '+2', '+3', '+4', '+5', '+6', '-1', '-2', '-3', '-4', '-5', '-6'],
   timing: ['Near the beginning of the event', 'In the middle of the event', 'Near the end of the event', "I don't care"],
 };
-const SFIELDS = ['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'karafun', 'song', 'artist',
+const SFIELDS = ['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'teammateEmail', 'prizeAgree', 'karafun', 'song', 'artist',
   'kfFound', 'key', 'tempo', 'trackLink', 'trackName', 'about', 'timing', 'instagram', 'consentShare', 'consentRules'];
 // Labels for the host's view, in form order
 const SLABELS = { email: 'Email', groupSize: 'How many people are singing?', first: 'First name', last: 'Last name', pronouns: 'Pronouns', hometown: 'Where are you from?',
-  flag: 'Flag', studentNumber: 'UBC student number', captain: 'Team captain?', captainName: 'Their team captain', song: 'Song', artist: 'Original artist',
+  flag: 'Flag', studentNumber: 'UBC student number', captain: 'Team captain?', captainName: 'Their team captain', teammateEmail: "Their teammate's email", prizeAgree: 'Agreed their captain gets any prize', song: 'Song', artist: 'Original artist',
   karafun: 'KaraFun?', kfFound: 'Song found on KaraFun', key: 'Key', tempo: 'Tempo change', trackLink: 'Backing track', trackName: 'Backing track file', about: 'About them', timing: 'When they want to perform', instagram: 'Instagram',
   consentShare: 'OK to share their info', consentRules: 'Read and agreed to the rules' };
 
@@ -2844,7 +2856,10 @@ let syncBusy = false;
 async function syncLineup() {
   if (!isOwner() || syncBusy || !config.performers) return;
   let changed = false;
-  const next = performers().map((p) => {
+  // Duos: teammates captains entered join the lineup right after their captain (from the singers' sign-in docs)
+  const teamed = singerAccessLoaded ? L.syncTeams(performers(), singerAccess) : null;
+  if (teamed) changed = true;
+  const next = (teamed || performers()).map((p) => {
     const d = singerDetails[p.id];
     if (!d?.submittedAt) return p;
     const [f0, l0] = splitName(p.name);
@@ -2881,13 +2896,17 @@ function renderSingerForm() {
   const acc = pv ? { first: me?.first, last: me?.last } : singerDoc;
   const details = pv ? null : myDetails;
   const locked = !!details && !pv && singerLocked();
-  const key = `${pv ? 'preview' : pid}|${editingDetails}|${!!details}|${locked}|${lockAt()}|${[...formHighlight]}`;
+  const key = `${pv ? 'preview' : pid}|${myCaptain()}|${perfById(myCaptain())?.name || ''}|${editingDetails}|${!!details}|${locked}|${lockAt()}|${[...formHighlight]}`;
   if (f._for === key) return drawMyPhotos(); // keep what they're typing
   f._for = key;
+  f._cap = pv ? '' : myCaptain();
   let saved = {};
   if (!pv) try { saved = JSON.parse(localStorage.getItem(formKey()) || '{}'); } catch { saved = {}; }
   // Pre-filled from what the host entered (they can change it)
   const v = { first: acc?.first || me?.first || splitName(me?.name)[0], last: acc?.last || me?.last || splitName(me?.name)[1], email: pv ? (singerEmailFor(pid) || 'singer@example.com') : myEmail(), ...(details || {}), ...(details ? {} : saved) };
+  // A teammate: their captain entered them, so it's a duo and they're not the captain (they can't change that)
+  const cap = pv ? '' : myCaptain(), capName = cap ? perfById(cap)?.name || 'your team captain' : '';
+  if (cap) { v.groupSize = SQ.groupSize[1]; v.captain = 'No'; }
   const text = (name, { max = 80, type = 'text', ph = '' } = {}) => `<input name="${name}" type="${type}" value="${esc(v[name] || '')}" maxlength="${max}" placeholder="${esc(ph)}">`;
   f.innerHTML = `
     ${pv ? `<p class="notice">Preview: this is what a singer sees the first time they sign in, filled in for ${esc(me?.name || 'your first singer')}. Nothing you do here is saved. <button class="btn sm" type="button" id="sCancel">Close preview</button></p>` : ''}
@@ -2900,15 +2919,18 @@ function renderSingerForm() {
       : `<div class="change-warn" role="note">⚠️ <b>WARNING:</b> Any changes to your information must be approved by the SUO Karaoke Club beforehand.${lockAt() ? `<br><span class="small">You can change your details until ${esc(whenText(lockAt()))}.</span>` : ''}</div>`) : ''}
     ${details ? `<details class="sform-info sform-fold"><summary>Information and rules</summary>${infoHtml(rulesOnly(singerInfoText()))}</details>` : `<div class="sform-info">${infoHtml(singerInfoText())}</div>`}
     ${sq('email', 'Email', text('email', { max: 120, type: 'email' }), { req: true, hint: 'Please provide the same email you used to buy your ticket!' })}
-    ${sq('groupSize', 'How many people are singing?', radios('groupSize', SQ.groupSize, v.groupSize), { req: true })}
+    ${sq('groupSize', 'How many people are singing?', radios('groupSize', SQ.groupSize, v.groupSize), { req: true, hint: capName ? `Your team captain, ${esc(capName)}, entered you as their teammate.` : '' })}
     ${sq('name', 'Your full name', `<div class="two">${text('first', { max: 30, ph: 'First name' })}${text('last', { max: 30, ph: 'Last name' })}</div>`, { req: true })}
     ${sq('pronouns', 'What are your pronouns?', radios('pronouns', SQ.pronouns, v.pronouns, true), { req: true })}
     ${sq('hometown', 'Where are you from?', `<div class="with-flag">${text('hometown', { max: 60, ph: 'e.g. Penticton, BC' })}<input type="hidden" name="flag" value="${esc(v.flag || '')}"><button type="button" class="flag-btn" id="sFlag"></button></div><p class="hint flag-note" id="sFlagNote"></p>`,
       { req: true, hint: 'We will use this when we introduce you to the audience!' })}
     ${sq('studentNumber', 'What is your UBC Student Number?', text('studentNumber', { max: 12 }), { req: true })}
     <div class="group-only">
-      ${sq('captain', "If you're in a group, are you the Team Captain?", radios('captain', SQ.captain, v.captain))}
-      <div class="captain-no">${sq('captainName', 'If you selected No to the question above, who is your Team Captain?', `<input name="captainName" list="sCaptains" value="${esc(v.captainName || '')}" maxlength="60" placeholder="Start typing their name" autocomplete="off"><datalist id="sCaptains">${performers().filter((x) => x.id !== pid && x.name).map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist>`)}</div>
+      ${sq('captain', 'Are you the team captain?', `${radios('captain', SQ.captain, v.captain)}<p class="q-err" id="sCaptainErr" role="alert" hidden></p>`, { req: true })}
+      <div class="captain-yes">${sq('teammateEmail', 'Please enter the email of your teammate.', text('teammateEmail', { max: 120, type: 'email', ph: 'teammate@gmail.com' }),
+        { req: true, hint: 'The Google email they\'ll sign in with. That adds them as a singer on your team: they fill in this form too. Only your act is voted on and scored.' })}</div>
+      ${capName ? sq('prizeAgree', 'Prize Agreement', agreeBox('prizeAgree', 'I agree', v.prizeAgree, details?.prizeAgree),
+        { req: true, hint: `By checking this box, you acknowledge that you have read the competition info and rules (see above) and agree to your team captain: <b>${esc(capName)}</b>, receiving any prize your team may win in THE VOICE UBCO 2027.` }) : ''}
     </div>
     ${sq('karafun', 'Would you like to play your song through our service, KaraFun?', radios('karafun', SQ.karafun, v.karafun), { req: true })}
     ${sq('song', 'What song will you be singing?', `<div class="two song-pair"><div class="song-box">${text('song', { max: 80, ph: 'Song' })}<ul class="kf-suggest" id="kfSuggest" role="listbox" hidden></ul></div>${text('artist', { max: 60, ph: 'Original artist' })}</div>
@@ -2940,6 +2962,8 @@ function renderSingerForm() {
       <button class="btn primary big-btn" type="submit" id="sSubmit">${details ? 'Save changes' : 'Submit'}</button>
       ${details || pv ? `<button class="btn ghost" type="button" id="sCancel">${pv ? 'Close preview' : 'Discard changes'}</button>` : ''}
     </div>`;
+  // A teammate can't change how many are singing or say they're the captain
+  if (cap) for (const el of f.querySelectorAll('input[name="groupSize"], input[name="captain"]')) el.disabled = true;
   syncSingerForm();
   drawMyPhotos();
   drawFormFlag();
@@ -3080,7 +3104,10 @@ function syncSingerForm() {
   if (!f.elements.groupSize) return;
   const val = (n) => f.querySelector(`input[name="${n}"]:checked`)?.value || '';
   f.querySelector('.group-only').hidden = !val('groupSize') || val('groupSize') === SQ.groupSize[0];
-  f.querySelector('.captain-no').hidden = val('captain') !== 'No';
+  f.querySelector('.captain-yes').hidden = val('captain') !== CAPTAIN_YES;
+  // "No" without a captain who entered them: say so straight away
+  const err = $('sCaptainErr');
+  if (err) { err.textContent = NO_CAPTAIN_MSG; err.hidden = !(val('captain') === 'No' && !f._cap && !previewing()); }
   f.querySelector('.kf-yes').hidden = val('karafun') !== SQ.karafun[0];
   f.querySelector('.kf-no').hidden = val('karafun') !== SQ.karafun[1];
 }
@@ -3103,8 +3130,15 @@ function readSingerForm() {
   const tdb = out.trackLink ? String(f.elements.trackDb?.value || '') : '';
   if (tdb) out.trackDb = tdb;
   // Answers to questions that don't apply are dropped
-  if (!out.groupSize || out.groupSize === SQ.groupSize[0]) { out.captain = ''; out.captainName = ''; }
-  if (out.captain !== 'No') out.captainName = '';
+  if (!out.groupSize || out.groupSize === SQ.groupSize[0]) out.captain = '';
+  if (out.captain !== CAPTAIN_YES) out.teammateEmail = '';
+  out.teammateEmail = String(out.teammateEmail || '').toLowerCase();
+  // A teammate: their captain's name, for the hosts; the prize agreement is only theirs
+  out.captainName = f._cap ? perfById(f._cap)?.name || '' : '';
+  out.prizeAgree = !!f._cap && out.prizeAgree === true;
+  // Only sent when they apply, so solo singers' forms still save under older database rules
+  if (!out.teammateEmail) delete out.teammateEmail;
+  if (!f._cap) delete out.prizeAgree;
   if (out.karafun !== SQ.karafun[0]) { out.key = ''; out.tempo = ''; out.kfFound = ''; }
   if (out.karafun !== SQ.karafun[1]) { out.trackLink = ''; out.trackName = ''; }
   return out;
@@ -3281,7 +3315,8 @@ $('sform').addEventListener('submit', async (e) => {
   const need = (q, ok) => { if (!ok) missing.push(q); };
   need('email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email));
   need('groupSize', a.groupSize); need('name', a.first && a.last); need('pronouns', a.pronouns); need('hometown', a.hometown);
-  if (a.groupSize === SQ.groupSize[1]) { need('captain', a.captain); if (a.captain === 'No') need('captainName', a.captainName); }
+  const team = previewing() ? {} : teamProblems(a, { me: myEmail(), captain: f._cap });
+  for (const q of Object.keys(team)) need(q, false);
   need('studentNumber', a.studentNumber); need('song', a.song); need('karafun', a.karafun);
   if (a.karafun === SQ.karafun[1]) need('trackLink', !trackBusy && (/^https?:\/\/\S+$/.test(a.trackLink) || (previewing() && a.trackLink === 'preview')));
   need('about', a.about); need('photos', SINGER_PHOTOS.some((n) => myPhotos[n])); need('timing', a.timing);
@@ -3289,7 +3324,8 @@ $('sform').addEventListener('submit', async (e) => {
   need('instagram', checkInstagram());
   if (missing.length) {
     for (const q of missing) f.querySelector(`[data-q="${q}"]`)?.classList.add('bad');
-    notice(`Please answer ${missing.length === 1 ? 'the question' : `the ${missing.length} questions`} marked in red.`, 'err');
+    notice(team.captain === NO_CAPTAIN_MSG ? NO_CAPTAIN_MSG : team.teammateEmail && missing.length === 1 ? team.teammateEmail
+      : `Please answer ${missing.length === 1 ? 'the question' : `the ${missing.length} questions`} marked in red.`, 'err');
     // After the notice's own scroll, go to the first question that needs an answer
     setTimeout(() => f.querySelector('.q.bad')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
     return;
@@ -3300,6 +3336,8 @@ $('sform').addEventListener('submit', async (e) => {
   const changedKeys = myDetails ? SFIELDS.filter((k) => String(a[k] ?? '') !== String(was[k] ?? '') && k !== 'trackName') : [];
   $('sSubmit').disabled = true;
   try {
+    // A captain's teammate gets their sign-in (and a spot on the team) before the answers are saved
+    await linkTeammate(String(was.teammateEmail || ''), a.teammateEmail);
     await fs.setDoc(fs.doc(db, 'voiceSingers', myPid()), {
       ...a, pid: myPid(), uid: user.uid, loginEmail: myEmail(), photos: SINGER_PHOTOS.filter((n) => myPhotos[n]).length,
       submittedAt: myDetails?.submittedAt || fs.serverTimestamp(), updatedAt: fs.serverTimestamp(),
@@ -3310,10 +3348,34 @@ $('sform').addEventListener('submit', async (e) => {
     notice(myDetails ? '✓ Your details are saved.' : "✓ Thanks! You're all signed up. Keep this page for the show: you'll vote on the other singers here.", '', myDetails ? 4000 : 10000);
     scrollTo(0, 0);
   } catch (err) {
-    notice(`Couldn't save your details: ${esc(err.code || err.message)}. Try again.`, 'err');
+    if (err.team) f.querySelector('[data-q="teammateEmail"]')?.classList.add('bad');
+    notice(err.team ? esc(err.message) : `Couldn't save your details: ${esc(err.code || err.message)}. Try again.`, 'err');
   }
   if ($('sSubmit')) $('sSubmit').disabled = false;
 });
+// Captain: their teammate's sign-in doc. A new email gets a new one (or joins a singer the hosts had added);
+// one they took out is released. Throws with a message for the singer if the email is someone else's teammate.
+async function linkTeammate(old, next) {
+  if (old === next && !next) return;
+  const me = myPid(), ref = (em) => fs.doc(db, 'voiceSingerAccess', em);
+  if (old && old !== next) {
+    try {
+      const s = await fs.getDoc(ref(old));
+      if (s.exists() && s.data().captain === me) {
+        if (String(s.data().pid).startsWith(`${me}tm`)) await fs.deleteDoc(ref(old));
+        else await fs.updateDoc(ref(old), { captain: fs.deleteField() });
+      }
+    } catch { /* not ours any more */ }
+  }
+  if (!next) return;
+  let snap = null;
+  try { snap = await fs.getDoc(ref(next)); } catch { snap = null; } // can't see it: a singer the hosts added
+  if (snap && !snap.exists()) return fs.setDoc(ref(next), { pid: `${me}tm${newId().slice(0, 6)}`, first: '', last: '', captain: me });
+  if (snap) return; // already our teammate
+  try { await fs.updateDoc(ref(next), { captain: me }); } catch {
+    throw Object.assign(new Error(`${next} can't be added as your teammate: they're already on another team (or can't be a singer). Check the email, or contact the SUO Karaoke Club.`), { team: true });
+  }
+}
 // Singer: a banner when a host changed their details, with "View details" (highlights what changed) and "Got it"
 function drawSingerNotes(show) {
   const box = $('singerNotes'), mine = show ? notes.filter((n) => n.from === 'host' && !n.seen) : [];
@@ -3714,8 +3776,10 @@ function singerSlide(cur, phase) {
     cur.hometown && ['pin', placeWithFlag(cur)],
   ].filter(Boolean);
   const voteLayout = phase === 'voting' || phase === 'closed';
-  const nameSize = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, cur.name.length))); // long names start smaller; fitSlide() does the rest
-  const pic = photo(cur.id);
+  // A duo: "Captain & Teammate", and both photos (the captain's on top, the teammate's smaller, down and to the right)
+  const mate = L.teammatesOf(performers(), cur.id)[0], name = actName(cur);
+  const nameSize = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, name.length))); // long names start smaller; fitSlide() does the rest
+  const circle = (p, cls = '') => { const pic = photo(p.id); return `<div class="slide-photo${cls}">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(String(p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>`; };
   // Straight under the heading: "Vote now on your phone" with the timer and votes under it, or "Voting closed"
   const votes = `${s.audienceVotes} vote${s.audienceVotes === 1 ? '' : 's'}`;
   let call;
@@ -3731,9 +3795,9 @@ function singerSlide(cur, phase) {
     <h2 class="slide-num">Performance #${perfNumber(cur.id)}:</h2>
     ${voteLayout ? `<div class="slide-call">${call}</div>` : ''}
     <div class="slide-body">
-      <div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(cur.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
-      <div class="slide-info">
-        <div class="slide-name" style="font-size:calc(${nameSize.toFixed(2)}vh * var(--name-fit, 1) * var(--fit))">${esc(cur.name)}</div>
+      ${mate ? `<div class="slide-duo">${circle(cur, ' duo-cap')}${circle(mate, ' duo-mate')}</div>` : circle(cur)}
+      <div class="slide-info${mate ? ' duo-info' : ''}">
+        <div class="slide-name" style="font-size:calc(${nameSize.toFixed(2)}vh * var(--name-fit, 1) * var(--fit))">${esc(name)}</div>
         <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span class="dash">-</span><span>${keepFlag(text)}</span></li>`).join('')}</ul>
       </div>
     </div>
@@ -3840,7 +3904,9 @@ function fitCycle() {
   el.style.setProperty('--jb-w', box ? `${box.offsetWidth}px` : '0px');
   el.style.setProperty('--jb-h', box ? `${box.offsetHeight}px` : '0px');
   const logo = el.querySelector('.cycle-mode .brandmark-logo');
-  el.style.setProperty('--logo-w', logo ? `${logo.getBoundingClientRect().right}px` : '0px');
+  // Its layout edge (not mid-animation), and once more when the picture has loaded
+  el.style.setProperty('--logo-w', logo ? `${logo.offsetLeft + logo.offsetWidth}px` : '0px');
+  if (logo && !logo.complete && !logo._refit) { logo._refit = true; logo.addEventListener('load', () => { fitCycle(); layoutSingers(); }, { once: true }); }
   // A long heading shrinks to fit beside the corner
   const h = el.querySelector('.cyc-head');
   if (h) {
@@ -3848,7 +3914,7 @@ function fitCycle() {
     let f = parseFloat(getComputedStyle(h).fontSize);
     // A little spare room: italic letters lean past the edge of their box
     const widest = () => Math.max(...[...h.children].map((c) => c.scrollWidth), h.scrollWidth);
-    for (let k = 0; k < 30 && widest() > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
+    for (let k = 0; k < 30 && h.clientWidth > innerWidth * 0.2 && widest() > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
   }
   // The prize pool's title too
   const pt = el.querySelector('.cycle-mode .prz-title');
@@ -4507,7 +4573,7 @@ function listenForRole() {
       singerAccessLoaded = true; singerAccessErr = '';
       // A draft started before the emails arrived: fill them in now, so saving doesn't drop them
       for (const p of draft?.performers || []) if (p.email === undefined) p.email = singerEmailFor(p.id);
-      redrawSetup(); scheduleRender();
+      syncLineup(); redrawSetup(); scheduleRender();
     }, (err) => { singerAccessErr = err.code || err.message; redrawSetup(); }));
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceSingers'), (s) => {
       const before = singerDetails;

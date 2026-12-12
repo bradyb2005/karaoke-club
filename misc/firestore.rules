@@ -33,6 +33,9 @@ service cloud.firestore {
     function singerAccessPath() { return /databases/$(database)/documents/voiceSingerAccess/$(request.auth.token.email.lower()); }
     function isVoiceSinger() { return signedInEmail() && exists(singerAccessPath()); }
     function singerPid() { return get(singerAccessPath()).data.pid; }
+    // Duos: a teammate's access doc has captain = their team captain's pid ('' for everyone else)
+    function singerCaptain() { return get(singerAccessPath()).data.get('captain', ''); }
+    function isCaptainSinger() { return isVoiceSinger() && singerCaptain() == ''; }
     // After the hosts' lock date (voice/config singerLockAt), singers can't change what they sent
     function singerPhotosOpen() {
       return singerCanChange() || !exists(/databases/$(database)/documents/voiceSingers/$(singerPid()));
@@ -92,7 +95,8 @@ service cloud.firestore {
       allow get: if isVoiceHost() || (request.auth != null && voteId.matches('^[A-Za-z0-9]+_' + request.auth.uid + '$'));
       allow list: if isVoiceHost() || (request.auth != null && resource.data.uid == request.auth.uid);
       // Checked-in audience, and singers (on everyone but themselves)
-      allow create, update: if ((isVoiceAudience() && !isVoiceSinger()) || (isVoiceSinger() && request.resource.data.pid != singerPid()))
+      allow create, update: if ((isVoiceAudience() && !isVoiceSinger())
+          || (isVoiceSinger() && request.resource.data.pid != singerPid() && request.resource.data.pid != singerCaptain()))
         && voteId == request.resource.data.pid + '_' + request.auth.uid
         && request.resource.data.keys().hasOnly(['pid', 'uid', 'score', 'comment', 'at'])
         && request.resource.data.uid == request.auth.uid
@@ -157,16 +161,32 @@ service cloud.firestore {
     }
 
     // Singer sign-in: one doc per singer email, written by hosts. The singer can read their own.
+    // A team captain (a singer who isn't a teammate) adds their teammate by email from their sign-up form: a new doc
+    // { pid: "<captain's pid>tm…", first: '', last: '', captain }, or captain added to a singer the host had added.
+    // They can see whether that email is free or already theirs, and take their own teammate off again.
     match /voiceSingerAccess/{email} {
-      allow read: if isVoiceHost() || (signedInEmail() && request.auth.token.email.lower() == email);
+      allow read: if isVoiceHost() || (signedInEmail() && request.auth.token.email.lower() == email)
+        || (isCaptainSinger() && (resource == null || resource.data.get('captain', '') == singerPid()));
       allow write: if isVoiceHost();
+      allow create: if isCaptainSinger() && email != request.auth.token.email.lower()
+        && request.resource.data.keys().hasOnly(['pid', 'first', 'last', 'captain'])
+        && request.resource.data.captain == singerPid()
+        && request.resource.data.pid is string && request.resource.data.pid.matches(singerPid() + 'tm[a-z0-9]{1,8}')
+        && request.resource.data.first == '' && request.resource.data.last == '';
+      allow update: if isCaptainSinger() && email != request.auth.token.email.lower()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['captain'])
+        && resource.data.pid != singerPid()
+        && ((resource.data.get('captain', '') == '' && request.resource.data.get('captain', '') == singerPid())
+            || (resource.data.get('captain', '') == singerPid() && !('captain' in request.resource.data)));
+      allow delete: if isCaptainSinger() && resource.data.get('captain', '') == singerPid()
+        && resource.data.pid.matches(singerPid() + 'tm[a-z0-9]{1,8}');
     }
 
     // A singer's sign-up form answers, id = their performer id. Only hosts and that singer can see them.
     match /voiceSingers/{pid} {
       allow read: if isVoiceHost() || (isVoiceSinger() && singerPid() == pid);
       allow create, update: if isVoiceHost() || (isVoiceSinger() && singerPid() == pid
-        && request.resource.data.keys().hasOnly(['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'kfFound',
+        && request.resource.data.keys().hasOnly(['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'teammateEmail', 'prizeAgree', 'kfFound',
              'song', 'artist', 'karafun', 'key', 'tempo', 'trackLink', 'trackName', 'trackDb', 'about', 'timing', 'instagram', 'consentShare', 'consentRules',
              'pid', 'uid', 'loginEmail', 'photos', 'submittedAt', 'updatedAt'])
         && request.resource.data.pid == pid
@@ -181,6 +201,8 @@ service cloud.firestore {
         // Once they've agreed to sharing and the rules, they can't take it back themselves (they'd be out of the competition: hosts handle that)
         && (request.method == 'create' || resource.data.get('consentShare', false) != true || request.resource.data.get('consentShare', false) == true)
         && (request.method == 'create' || resource.data.get('consentRules', false) != true || request.resource.data.get('consentRules', false) == true)
+        // A teammate agrees that their team captain gets any prize
+        && (singerCaptain() == '' || request.resource.data.get('prizeAgree', false) == true)
         && (request.method == 'create' || singerCanChange()));
       allow delete: if isVoiceHost();
     }
