@@ -68,31 +68,31 @@ let timerOn = true; // host: the voting timer's ON/OFF switch (before voting ope
 localStorage.removeItem('voice-vote-seconds');
 
 // ---------------------------------------------------------------- helpers
-let noticeTimer = 0, noticeFade = null;
+let noticeTimer = 0;
 // A timed message fades out while the space it took closes up, so the page below glides up instead of jumping
-function fadeNotice() {
-  const n = $('notice');
-  if (n.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { notice(''); return; }
-  const cs = getComputedStyle(n);
-  noticeFade = n.animate([
-    { opacity: 1, height: `${n.offsetHeight}px`, marginTop: cs.marginTop, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom },
-    { opacity: 0, height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' },
-  ], { duration: 450, easing: 'ease-in-out', fill: 'forwards' });
-  n.style.overflow = 'hidden';
-  noticeFade.onfinish = () => { n.style.overflow = ''; noticeFade = null; notice(''); };
-  noticeFade.oncancel = () => { n.style.overflow = ''; };
-}
-// ttl: hide the message again after this many milliseconds (for "saved" confirmations)
+// Notifications drop in from the top of the screen, like the judges' "scoring locked" banner, and slide away again.
+// Without a time given they stay 5 seconds (errors 9); one with a button in it stays until it's replaced. Tap to dismiss.
+function fadeNotice() { notice(''); }
 function notice(html, kind = '', ttl = 0) {
   clearTimeout(noticeTimer);
-  noticeFade?.cancel(); noticeFade = null;
-  if (ttl && html) noticeTimer = setTimeout(fadeNotice, ttl);
   if (isQuotaError(html)) { html = esc(quotaMessage()); watchQuota(); }
-  $('notice').hidden = !html;
-  $('notice').className = 'notice ' + kind;
-  $('notice').innerHTML = html || '';
-  revealNotice($('notice'), html);
+  const n = $('notice');
+  if (!html) {
+    n.classList.remove('in'); n._shown = '';
+    noticeTimer = setTimeout(() => { if (!n.classList.contains('in')) { n.hidden = true; n.innerHTML = ''; } }, 450);
+    return;
+  }
+  const same = n._shown === html && n.classList.contains('in');
+  n._shown = html;
+  n.className = `toast ${kind}${same ? ' in' : ''}`;
+  n.innerHTML = html;
+  n.hidden = false;
+  if (!same) requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add('in')));
+  else if (navigator.userActivation?.isActive) { n.classList.remove('toast-nudge'); void n.offsetWidth; n.classList.add('toast-nudge'); } // the same message again after a click
+  const stay = ttl || (/<button/.test(html) ? 0 : kind === 'err' ? 9000 : 5000);
+  if (stay) noticeTimer = setTimeout(fadeNotice, stay);
 }
+$('notice').addEventListener('click', (e) => { if (!e.target.closest('button, a')) fadeNotice(); });
 // After a limit error, check once a minute whether Firebase answers again, then offer a reload (the page's live connections stopped at the error)
 let quotaWatch = 0;
 function watchQuota() {
@@ -105,17 +105,6 @@ function watchQuota() {
   }, 60000);
 }
 // A new message scrolls into view if it's off screen (it sits at the top of the page), with a quick pulse to catch the eye
-function revealNotice(n, html) {
-  // The same message again only counts right after a click or key press (Submit pressed twice), not a background redraw
-  const again = n._shown === html;
-  n._shown = html || '';
-  if (!html || (again && !navigator.userActivation?.isActive)) return;
-  requestAnimationFrame(() => {
-    const r = n.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > innerHeight) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
-    n.classList.remove('notice-pulse'); void n.offsetWidth; n.classList.add('notice-pulse');
-  });
-}
 const fail = (what) => (err) => notice(`${what}: ${esc(err.code || err.message)}`, 'err');
 // Only touch the DOM when the markup actually changed, so buttons aren't swapped out under someone's finger.
 function setHtml(el, html) {
