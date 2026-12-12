@@ -210,6 +210,7 @@ async function checkSoon(cond, msg, ms = 4000) {
   // Remove spammer: their vote shouldn't count
   host.on('dialog', (d) => d.accept());
   await host.click('button[data-tab=audience]'); await sleep(400);
+  await host.locator('.people li', { hasText: 'Spammer' }).locator('button[data-more]').click(); await sleep(200); // Remove and Block are in the ⋮ menu
   await host.locator('.people li', { hasText: 'Spammer' }).locator('button[data-remove]').click(); await sleep(1200);
   await host.click('button[data-tab=live]'); await sleep(400);
   await host.click('button[data-act=close]');
@@ -293,13 +294,14 @@ async function checkSoon(cond, msg, ms = 4000) {
   const rejoin = async () => {
     await fan3.reload(); await sleep(1000); await signIn(fan3, 'fan3@example.com'); await sleep(1200);
     await fan3.fill('#joinName', 'Spammer'); await fan3.fill('#joinCode', await curCode()); await fan3.click('#joinBtn'); await sleep(1500);
-    return !!(await host.$('.people li:has-text("Spammer") button[data-block]'));
+    return !!(await host.$('.people li:has-text("Spammer") button[data-more]'));
   };
   check(!(await host.$('.people li:has-text("Spammer")')), 'removed person is not in the audience list');
   check(!(await host.$('.blocked')), 'removing someone does not block them');
   check(await rejoin(), 'a removed person can check in again');
+  await host.locator('.people li', { hasText: 'Spammer' }).locator('button[data-more]').click(); await sleep(200);
   await host.locator('.people li', { hasText: 'Spammer' }).locator('button[data-block]').click(); await sleep(1500);
-  check(!(await host.$('.people li:has-text("Spammer") button[data-block]')), 'blocked person is checked out');
+  check(!(await host.$('.people li:has-text("Spammer") button[data-more]')), 'blocked person is checked out');
   check((await host.textContent('.blocked')).includes('Spammer') && (await host.textContent('.blocked')).includes('fan3@example.com'), 'blocked list shows their name and email');
   await host.screenshot({ path: `${OUT}/20-host-audience-blocked.png`, fullPage: true });
   check(!(await rejoin()), 'a blocked person cannot check in again');

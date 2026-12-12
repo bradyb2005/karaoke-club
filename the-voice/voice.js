@@ -256,6 +256,9 @@ function regionCode(place) {
   return regionCodes[last] || '';
 }
 const hasFlag = L.hasFlag;
+// A flag at the end never wraps onto a line of its own: it stays with the word before it ("AB 🇨🇦")
+const FLAG_END = /(\S+)\s+((?:[\u{1F1E6}-\u{1F1FF}]{2}|\u{1F3F4}[\u{E0060}-\u{E007F}]+))$/u;
+const keepFlag = (text) => { const m = String(text).match(FLAG_END); return m ? `${esc(text.slice(0, m.index))}<span class="nowrap">${esc(m[1])} ${m[2]}</span>` : esc(text); };
 function flagFor(place) {
   if (!place || hasFlag(place)) return '';
   const code = regionCode(place);
@@ -838,13 +841,22 @@ $('tab-results').addEventListener('click', (e) => {
 });
 
 // ---------------------------------------------------------------- host: Audience tab
-let audFilter = '';
+let audFilter = '', audSort = 'joined-desc', audMenu = null; // audMenu: whose ⋮ menu is open
+const audAvg = (uid) => { const mine = votes.filter((v) => v.uid === uid); return mine.length ? mine.reduce((s, v) => s + v.score, 0) / mine.length : null; };
 function renderAudience() {
   $('audCount').textContent = audience.length || '';
   const code = secret?.code || '';
   const list = audience
     .filter((a) => !audFilter || `${a.name} ${a.email}`.toLowerCase().includes(audFilter))
     .sort((a, b) => (b.joinedAt?.toMillis?.() || 0) - (a.joinedAt?.toMillis?.() || 0));
+  // Join number: 1 = the first to check in (of those still here)
+  const joinNo = new Map([...audience].sort((a, b) => (a.joinedAt?.toMillis?.() ?? Infinity) - (b.joinedAt?.toMillis?.() ?? Infinity)).map((a, i) => [a.id, i + 1]));
+  const avgOf = new Map(list.map((a) => [a.id, audAvg(a.id)]));
+  const byAvg = (dir) => (a, b) => (avgOf.get(a.id) == null) - (avgOf.get(b.id) == null) || dir * ((avgOf.get(a.id) ?? 0) - (avgOf.get(b.id) ?? 0)); // no votes go last
+  if (audSort === 'joined-asc') list.sort((a, b) => joinNo.get(a.id) - joinNo.get(b.id));
+  else if (audSort === 'joined-desc') list.sort((a, b) => joinNo.get(b.id) - joinNo.get(a.id));
+  else if (audSort === 'avg-desc') list.sort(byAvg(-1));
+  else if (audSort === 'avg-asc') list.sort(byAvg(1));
   const voteCount = (uid) => votes.filter((v) => v.uid === uid).length;
   const top = `<article class="card">
       <div class="code-row">
@@ -860,18 +872,27 @@ function renderAudience() {
       People who already checked in always stay in. The code only changes while this page or the big screen is open.</p>
       <p class="hint">Check-in link (it fills in the code): <a href="${esc(joinUrl(code))}" target="_blank">${esc(joinUrl(code))}</a></p>
     </article>`;
-  const body = `${list.length ? `<ul class="people">${list.map((a) => `<li>
-        <span class="who-name"><b>${esc(a.name)}</b> <span class="muted small">${esc(a.email)}</span></span>
+  const body = `${list.length ? `<ul class="people aud-people">${list.map((a) => `<li>
+        <span class="join-no muted small">#${joinNo.get(a.id)}</span>
+        <span class="who-name"><b>${esc(a.name)}</b><span class="muted small aud-email">${esc(a.email)}</span></span>
+        <span class="aud-avg" title="Their average vote">${avgOf.get(a.id) == null ? '<span class="muted">–</span>' : L.fmt(avgOf.get(a.id))}</span>
         <button class="btn sm ghost" data-votes="${a.id}" aria-expanded="${audOpen.has(a.id)}">${voteCount(a.id)} vote${voteCount(a.id) === 1 ? '' : 's'} ${audOpen.has(a.id) ? '▴' : '▾'}</button>
-        <span class="row-actions">
-          <button class="btn sm ghost" data-remove="${a.id}" title="Checks them out. They can check in again with the venue code.">Remove</button>
-          <button class="btn sm ghost danger" data-block="${a.id}" title="Checks them out and stops them checking in again">Block</button>
+        <span class="more-wrap">
+          <button class="btn sm ghost more-btn" data-more="${a.id}" aria-label="More for ${esc(a.name)}" aria-expanded="${audMenu === a.id}">⋮</button>
+          ${audMenu === a.id ? `<span class="more-menu" role="menu">
+            <button class="btn sm ghost" role="menuitem" data-remove="${a.id}" title="Checks them out. They can check in again with the venue code.">Remove</button>
+            <button class="btn sm ghost danger" role="menuitem" data-block="${a.id}" title="Checks them out and stops them checking in again">Block</button>
+          </span>` : ''}
         </span>${audOpen.has(a.id) ? audVotes(a.id) : ''}
       </li>`).join('')}</ul>` : `<p class="hint">${audience.length ? 'Nobody matches.' : 'Nobody has checked in yet.'}</p>`}
     ${blockedList()}`;
   if (!$('audTop')) {
     $('tab-audience').innerHTML = `<div id="audTop"></div><article class="card">
-      <div class="filter"><input id="audSearch" placeholder="Search by name or email" aria-label="Search audience by name or email"></div><div id="audBody"></div></article>`;
+      <div class="filter aud-filter"><input id="audSearch" placeholder="Search by name or email" aria-label="Search audience by name or email">
+        <select id="audSort" aria-label="Sort the audience">
+          <option value="joined-desc">Join # (newest first)</option><option value="joined-asc">Join # (first to join first)</option>
+          <option value="avg-desc">Average (highest first)</option><option value="avg-asc">Average (lowest first)</option>
+        </select></div><div id="audBody"></div></article>`;
   }
   setHtml($('audTop'), top);
   setHtml($('audBody'), body);
@@ -899,6 +920,9 @@ function blockedList() {
       <button class="btn sm ghost" data-unblock="${esc(uid)}">Unblock</button></li>`).join('')}</ul></div>`;
 }
 $('tab-audience').addEventListener('click', async (e) => {
+  const mb = e.target.closest('[data-more]');
+  if (mb) { audMenu = audMenu === mb.dataset.more ? null : mb.dataset.more; renderAudience(); return; }
+  if (audMenu && !e.target.closest('.more-menu')) { audMenu = null; renderAudience(); }
   const vb = e.target.closest('[data-votes]');
   if (vb) { const id = vb.dataset.votes; audOpen.has(id) ? audOpen.delete(id) : audOpen.add(id); renderAudience(); return; }
   if (e.target.id === 'newCode') rotateCode(true);
@@ -922,6 +946,7 @@ $('tab-audience').addEventListener('click', async (e) => {
   }
 });
 $('tab-audience').addEventListener('change', (e) => {
+  if (e.target.id === 'audSort') { audSort = e.target.value; renderAudience(); return; }
   if (e.target.id === 'joinToggle') setConfig({ joinOpen: e.target.checked });
   if (e.target.id === 'rotateToggle') {
     fs.setDoc(fs.doc(db, 'voice', 'secret'), { rotate: e.target.checked }, { merge: true }).catch(fail("Couldn't save"));
@@ -3463,7 +3488,7 @@ function singerSlide(cur, phase) {
       <div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(cur.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
       <div class="slide-info">
         <div class="slide-name" style="font-size:calc(${nameSize.toFixed(2)}vh * var(--name-fit, 1) * var(--fit))">${esc(cur.name)}</div>
-        <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span>- ${esc(text)}</span></li>`).join('')}</ul>
+        <ul>${lines.map(([icon, text]) => `<li>${ICON[icon]}<span class="dash">-</span><span>${keepFlag(text)}</span></li>`).join('')}</ul>
       </div>
     </div>
     <div class="slide-foot">${foot}</div>

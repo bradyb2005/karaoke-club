@@ -450,6 +450,9 @@ body.screen-mode { overflow: hidden; }
   text-shadow: 0 0 2vh rgba(255, 255, 255, .25); }
 .slide-info li + li { margin-top: .12em; }
 /* Long lines wrap; the icon stays beside the first line */
+/* The dash has its own column, so a wrapped line lines up with the text after it, not the dash */
+.slide-info li .dash { flex-shrink: 0; }
+.nowrap { white-space: nowrap; }
 .slide-info li svg { width: 1em; height: 1em; margin-top: .1em; flex-shrink: 0; fill: #fff; filter: drop-shadow(0 0 1vh rgba(255, 255, 255, .35)); }
 .slide-foot { min-height: 8vh; display: flex; align-items: center; justify-content: center; }
 .slide-follow { display: flex; align-items: baseline; gap: 1.6vh; font-family: 'Montserrat', sans-serif; font-size: 3.6vh; text-transform: uppercase;
@@ -1174,3 +1177,17 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .comment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .comment-list li { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(255, 255, 255, .04)); }
 .comment-list p { margin: 4px 0 0; white-space: pre-wrap; }
+
+/* Host: audience list. Join #, name over email, their average, votes, and a ⋮ menu with Remove / Block */
+.aud-filter { display: flex; gap: 8px; }
+.aud-filter input { flex: 1; min-width: 0; }
+.aud-filter select { flex: none; width: auto; max-width: 48%; }
+.aud-people .join-no { flex: none; min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.aud-people .who-name { display: flex; flex-direction: column; min-width: 0; }
+.aud-people .who-name b, .aud-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aud-avg { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
+.more-wrap { position: relative; flex: none; }
+.more-btn { font-size: 18px; line-height: 1; padding-left: 10px; padding-right: 10px; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: var(--card2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.more-menu .btn { white-space: nowrap; }
