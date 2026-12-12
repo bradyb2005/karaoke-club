@@ -1312,3 +1312,6 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* Results finale: the slide switch sits on its own line under Next and Back */
 .fin-row { flex-basis: 100%; margin-top: 4px; }
+
+/* Special thanks: the stomp ring can spread past the slide area to the screen edges (the page itself still never scrolls) */
+.finale-mode main:has(.fin-st) { overflow: visible; }
