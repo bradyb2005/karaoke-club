@@ -1305,9 +1305,9 @@ function renderSetup() {
       <div class="actions"><button class="btn sm" data-add="finThanks">+ Add a special thanks</button></div>
       <h4 class="sub-head">Winner's song</h4>
       <p class="hint">Plays on the big screen the moment 1st place is revealed (set its volume in Audio balance).</p>
-      <div class="actions">${secret?.winnerSong?.url ? `<span class="muted small">♪ ${esc(secret.winnerSong.name || 'Song uploaded')}</span>` : '<span class="muted small">No song yet.</span>'}
-        <button class="btn sm" data-setup="winner-song"${winnerUp ? ' disabled' : ''}>${winnerUp ? `Uploading… ${winnerUp}` : secret?.winnerSong?.url ? 'Replace the song' : 'Upload a song'}</button>
-        ${secret?.winnerSong?.url ? '<button class="btn sm ghost" data-setup="winner-song-del">Remove</button>' : ''}</div>
+      <div class="actions">${secret?.winnerSong?.url ? `<span class="muted small">♪ ${esc(secret.winnerSong.name || 'Song uploaded')}</span>` : '<span class="muted small">♪ Celebration (built in)</span>'}
+        <button class="btn sm" data-setup="winner-song"${winnerUp ? ' disabled' : ''}>${winnerUp ? `Uploading… ${winnerUp}` : secret?.winnerSong?.url ? 'Replace the song' : 'Use a different song'}</button>
+        ${secret?.winnerSong?.url ? '<button class="btn sm ghost" data-setup="winner-song-del">Back to Celebration</button>' : ''}</div>
     </article>
     <article class="card">
       <h3>Singer sign-up form</h3>
@@ -1426,7 +1426,7 @@ onSetup('click', async (e) => {
   else if (t.dataset.setup === 'import') openImport();
   else if (t.dataset.setup === 'winner-song') winnerInput.click();
   else if (t.dataset.setup === 'winner-song-del') {
-    if (confirm("Remove the winner's song?")) fs.setDoc(fs.doc(db, 'voice', 'secret'), { winnerSong: fs.deleteField() }, { merge: true }).catch(fail("Couldn't remove it"));
+    if (confirm("Go back to the built-in Celebration?")) fs.setDoc(fs.doc(db, 'voice', 'secret'), { winnerSong: fs.deleteField() }, { merge: true }).catch(fail("Couldn't remove it"));
   }
   else if (t.dataset.setup === 'form-preview') { formPreview = true; $('sform')._for = null; for (const k of Object.keys(myPhotos)) delete myPhotos[k]; render(); scrollTo(0, 0); }
   else if (t.id === 'resetAll') resetAll();
@@ -2188,7 +2188,7 @@ function renderHost() {
 // ---------------------------------------------------------------- audio balance (host)
 function audioClips() {
   const out = [{ key: 'intermission', src: INTERMISSION_SRC, name: 'Intermission sound', group: 'Sounds' }];
-  if (secret?.winnerSong?.url) out.push({ key: 'winner', src: secret.winnerSong.url, name: "Winner's song", sub: secret.winnerSong.name || '', group: 'Sounds' });
+  out.push({ key: 'winner', src: winnerSrc(), name: "Winner's song", sub: secret?.winnerSong?.name || 'Celebration (built in)', group: 'Sounds' });
   for (const j of judgeList()) { const c = photo(`${j.id}-walkon`); if (c) out.push({ key: `walkon:${j.id}`, src: c, name: j.name, group: 'Judges\' walk-on clips' }); }
   for (const p of performers()) {
     const d = singerDetails[p.id];
@@ -3873,12 +3873,15 @@ function maybeWalkon() {
   walkonPlayer.src = clip; walkonPlayer.volume = volumeFor(`walkon:${key}`, clip); walkonPlayer.currentTime = 0; walkonPlayer.play().catch(() => {});
 }
 // The winner's song starts the moment 1st place is revealed, and stops if the host steps back before it
+// The built-in song (sounds/Celebration.mp3) unless a different one is uploaded in Setup
+const WINNER_SRC = 'sounds/Celebration.mp3';
+const winnerSrc = () => secret?.winnerSong?.url || WINNER_SRC;
 const winnerPlayer = new Audio();
 winnerPlayer.preload = 'auto';
 let lastWinner;
 function maybeWinnerSong() {
   if (!SCREEN || !isOwner()) return;
-  const url = secret?.winnerSong?.url || '';
+  const url = winnerSrc();
   if (url && winnerPlayer.dataset.src !== url) { winnerPlayer.dataset.src = url; winnerPlayer.src = url; measureSrc(url); }
   const steps = inFinale() ? finaleSteps() : [], i = steps.indexOf('p1');
   const revealed = i >= 0 && ((live.step || 0) > i || ((live.step || 0) === i && (live.shown || 0) > 0));
