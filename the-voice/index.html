@@ -8,13 +8,12 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
-  // Brave on iPhone sometimes comes back from a pull-to-refresh with the safe-area insets read as 0, so the top of the page
-  // sits under the Dynamic Island. Setting the viewport again makes WebKit work the insets out afresh.
+  // Brave on iPhone: after a pull-to-refresh the page can stay stuck a little too high (its top under the Dynamic Island)
+  // until something scrolls it. A 1px scroll and back, once it has loaded, puts it where it belongs.
   (() => {
-    const m = document.querySelector('meta[name=viewport]'), c = m.content;
-    const nudge = () => { m.content = c.replace(', viewport-fit=cover', ''); requestAnimationFrame(() => { m.content = c; }); };
-    addEventListener('pageshow', () => setTimeout(nudge, 50));
-    addEventListener('load', () => setTimeout(nudge, 300));
+    const nudge = () => { if (scrollY > 0) return; scrollTo(0, 1); requestAnimationFrame(() => scrollTo(0, 0)); };
+    addEventListener('pageshow', () => setTimeout(nudge, 100));
+    addEventListener('load', () => { setTimeout(nudge, 400); setTimeout(nudge, 1200); });
   })();
 </script>
 <title>The Voice UBCO 2027 | Live Voting</title>
@@ -131,6 +130,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=149"></script>
+<script type="module" src="voice.js?v=150"></script>
 </body>
 </html>
