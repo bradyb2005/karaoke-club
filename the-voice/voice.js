@@ -3652,7 +3652,7 @@ function singersSlide(foot) {
     ${foot || `<div class="slide-foot">${followFoot()}</div>`}
   </div>`;
 }
-// Photos go in tightly packed rows along the top and bottom (one, two or three deep), with a column down each side only
+// Photos go in tightly packed rows along the top and bottom (one, two or three deep; two rows nest like a honeycomb), with a column down each side only
 // when there are lots of singers, in running order clockwise from the top left. The title fills the middle and always
 // keeps a good share of the screen. The biggest photo size that still fits everyone wins.
 function layoutSingers() {
@@ -3662,7 +3662,7 @@ function layoutSingers() {
   const W = ring.clientWidth, H = ring.clientHeight;
   if (!n || !W || !H) return;
   const GAP = 0.06; // space between photos, as a share of a photo
-  const MIN_H = H * 0.32, MIN_W = W * 0.55; // the title's room in the middle
+  const MIN_H = H * 0.26, MIN_W = W * 0.55; // the title's room in the middle
   // On the pre-show slides the QR corner sits over the top-right: top rows that reach it stop short of it
   const box = document.querySelector('#screen .cyc-join'), rr = ring.getBoundingClientRect(), br = box?.getBoundingClientRect();
   const cutX = br ? Math.max(0, rr.right - br.left) : 0, cutY = br ? Math.max(0, br.bottom - rr.top) : 0;
@@ -3670,35 +3670,38 @@ function layoutSingers() {
   for (let d = Math.min(H * 0.3, W * 0.2); d > 8 && !best; d *= 0.98) {
     const step = d * (1 + GAP), fits = (w) => Math.max(0, Math.floor((w + d * GAP) / step));
     for (let k = 1; k <= 3 && !best; k++) {
-      const ih = H - 2 * k * step;
+      // Two rows sit staggered by half a photo, so they nest closer together (a honeycomb); three are stacked straight
+      const vs = k === 2 ? step * 0.866 : step, band = d + (k - 1) * vs, ih = H - 2 * band;
       if (ih < MIN_H) break;
-      // Each row: its y, how wide it can be, how many fit
-      const rows = [];
-      for (let j = 0; j < k; j++) { const y = d / 2 + j * step, w = cutX && y - d / 2 < cutY ? W - cutX - d * GAP : W; rows.push({ y, w, cap: fits(w) }); }
-      for (let j = k - 1; j >= 0; j--) rows.push({ y: H - d / 2 - j * step, w: W, cap: fits(W), bottom: true });
+      // Each row: its y, how wide it can be, how many fit (a honeycomb row is half a photo shorter, for the stagger)
+      const hex = k === 2 ? step / 2 : 0, rows = [];
+      for (let j = 0; j < k; j++) { const y = d / 2 + j * vs, w = (cutX && y - d / 2 < cutY ? W - cutX - d * GAP : W) - hex; rows.push({ y, w, cap: fits(w) }); }
+      for (let j = k - 1; j >= 0; j--) rows.push({ y: H - d / 2 - j * vs, w: W - hex, cap: fits(W - hex), bottom: true });
       for (const sides of [false, true]) {
         if (sides && W - 2 * step < MIN_W) continue;
         const down = sides ? fits(ih) : 0, cap = rows.reduce((t, r) => t + r.cap, 0) + 2 * down;
-        if (cap >= n && rows.every((r) => r.cap >= 1)) { best = { d, step, k, rows, down, sides }; break; }
+        if (cap >= n && rows.every((r) => r.cap >= 1)) { best = { d, step, k, band, hex, rows, down, sides }; break; }
       }
     }
   }
   if (!best) return;
-  const { d, step, k, rows, down } = best, r = d / 2;
+  const { d, step, band, hex, rows, down } = best, r = d / 2;
   // Side columns take a share in proportion to their room; the rest are shared evenly between the rows
   const rowCap = rows.reduce((t, x) => t + x.cap, 0);
   let perSide = down ? Math.min(down, Math.max(1, Math.round((n * down) / (rowCap + 2 * down)))) : 0;
   while (n - 2 * perSide > rowCap && perSide < down) perSide++;
   let left = n - 2 * perSide;
   rows.forEach((x, i) => { const m = Math.min(x.cap, Math.ceil(left / (rows.length - i))); x.m = m; left -= m; });
+  // Honeycomb: two rows with the same count shift a quarter photo each way, so each photo sits between two in the other row
+  if (hex) for (const pair of [rows.slice(0, 2), rows.slice(2, 4)]) if (pair[0].m === pair[1].m) { pair[0].dx = -hex / 2; pair[1].dx = hex / 2; }
   // Packed side by side and centred in the room each row has
-  const packed = (m, from, to) => { const mid = (from + to) / 2; return Array.from({ length: m }, (_, i) => mid + (i - (m - 1) / 2) * step); };
+  const packed = (m, from, to, dx = 0) => { const mid = (from + to + hex) / 2 + dx; return Array.from({ length: m }, (_, i) => mid + (i - (m - 1) / 2) * step); };
   const top = rows.filter((x) => !x.bottom), bottom = rows.filter((x) => x.bottom);
   const spots = [];
-  for (const x of top) for (const cx of packed(x.m, 0, x.w)) spots.push([cx, x.y]);
-  const colY = packed(perSide, k * step, H - k * step);
+  for (const x of top) for (const cx of packed(x.m, 0, x.w, x.dx)) spots.push([cx, x.y]);
+  const colY = Array.from({ length: perSide }, (_, i) => H / 2 + (i - (perSide - 1) / 2) * step);
   for (const y of colY) spots.push([W - r, y]);
-  for (const x of [...bottom].reverse()) for (const cx of packed(x.m, 0, x.w).reverse()) spots.push([cx, x.y]);
+  for (const x of [...bottom].reverse()) for (const cx of packed(x.m, 0, x.w, x.dx).reverse()) spots.push([cx, x.y]);
   for (const y of [...colY].reverse()) spots.push([r, y]);
   pics.forEach((p, i) => {
     const [x, y] = spots[i] || [-d, -d];
@@ -3706,7 +3709,7 @@ function layoutSingers() {
   });
   // The title fills the space in the middle
   const title = ring.querySelector('.sing-title');
-  const padY = k * step + d * 0.08, padX = perSide ? step + d * 0.12 : d * 0.12;
+  const padY = band + d * 0.14, padX = perSide ? step + d * 0.12 : d * 0.12;
   const innerW = W - 2 * padX, innerH = H - 2 * padY;
   title.style.inset = `${padY}px ${padX}px`;
   let fs = Math.min(innerH / 2.4, innerW / 6, H * 0.2);
