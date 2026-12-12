@@ -45,6 +45,8 @@ function photoHtml(m) {
 function render() {
   if (!loaded) return;
   section.hidden = !team.length && !isOwner();
+  const nav = document.getElementById('navTeam');
+  if (nav) nav.hidden = section.hidden;
   section.classList.toggle('editing', editing);
   tools.innerHTML = isOwner()
     ? (editing

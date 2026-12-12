@@ -248,6 +248,7 @@
     <a class="brand" href="./"><img src="img/kc-line.png" alt="SUO Karaoke Club" width="640" height="132"></a>
     <div class="links">
       <a href="#about">About</a>
+      <a href="#team" id="navTeam" hidden>Our Team</a>
       <a href="#events">Events</a>
       <a class="wide" href="https://www.instagram.com/karaokeclub_suo/">Instagram</a>
     </div>
@@ -363,11 +364,11 @@
     if ('ResizeObserver' in window) {
       var lastH = 0;
       new ResizeObserver(function () {
-        var h = document.querySelector('.wrap').offsetHeight;
+        var h = document.body.offsetHeight;
         if (Math.abs(h - lastH) < 2) return;
         lastH = h;
         clearTimeout(t); t = setTimeout(draw, 100);
-      }).observe(document.querySelector('.wrap'));
+      }).observe(document.body);
     }
   })();
 
@@ -407,6 +408,6 @@
     items.forEach(function (el) { io.observe(el); });
   })();
 </script>
-<script type="module" src="assets/team.js?v=5"></script>
+<script type="module" src="assets/team.js?v=6"></script>
 </body>
 </html>
