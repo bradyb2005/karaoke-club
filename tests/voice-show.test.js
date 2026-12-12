@@ -341,3 +341,21 @@ test('backup: timestamps survive a round trip through JSON', () => {
   assert.deepEqual(back, { at: { ms: 1700000000000 }, list: [{ when: { ms: 5 } }], name: 'A', n: 3, none: null });
   assert.ok(!L.BACKUP_RESTORE.includes('voiceVotes'), 'votes are never written back');
 });
+
+test('singerRings: bigger photos than rows, mirrored both ways, inner photos on top', () => {
+  for (const [W, H] of [[1766, 600], [1472, 690], [1180, 560]]) {
+    for (const n of [10, 16, 24, 31, 32, 40]) {
+      const s = L.singerRings(n, W, H);
+      assert.equal(s.spots.length, n, `${n} singers placed`);
+      const has = (x, y) => s.spots.some(([a, b]) => Math.abs(a - x) < 0.01 && Math.abs(b - y) < 0.01);
+      for (const [x, y] of s.spots) {
+        assert.ok(has(W - x, y) && has(x, H - y), `${n} at ${W}x${H}: mirrored`);
+        assert.ok(x - s.d / 2 >= -0.5 && x + s.d / 2 <= W + 0.5 && y - s.d / 2 >= -0.5 && y + s.d / 2 <= H + 0.5, 'inside the box');
+      }
+      // Along the middle line, the photo nearest the centre belongs to the innermost ring: the top layer
+      const mid = s.spots.filter((p) => Math.abs(p[1] - H / 2) < 1).reduce((m, p) => (Math.abs(p[0] - W / 2) < Math.abs(m[0] - W / 2) ? p : m));
+      assert.equal(mid[2], Math.max(...s.spots.map((p) => p[2])), 'inner photos are on the top layer');
+    }
+  }
+  assert.ok(L.singerRings(32, 1766, 600).d > L.singerShape(32, 1766, 600).d * 1.1, '32 singers: bigger than in rows');
+});

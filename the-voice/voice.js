@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=7';
+import * as L from './show-logic.js?v=11';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -3365,8 +3365,8 @@ function cycleSlide(id) {
   const foot = cycleFoot();
   if (id === 'welcome') {
     const sm = showMs();
-    // The countdown looks just like the one along the bottom of the other slides
-    const cd = sm && !showStarted();
+    // The countdown looks just like the one along the bottom of the other slides, and like it turns into "Starting shortly!"
+    const cd = !!sm;
     const line = cd ? `<span class="cd-text">${sm > Date.now() ? 'Starts in: <b class="cd-time" data-show-cd></b>' : 'Starting shortly!'}</span>`
       : config.joinOpen ? 'Scan to check in and vote for your favourite singers.' : upNextText();
     return `<div class="screen-center"><p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p><h1 class="screen-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
@@ -3438,18 +3438,19 @@ function fitCycle() {
     let f = parseFloat(getComputedStyle(pt).fontSize);
     for (let k = 0; k < 30 && pt.scrollWidth > pt.clientWidth + 1; k++) { f *= 0.95; pt.style.fontSize = `${f}px`; }
   }
-  // Singer photos: a symmetrical shape (see L.singerShape), as big as fits
+  // Singer photos: a symmetrical shape, as big as fits. From 10 singers, nested rings that overlap a little (L.singerRings);
+  // fewer than that, centred rows (L.singerShape). Photos nearer the middle sit on top.
   const g = el.querySelector('.sing-grid');
   if (g) {
     const slide = g.parentElement, cs = getComputedStyle(slide);
     const H = slide.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (slide.querySelector('.cyc-head')?.offsetHeight || 0)
       - (slide.querySelector('.slide-foot')?.offsetHeight || 0) - parseFloat(getComputedStyle(g).marginTop) - 8;
     const items = [...g.children], W = g.clientWidth;
-    const shape = L.singerShape(items.length, W, H);
+    const shape = (items.length >= 10 && L.singerRings(items.length, W, H)) || L.singerShape(items.length, W, H);
     if (shape) {
       g.style.height = `${H}px`;
       g.style.setProperty('--d', `${Math.floor(shape.d)}px`);
-      shape.spots.forEach(([x, y], i) => Object.assign(items[i].style, { left: `${x - shape.d / 2}px`, top: `${y - shape.d / 2}px` }));
+      shape.spots.forEach(([x, y, layer], i) => Object.assign(items[i].style, { left: `${x - shape.d / 2}px`, top: `${y - shape.d / 2}px`, zIndex: layer || '' }));
     }
   }
 }

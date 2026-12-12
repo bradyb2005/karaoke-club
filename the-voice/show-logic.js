@@ -264,3 +264,73 @@ export function fromBackup(v, ts) {
 // the rules let nobody (the host included) write real ones on someone else's behalf.
 export const BACKUP_RESTORE = ['voicePhotos', 'voiceSingerAccess', 'voiceSingers', 'voiceSingerPhotos'];
 export const BACKUP_RECORD = ['voiceVotes', 'voiceJudgeScores', 'voiceAudience', 'voiceNotes'];
+
+// Pre-show singers slide from 10 singers up: nested racetrack rings (one filling the space, smaller ones inside,
+// a short line through the middle once they get too flat). Mirrored left-right and top-bottom; neighbours overlap a
+// little (centres `spacing` photos apart). Returns { d, spots: [[x, y, layer]] } inside W × H; inner rings get the
+// higher layer so they sit on top. Null if nothing fits.
+export function singerRings(n, W, H, spacing = 0.9) {
+  if (!n || W <= 0 || H <= 0) return null;
+  for (let d = Math.min(H * 0.45, W * 0.3); d > 8; d *= 0.985) {
+    const step = d * spacing, A = W / 2 - d / 2, B = H / 2 - d / 2;
+    if (B < 0) continue;
+    const parts = [];
+    for (let i = 0; ; i++) {
+      const a = A - i * step, b = B - i * step;
+      if (a < 0) break;
+      if (b <= step * 0.5) { // too flat for a ring: a line through the middle, if there's room between the rings
+        if (b >= -step * 0.1) parts.push({ line: true, a, cap: a < step * 0.5 ? 1 : Math.floor((2 * a) / step) + 1 });
+        break;
+      }
+      const r = Math.min(a, b), per = 4 * (a - r) + 4 * (b - r) + 2 * Math.PI * r; // a racetrack: straight sides, round ends
+      const cap = Math.floor(per / step / 2) * 2;
+      if (cap < 4) break;
+      parts.push({ a, b, per, cap });
+    }
+    let line = parts.find((p) => p.line);
+    const inner = parts.filter((p) => !p.line).at(-1);
+    if (n % 2 && !line) { // an odd count needs a photo in the very middle
+      if (!inner || inner.b < step * 0.95) continue;
+      line = { line: true, a: 0, cap: 1 }; parts.push(line);
+    }
+    parts.forEach((p) => { p.count = p.cap; });
+    let extra = parts.reduce((s, p) => s + p.cap, 0) - n;
+    if (extra < 0) continue;
+    // Too many places: take them from wherever photos are packed tightest, so every ring loosens evenly
+    let ok = true;
+    while (extra > 0) {
+      const dense = (p) => (p.line ? p.count / (2 * p.a + step) : p.count / p.per);
+      const can = parts.filter((p) => (p.line ? p.count > 0 : extra >= 2 && p.count >= 6));
+      if (!can.length) { ok = false; break; }
+      const p = can.sort((x, y) => dense(y) - dense(x))[0];
+      const take = p.line ? 1 : 2;
+      p.count -= take; extra -= take;
+    }
+    if (!ok) continue;
+    const spots = [], cx = W / 2, cy = H / 2;
+    parts.forEach((p, ring) => {
+      const layer = ring + 1; // parts run outside in
+      if (p.line) {
+        const c = p.count;
+        for (let j = 0; j < c; j++) spots.push([cx + (c === 1 ? 0 : -p.a + (2 * p.a * j) / (c - 1)), cy, layer]);
+        return;
+      }
+      // Equal steps along the racetrack, built from one quarter (up the right side, round the corner, along the top)
+      // and mirrored, so the shape is exactly symmetrical. Each ring is the one outside it moved in by one step all round.
+      const r = Math.min(p.a, p.b), sy = p.b - r, sx = p.a - r, arc = (Math.PI / 2) * r, Q = sy + arc + sx, L = 4 * Q;
+      const at = (u) => {
+        if (u <= sy) return [p.a, u];
+        if (u <= sy + arc) { const t = (u - sy) / r; return [sx + r * Math.cos(t), sy + r * Math.sin(t)]; }
+        return [Math.max(0, sx - (u - sy - arc)), p.b];
+      };
+      for (let k = 0; k < p.count; k++) {
+        const s = (k * L) / p.count, q = Math.min(3, Math.floor(s / Q + 1e-9));
+        let u = s - q * Q; if (q % 2) u = Q - u;
+        const [x, y] = at(Math.min(Q, Math.max(0, u)));
+        spots.push([cx + (q === 1 || q === 2 ? -x : x), cy + (q >= 2 ? y : -y), layer]);
+      }
+    });
+    return { d, spots };
+  }
+  return null;
+}
