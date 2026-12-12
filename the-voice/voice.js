@@ -2247,11 +2247,16 @@ function renderAudio() {
       <div class="aud-name"><b>${esc(c.name)}</b>${c.sub ? ` <span class="muted small">${esc(c.sub)}</span>` : ''}<div class="small">${lvText(c)}</div></div>
       <button class="btn sm" data-preview="${esc(c.key)}" aria-label="Play ${esc(c.name)} here">${previewKey === c.key && !previewPlayer.paused ? '⏸' : '▶'}</button>
       <input type="range" min="0" max="200" step="1" value="${Math.round(manualVol(c.key) * 100)}" data-vol="${esc(c.key)}" aria-label="${esc(c.name)} volume">
-      <output class="aud-pct">${Math.round(manualVol(c.key) * 100)}%</output></li>`).join('')}</ul>`).join('')}
+      <output class="aud-pct">${Math.round(manualVol(c.key) * 100)}%</output>${previewKey === c.key ? apBar(c) : ''}</li>`).join('')}</ul>`).join('')}
     ${clips.some((c) => c.track) ? '' : '<p class="muted small">Singers\' backing tracks show up here once they upload one on their sign-up form.</p>'}
   </article>`);
 }
 $('tab-audio').addEventListener('input', (e) => {
+  if (e.target.matches('[data-ap-seek]')) { // scrubbing
+    const d = previewPlayer.duration;
+    if (Number.isFinite(d)) { previewPlayer.currentTime = (e.target.value / 1000) * d; apUpdate(true); }
+    return;
+  }
   const r = e.target.closest('input[data-vol]');
   if (!r) return;
   r.nextElementSibling.textContent = `${r.value}%`;
@@ -2271,6 +2276,7 @@ $('tab-audio').addEventListener('click', async (e) => {
   if (!c) return;
   if (b.dataset.preview) {
     if (previewKey === c.key && !previewPlayer.paused) previewPlayer.pause();
+    else if (previewKey === c.key && !previewPlayer.ended && previewPlayer.currentTime > 0) previewPlayer.play().catch(() => {}); // carry on from where it was
     else { previewKey = c.key; previewPlayer.src = c.src; setVol(previewPlayer, volumeFor(c.key, c.src)); previewPlayer.currentTime = 0; previewPlayer.play().catch(() => {}); }
     $('tab-audio')._html = null; renderAudio();
   } else if (b.dataset.measure) {
@@ -2282,6 +2288,27 @@ $('tab-audio').addEventListener('click', async (e) => {
   }
 });
 previewPlayer.addEventListener('ended', () => { $('tab-audio')._html = null; renderAudio(); });
+// The preview's play bar: what's playing, where it's up to, and a slider to scrub through it
+const apTime = (t) => (Number.isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '–:––');
+function apBar(c) {
+  return `<div class="ap-bar"><div class="ap-info"><b>${esc(c.name)}</b>${c.sub ? ` · <span>${esc(c.sub)}</span>` : ''} <span class="muted" data-ap-len>${apTime(previewPlayer.duration)}</span></div>
+    <div class="ap-row"><span class="ap-t" data-ap-cur>${apTime(previewPlayer.currentTime)}</span>
+    <input type="range" class="ap-seek" data-ap-seek min="0" max="1000" step="1" value="${previewPlayer.duration > 0 ? Math.round((previewPlayer.currentTime / previewPlayer.duration) * 1000) : 0}" aria-label="Scrub through ${esc(c.name)}">
+    <span class="ap-t" data-ap-dur>${apTime(previewPlayer.duration)}</span></div></div>`;
+}
+function apUpdate(scrubbing = false) {
+  const el = $('tab-audio');
+  const seek = el?.querySelector('[data-ap-seek]');
+  if (!seek) return;
+  const d = previewPlayer.duration, t = previewPlayer.currentTime;
+  if (!scrubbing && document.activeElement !== seek && Number.isFinite(d) && d > 0) seek.value = String(Math.round((t / d) * 1000));
+  seek.style.setProperty('--p', `${Number.isFinite(d) && d > 0 ? (t / d) * 100 : 0}%`);
+  el.querySelector('[data-ap-cur]').textContent = apTime(t);
+  for (const x of el.querySelectorAll('[data-ap-dur], [data-ap-len]')) x.textContent = apTime(d);
+}
+for (const ev of ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) previewPlayer.addEventListener(ev, () => apUpdate());
+// After a scrub, the slider follows the song again
+$('tab-audio').addEventListener('change', (e) => { if (e.target.matches('[data-ap-seek]')) e.target.blur(); });
 
 // ---------------------------------------------------------------- judges
 // Scores are picked on a sideways wheel (swipe or scroll it, like the iPhone time picker turned on its side),
