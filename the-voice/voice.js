@@ -856,6 +856,7 @@ $('tab-live').addEventListener('change', (e) => {
 // ---------------------------------------------------------------- host: Results tab
 // Results: sorted by any column (click a heading; again to flip). # is the running-order number, not the placing.
 let resSort = { col: 'final', dir: -1 };
+const perfOpen = new Set(); // phones: performer rows opened up to edit
 function renderResults() {
   const val = (r) => (resSort.col === 'num' ? perfNumber(r.p.id) : resSort.col === 'name' ? r.p.name.toLowerCase() : resSort.col === 'final' ? r.s.final
     : resSort.col === 'aud' ? r.s.audienceAvg : r.s.judges[Number(resSort.col.slice(1))]?.score);
@@ -1199,9 +1200,10 @@ function renderSetup() {
       <p class="hint">Tap <b>+ Photo</b> to add a picture. Photos save right away and show on the big screen, on phones and for the judges.
         Add a singer's Google email and they can sign in, fill in the sign-up form and vote on the other singers. <b>✓ Details</b> shows what they filled in.</p>
       ${singerAccessErr ? `<p class="notice">Singer emails can't load (${esc(singerAccessErr)}). Have the new Firestore rules been published?</p>` : ''}
-      <ol class="edit-list perf-list">${draft.performers.map((p, i) => `<li data-row="${i}">
+      <ol class="edit-list perf-list">${draft.performers.map((p, i) => `<li data-row="${i}"${perfOpen.has(p.id) ? ' class="open"' : ''}>
         <button class="drag-handle" data-drag="${i}" data-kind="performers" title="Drag to reorder (or use the arrow keys)" aria-label="Move ${esc(p.name || 'performer')}: drag, or press the up and down arrow keys">${GRIP}</button>
         <span class="order-num" aria-hidden="true">${i + 1}</span>
+        <span class="perf-sum"><button class="perf-sum-name" data-perf-open="${esc(p.id)}" aria-expanded="${perfOpen.has(p.id)}">${esc([p.first, p.last].filter(Boolean).join(' ') || p.name || 'New performer')} <span aria-hidden="true">${perfOpen.has(p.id) ? '▴' : '▾'}</span></button>${detailsChip(p)}</span>
         <span class="photo-slot"><button class="photo-btn" data-photo="${p.id}" title="${photo(p.id) ? 'Change photo' : 'Add a photo'}">${photo(p.id) ? `<img src="${photo(p.id)}" alt="">` : '<span>+ Photo</span>'}</button>${photo(p.id) ? `<button class="photo-del" data-photo-del="${p.id}" title="Remove photo" aria-label="Remove photo">✕</button>` : ''}</span>
         <div class="perf-fields">
           <div class="perf-line">
@@ -1396,6 +1398,7 @@ onSetup('click', async (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   if (t.dataset.flagPick) { openFlagPicker(t, Number(t.dataset.flagPick)); return; }
+  if (t.dataset.perfOpen) { const id = t.dataset.perfOpen; perfOpen.has(id) ? perfOpen.delete(id) : perfOpen.add(id); redrawSetup(); return; }
   if (t.dataset.photo) { pickPhoto(t.dataset.photo); return; }
   if (t.dataset.walkon) { walkonFor = t.dataset.walkon; walkonInput.value = ''; walkonInput.click(); return; }
   if (t.dataset.walkonPlay) { playWalkon(t.dataset.walkonPlay); return; }

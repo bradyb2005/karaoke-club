@@ -880,7 +880,15 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
   .perf-line { flex-wrap: wrap; }
   .perf-line > input { flex-basis: 40%; }
   .perf-line > .perf-email { flex-basis: 100%; }
+  /* Closed rows are one line: grip, number, name, details, delete. Tap the name to open the rest */
+  .perf-list:not(.judges) .perf-sum { display: flex; }
+  .perf-list:not(.judges) li:not(.open) > .photo-slot, .perf-list:not(.judges) li:not(.open) > .perf-fields { display: none; }
+  .perf-list:not(.judges) li.open .perf-line > .details-btn, .perf-list:not(.judges) li.open .perf-line > .details-chip { display: none; } /* already in the top line */
 }
+.perf-sum { display: none; flex: 1; min-width: 0; align-items: center; gap: 8px; }
+.perf-sum-name { all: unset; cursor: pointer; flex: 1; min-width: 0; font-weight: 700; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-sum-name span { color: var(--muted); font-size: 12px; }
+.perf-sum-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
 /* Host's view of a singer's answers */
 /* Title and buttons stay put; only the answers scroll (so Close / Edit details never need scrolling to on a phone) */
 .details-box { width: min(880px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
