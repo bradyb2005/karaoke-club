@@ -331,3 +331,13 @@ test('singerShape: symmetrical rows that use the width, every singer placed once
   assert.deepEqual(L.singerShape(32, 1766, 600).rows, [11, 10, 11], '32 singers: about 10 a row, offset');
   assert.equal(L.singerShape(0, 100, 100), null);
 });
+
+test('backup: timestamps survive a round trip through JSON', () => {
+  const ts = (ms) => ({ toMillis: () => ms, ms });
+  const doc = { at: ts(1700000000000), list: [{ when: ts(5) }], name: 'A', n: 3, none: null };
+  const json = JSON.parse(JSON.stringify(L.toBackup(doc)));
+  assert.deepEqual(json, { at: { $ts: 1700000000000 }, list: [{ when: { $ts: 5 } }], name: 'A', n: 3, none: null });
+  const back = L.fromBackup(json, (ms) => ({ ms }));
+  assert.deepEqual(back, { at: { ms: 1700000000000 }, list: [{ when: { ms: 5 } }], name: 'A', n: 3, none: null });
+  assert.ok(!L.BACKUP_RESTORE.includes('voiceVotes'), 'votes are never written back');
+});

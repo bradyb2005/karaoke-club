@@ -241,3 +241,26 @@ export function singerShape(n, W, H, gap = 0.16) {
   });
   return { d, rows, spots };
 }
+
+// Backup file: Firestore timestamps become { $ts: milliseconds } so the JSON can be read back exactly
+export function toBackup(v) {
+  if (v && typeof v === 'object') {
+    if (typeof v.toMillis === 'function') return { $ts: v.toMillis() };
+    if (Array.isArray(v)) return v.map(toBackup);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toBackup(x)]));
+  }
+  return v;
+}
+export function fromBackup(v, ts) {
+  if (v && typeof v === 'object') {
+    if (Array.isArray(v)) return v.map((x) => fromBackup(x, ts));
+    const keys = Object.keys(v);
+    if (keys.length === 1 && keys[0] === '$ts' && typeof v.$ts === 'number') return ts(v.$ts);
+    return Object.fromEntries(keys.map((k) => [k, fromBackup(v[k], ts)]));
+  }
+  return v;
+}
+// What a restore writes back. Votes, judge scores and check-ins are kept in the file as a record only:
+// the rules let nobody (the host included) write real ones on someone else's behalf.
+export const BACKUP_RESTORE = ['voicePhotos', 'voiceSingerAccess', 'voiceSingers', 'voiceSingerPhotos'];
+export const BACKUP_RECORD = ['voiceVotes', 'voiceJudgeScores', 'voiceAudience', 'voiceNotes'];

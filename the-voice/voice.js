@@ -29,7 +29,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=4';
+import * as L from './show-logic.js?v=5';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl } from './form-logic.js?v=3';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -1149,6 +1149,14 @@ function renderSetup() {
       <p class="hint">Leave that window open during the show. The first time, macOS asks to let Terminal control Music (click OK), and the browser may ask to allow access to your local network or apps on this device (allow it). In Brave, if it never asks: click the lion icon in the address bar on the big screen and turn Shields off for this site, then reload.</p>
       <p class="music-status">${(() => { const m = musicStatus(); return !m ? 'Status: open the big screen on that Mac to check.' : m.helper ? `Status: ✓ connected${m.playing ? `, playing “${esc(m.title)}”` : ''}` : "Status: the big screen is open, but the helper isn't running."; })()}</p>
     </article>
+    <article class="card">
+      <h3>Backup</h3>
+      <p class="hint"><b>Download backup</b> saves everything to one file: setup, singers, judges, sponsors, every photo, sign-up forms, check-ins, votes and judge scores. Keep it somewhere safe (it has students' details in it).
+        <b>Restore from backup</b> puts back the setup, photos, singers' emails and sign-up forms from such a file. Check-ins, votes and scores stay in the file as a record but aren't put back. Backing tracks are kept as links, not the audio.</p>
+      <div class="actions"><button class="btn" id="backupDl">Download backup</button><button class="btn ghost" id="backupUp">Restore from backup…</button>
+        <input type="file" id="backupFile" accept="application/json,.json" hidden></div>
+      ${backupStatus ? `<p class="hint" role="status">${esc(backupStatus)}</p>` : ''}
+    </article>
     ${saveBar}
     <article class="card danger-zone">
       <h3>Reset</h3>
@@ -1239,6 +1247,8 @@ onSetup('click', async (e) => {
   else if (t.dataset.setup === 'import') openImport();
   else if (t.dataset.setup === 'form-preview') { formPreview = true; $('sform')._for = null; for (const k of Object.keys(myPhotos)) delete myPhotos[k]; render(); scrollTo(0, 0); }
   else if (t.id === 'resetAll') resetAll();
+  else if (t.id === 'backupDl') downloadBackup();
+  else if (t.id === 'backupUp') $('backupFile').click();
   else if (t.id === 'loadTest') loadTestData();
   else if (t.id === 'restoreSetup') restoreSetup();
 });
@@ -1740,6 +1750,62 @@ function slideSave() {
 }
 
 // Delete every document in these collections
+// ---- Backup: one JSON file with every Voice document, and a restore for the setup and sign-ups
+let backupStatus = '';
+async function downloadBackup() {
+  backupStatus = 'Saving…'; renderSetup();
+  try {
+    const out = { app: 'the-voice', version: 1, savedAt: new Date().toISOString(), project: firebaseConfig.projectId, docs: {} };
+    for (const id of ['config', 'live', 'secret', 'results', ...(isMainHost() ? ['hosts'] : [])]) {
+      const s = await fs.getDoc(fs.doc(db, 'voice', id));
+      if (s.exists()) out.docs[`voice/${id}`] = L.toBackup(s.data());
+    }
+    for (const c of [...L.BACKUP_RESTORE, ...L.BACKUP_RECORD]) {
+      const snap = await fs.getDocs(fs.collection(db, c));
+      snap.forEach((d) => { out.docs[`${c}/${d.id}`] = L.toBackup(d.data()); });
+    }
+    const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `the-voice-backup-${new Date().toISOString().slice(0, 16).replace(':', '')}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    backupStatus = `✓ Saved ${Object.keys(out.docs).length} records (${(blob.size / 1048576).toFixed(1)} MB).`;
+  } catch (err) { backupStatus = `Couldn't save the backup: ${err.code || err.message}`; }
+  renderSetup();
+}
+async function restoreBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { backupStatus = "That file isn't a backup (it isn't valid JSON)."; return renderSetup(); }
+  if (data?.app !== 'the-voice' || !data.docs) { backupStatus = "That file isn't a Voice backup."; return renderSetup(); }
+  const restorable = (path) => path === 'voice/config' || (path === 'voice/hosts' && isMainHost()) || L.BACKUP_RESTORE.includes(path.split('/')[0]);
+  const paths = Object.keys(data.docs).filter(restorable);
+  const count = (c) => paths.filter((p) => p.startsWith(`${c}/`)).length;
+  const cfg = data.docs['voice/config'] || {};
+  if (!confirm(`Restore the backup from ${new Date(data.savedAt).toLocaleString()}?\n\n`
+    + `Puts back: the setup (${(cfg.performers || []).length} singers, ${(cfg.judges || []).length} judges), ${count('voicePhotos')} photos, ${count('voiceSingerAccess')} singer emails, ${count('voiceSingers')} sign-up forms and ${count('voiceSingerPhotos')} singer photos.\n\n`
+    + 'Anything with the same name is replaced; nothing else is deleted. Check-ins, votes and scores are not changed.')) return;
+  backupStatus = 'Restoring…'; renderSetup();
+  const ts = (ms) => fs.Timestamp.fromMillis(ms);
+  const failed = [];
+  // Firestore takes at most ~10 MB per write, and each photo is up to 1 MB: group the records by size
+  const groups = [[]];
+  let size = 0;
+  for (const p of paths) {
+    const n = JSON.stringify(data.docs[p]).length;
+    if (groups.at(-1).length && (size + n > 6e6 || groups.at(-1).length >= 400)) { groups.push([]); size = 0; }
+    groups.at(-1).push(p); size += n;
+  }
+  for (const part of groups) {
+    if (!part.length) continue;
+    const b = fs.writeBatch(db);
+    part.forEach((p) => { const [c, id] = p.split('/'); b.set(fs.doc(db, c, id), L.fromBackup(data.docs[p], ts)); });
+    try { await b.commit(); } catch (err) { failed.push(`${part.length} records (${err.code || err.message})`); }
+  }
+  draftDirty = false;
+  backupStatus = failed.length ? `Restored some of it. Couldn't write: ${failed.join(', ')}.` : `✓ Restored ${paths.length} records from the backup.`;
+  renderSetup();
+}
+document.addEventListener('change', (e) => { if (e.target.id === 'backupFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; restoreBackup(f); } });
+
 async function wipe(cols) {
   for (const c of cols) {
     const snap = await fs.getDocs(fs.collection(db, c));
