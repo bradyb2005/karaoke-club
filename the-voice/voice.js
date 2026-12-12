@@ -3348,7 +3348,8 @@ function fitCycle() {
   if (h) {
     h.style.fontSize = '';
     let f = parseFloat(getComputedStyle(h).fontSize);
-    for (let k = 0; k < 30 && (h.firstElementChild || h).scrollWidth > h.clientWidth + 1; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
+    // A little spare room: italic letters lean past the edge of their box
+    for (let k = 0; k < 30 && (h.firstElementChild || h).scrollWidth > h.clientWidth * 0.97; k++) { f *= 0.95; h.style.fontSize = `${f}px`; }
   }
   // The prize pool's title too
   const pt = el.querySelector('.cycle-mode .prz-title');
@@ -3376,6 +3377,8 @@ function fitCycle() {
   }
 }
 if (SCREEN) addEventListener('resize', () => { if ($('screen').querySelector('.cycle-mode')) { fitCycle(); layoutSingers(); } });
+// The headings' font arrives after the first draw (font-display: swap) and is wider: measure again once it's in
+if (SCREEN) document.fonts.addEventListener('loadingdone', () => { if ($('screen').querySelector('.cycle-mode')) { fitCycle(); layoutSingers(); } });
 
 function renderScreen() {
   const el = $('screen');
