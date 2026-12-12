@@ -88,14 +88,14 @@
 
   section { scroll-margin-top: 24px; }
   h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 18px; font-weight: 900; color: var(--peach); letter-spacing: -.01em; }
-  /* Placed like the flair on "club" in the logo, measured in ex (the font's lowercase height): it sits directly above
-     the b, its bottom at about the top of the b's stem, starting over the middle of the b.
-     Negative margins keep it from moving the text. */
+  /* Placed like the flair on the "e" in the logo, measured in ex (the font's lowercase height): it starts over the
+     middle of the b, its first ray just above the b's round part, and its bottom ray sits to the right of the b,
+     a third of the way up. Negative margins keep it from moving the text. */
   h2 .flair {
-    width: 1.9ex;
+    width: 1.7ex;
     height: auto;
-    vertical-align: 1.3ex;
-    margin: 0 -1.6ex 0 -1.25ex;
+    vertical-align: .35ex;
+    margin: 0 -1.15ex 0 -.55ex;
     pointer-events: none;
   }
 
