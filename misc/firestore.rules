@@ -281,6 +281,66 @@ service cloud.firestore {
       allow delete: if isVoiceHost();
     }
 
+    // Feedback form after the show (voice/config feedbackOpen): anonymous answer sheets { role, answers, at }, with nothing
+    // that says who sent them. voiceFeedbackDone/{uid} only says that person has answered (once each), and isn't linked to the
+    // sheet. Hosts read them (and can write anything, like everywhere in The Voice). Questions: the-voice/feedback-logic.js.
+    function fbText(a, k, n) { return !(k in a) || (a[k] is string && a[k].size() > 0 && a[k].size() <= n); }
+    function fbScale(a, k) { return !(k in a) || (a[k] is int && a[k] >= 0 && a[k] <= 10); }
+    function fbPick(a, k, opts) { return !(k in a) || (a[k] is string && a[k] in opts); }
+    function fbMulti(a, k, opts) { return !(k in a) || (a[k] is list && a[k].size() > 0 && a[k].hasOnly(opts)); }
+    function fbRoleOk(role) {
+      return (role == 'judge' && isVoiceJudge())
+        || (role == 'singer' && !isVoiceJudge() && isVoiceSinger())
+        || (role == 'audience' && !isVoiceJudge() && !isVoiceSinger() && isVoiceAudience());
+    }
+    function fbAnswersOk(a) {
+      return a.keys().hasOnly(['overall', 'best', 'change', 'length', 'lengthWhy', 'comfort', 'comfortNote', 'heard', 'voting', 'voteTime', 'breaks', 'info', 'signup', 'signupNote', 'stage', 'fair', 'fairWhy', 'prizes', 'scoring', 'scoringNote', 'judgeTime', 'briefed', 'weight', 'format', 'again', 'other'])
+        && 'overall' in a
+        && fbScale(a, 'overall')
+        && fbText(a, 'best', 500)
+        && fbText(a, 'change', 500)
+        && fbPick(a, 'length', ['short', 'right', 'long'])
+        && fbText(a, 'lengthWhy', 500)
+        && fbScale(a, 'comfort')
+        && fbText(a, 'comfortNote', 500)
+        && fbMulti(a, 'heard', ['instagram', 'friend', 'posters', 'member', 'events', 'other'])
+        && fbScale(a, 'voting')
+        && fbPick(a, 'voteTime', ['less', 'right', 'more'])
+        && fbPick(a, 'breaks', ['less', 'right', 'more'])
+        && fbScale(a, 'info')
+        && fbScale(a, 'signup')
+        && fbText(a, 'signupNote', 500)
+        && fbScale(a, 'stage')
+        && fbPick(a, 'fair', ['yes', 'mostly', 'no'])
+        && fbText(a, 'fairWhy', 500)
+        && fbText(a, 'prizes', 500)
+        && fbScale(a, 'scoring')
+        && fbText(a, 'scoringNote', 500)
+        && fbPick(a, 'judgeTime', ['less', 'right', 'more'])
+        && fbScale(a, 'briefed')
+        && fbPick(a, 'weight', ['less', 'right', 'more'])
+        && fbText(a, 'format', 500)
+        && fbPick(a, 'again', ['yes', 'maybe', 'no'])
+        && fbText(a, 'other', 2000);
+    }
+    function fbDonePath() { return /databases/$(database)/documents/voiceFeedbackDone/$(request.auth.uid); }
+    match /voiceFeedback/{id} {
+      allow create: if request.auth != null
+        && voiceDoc('config').get('feedbackOpen', false) == true
+        && request.resource.data.keys().hasOnly(['role', 'answers', 'at'])
+        && request.resource.data.at == request.time
+        && fbRoleOk(request.resource.data.role)
+        && request.resource.data.answers is map && fbAnswersOk(request.resource.data.answers)
+        // once each: their "answered" mark is written in the same batch, and can't already be there
+        && !exists(fbDonePath()) && existsAfter(fbDonePath());
+    }
+    match /voiceFeedbackDone/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && voiceDoc('config').get('feedbackOpen', false) == true
+        && request.resource.data.keys().hasOnly(['done']) && request.resource.data.done == true;
+    }
+
     // site/github { token, updatedAt }  the GitHub access token the privacy page's editor saves with (karaokeclubsuo.ca/privacy/)
     // Only the owner (Brady) and karaokeclubsuo@gmail.com can read or change it
     function isSiteEditor() {

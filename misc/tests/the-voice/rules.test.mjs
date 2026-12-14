@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, Timestamp, collection, query, where, getDocs, addDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, serverTimestamp, Timestamp, collection, query, where, getDocs, addDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import fs from 'node:fs';
 const OWNER = 'JeT60M1osIfmDjqYrrXXtjaD3Sp2';
 const env = await initializeTestEnvironment({ projectId: 'demo-voice', firestore: { rules: fs.readFileSync(new URL('firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: Number(process.env.FS_PORT || 8080) } });
@@ -114,6 +114,27 @@ await setDoc(doc(owner, 'voice/config'), { joinOpen: false }, { merge: true });
 await t('join closed fails', assertFails(join(aud2, 'aud2', 'aud2@example.com', 'K7Q2')));
 await t('owner removes audience', assertSucceeds(deleteDoc(doc(owner, 'voiceAudience/aud1'))));
 await t('family feud untouched: anon reads feud', assertSucceeds(getDoc(doc(anon, 'feud/config'))));
+// Feedback form: anonymous answers, once each, only while open, only for your own role
+const fbSend = (db, uid, role, answers) => { const b = writeBatch(db); b.set(doc(collection(db, 'voiceFeedback')), { role, answers, at: serverTimestamp() }); b.set(doc(db, 'voiceFeedbackDone', uid), { done: true }); return b.commit(); };
+const fbAud = as('fb1', 'fb1@example.com');
+await setDoc(doc(owner, 'voice/config'), { joinOpen: true }, { merge: true });
+await join(fbAud, 'fb1', 'fb1@example.com', (await getDoc(doc(owner, 'voice/secret'))).data().code).catch(() => {});
+await t('feedback closed: cannot send', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8 })));
+await setDoc(doc(owner, 'voice/config'), { feedbackOpen: true }, { merge: true });
+await t('feedback without the overall rating fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { best: 'x' })));
+await t('feedback with a score of 11 fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 11 })));
+await t('feedback with a made-up choice fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8, length: 'forever' })));
+await t('feedback with an unknown question fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8, hacker: 'x' })));
+await t('audience cannot send as a judge', assertFails(fbSend(fbAud, 'fb1', 'judge', { overall: 8 })));
+await t('feedback without the "answered" mark fails', assertFails(addDoc(collection(fbAud, 'voiceFeedback'), { role: 'audience', answers: { overall: 8 }, at: serverTimestamp() })));
+await t('feedback with a uid saved fails', assertFails((() => { const b = writeBatch(fbAud); b.set(doc(collection(fbAud, 'voiceFeedback')), { role: 'audience', uid: 'fb1', answers: { overall: 8 }, at: serverTimestamp() }); b.set(doc(fbAud, 'voiceFeedbackDone', 'fb1'), { done: true }); return b.commit(); })()));
+await t('checked-in audience sends feedback', assertSucceeds(fbSend(fbAud, 'fb1', 'audience', { overall: 8, heard: ['instagram', 'friend'], length: 'right', best: 'The duo', voting: 10 })));
+await t('feedback only once', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 2 })));
+await t('reads own "answered" mark', assertSucceeds(getDoc(doc(fbAud, 'voiceFeedbackDone/fb1'))));
+await t('audience cannot read feedback', assertFails(getDocs(collection(fbAud, 'voiceFeedback'))));
+await t('owner reads feedback', assertSucceeds(getDocs(collection(owner, 'voiceFeedback'))));
+await t('not checked in cannot send feedback', assertFails(fbSend(as('fb2', 'fb2@example.com'), 'fb2', 'audience', { overall: 8 })));
+await setDoc(doc(owner, 'voice/config'), { feedbackOpen: false }, { merge: true });
 // Test data: the host can write "test-" check-ins, votes and judge scores, and nothing else
 await t('owner adds a test check-in', assertSucceeds(setDoc(doc(owner, 'voiceAudience/test-f01'), { name: 'Test fan 1', email: 'f@example.com', code: 'TEST', joinedAt: serverTimestamp() })));
 await t('owner adds a test vote', assertSucceeds(setDoc(doc(owner, 'voiceVotes/p1_test-f01'), { pid: 'p1', uid: 'test-f01', score: 7, at: serverTimestamp() })));

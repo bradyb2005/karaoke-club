@@ -19,6 +19,8 @@
 //   voiceSingerPhotos/{pid}-1       their photo for the introduction (one each)              self + host read
 //   voiceVotes/{pid_uid}  { pid, uid, score 1-10, at }  only while voting is open        self + host read
 //   voiceJudgeScores/{pid_uid} { pid, uid, email, score 0-10, note, at }                  self + host read
+//   voiceFeedback/{auto}  { role, answers, at }  the feedback form after the show: anonymous (no uid or email)   host read
+//   voiceFeedbackDone/{uid} { done }  that person has answered (not linked to their answers)     self + host read
 //   voiceTiebreakVotes/{tb_uid} { tb, uid, pid, at }  "who was better?" in a tiebreaker round   self + host read
 //                         (voice/live.tiebreak { id, pids, open } is the round on now; voice/secret.tiebreaks [{ id, pids }] every round run)
 //   voicePhotos/{id}      { data: "data:image/jpeg;base64,…", updatedAt }  photo of a singer (performer id) or judge
@@ -33,6 +35,7 @@
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
 import * as L from './show-logic.js?v=19';
+import * as FB from './feedback-logic.js?v=1';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -215,6 +218,10 @@ const myPhotos = {}; // singer: n -> data URL
 let singerAccess = [], singerAccessLoaded = false, singerAccessErr = ''; // host: [{ email, pid, first, last }]
 let singerDetails = {}; // host: pid -> sign-up answers
 let notes = []; // voiceNotes: host sees every change notice; a singer sees the ones about them
+let feedback = []; // host: the feedback form's answer sheets [{ role, answers, at }]
+let fbDone = undefined; // audience, singer or judge: undefined = loading, true = they've answered, null = not yet
+let fbExpanded = false; // the feedback form is open (not just its "Tell us what you thought" card)
+let fbRole = ''; // host's Feedback tab: '' (everyone), audience, singer or judge
 let formHighlight = new Set(); // singer: answers to highlight on their form (from "View details" on a change notice)
 const singerEmailFor = (pid) => singerAccess.find((a) => a.pid === pid)?.email || '';
 // The sign-up form's singer email: the host's "View as" singer, else whoever's signed in
@@ -790,6 +797,7 @@ function renderLive() {
       ${nxt ? `<button class="btn primary big-btn" data-act="fin-next">${esc(nxt)} ▶</button>` : '<p class="muted">That\'s the end of the finale.</p>'}
       <button class="btn" data-act="fin-back"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>
       ${finaleSeg(steps, i)}
+      <button class="btn${!nxt && !config.feedbackOpen ? ' primary' : ''}" data-act="fb-toggle" title="Everyone signed in sees it at the top of their page">${config.feedbackOpen ? 'Close the feedback form' : '📝 Open the feedback form'}</button>
       ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
   } else if (onTiebreak()) {
     const tb = live.tiebreak, c = tbCounts(tb), total = Object.values(c).reduce((a, n) => a + n, 0);
@@ -973,6 +981,7 @@ $('tab-live').addEventListener('click', (e) => {
     else setLive({ preshowAt: fs.Timestamp.fromMillis(L.cycleStartFor(cycleList(), id, Date.now(), SLIDE_UNIT)) });
   }
   else if (act === 'finale') { if (!inFinale()) startFinale(); }
+  else if (act === 'fb-toggle') setConfig({ feedbackOpen: !config.feedbackOpen });
   else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
   else if (act === 'tb-close' || act === 'tb-open') { if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' } }); }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
@@ -2282,12 +2291,12 @@ async function clearStage(opened = []) {
 }
 async function resetAll() {
   const alsoAud = $('resetAudience').checked;
-  if (!confirm(`Delete all ${votes.length} audience votes and ${jscores.length} judge scores${alsoAud ? `, and remove all ${audience.length} checked-in people` : ''}? This can't be undone.`)) return;
+  if (!confirm(`Delete all ${votes.length} audience votes, ${jscores.length} judge scores and ${feedback.length} feedback answers${alsoAud ? `, and remove all ${audience.length} checked-in people` : ''}? This can't be undone.`)) return;
   // Asked three times on purpose: this wipes the show's results
   if (!confirm("Are you sure you want to delete all votes and scores? Again, this CAN'T be undone.")) return;
   if (!confirm('Final warning! ONCE YOU DELETE THE VOTES, THEY CANNOT BE RECOVERED. Continue?')) return;
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', ...(alsoAud ? ['voiceAudience'] : [])]);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', ...(alsoAud ? ['voiceAudience'] : [])]);
     await clearStage();
     if (alsoAud) await fs.setDoc(fs.doc(db, 'voice', 'secret'), { banned: [], bannedInfo: {} }, { merge: true });
     setupStatus = '✓ Reset done';
@@ -2363,7 +2372,7 @@ async function loadTestData() {
     if (config.testData && bk && !('prizes' in bk)) {
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { ...bk, prizes: config.prizes || [], finThanks: config.finThanks || [] } }, { merge: true });
     }
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience']);
     if (!config.testData) {
       // Your own prize pictures are copied aside (they're too big for the backup), and put back with your setup
       await Promise.all([1, 2, 3].map((n) => photo(`prize${n}`) && fs.setDoc(fs.doc(db, 'voicePhotos', `bk-prize${n}`), { data: photo(`prize${n}`), updatedAt: fs.serverTimestamp() })));
@@ -2462,7 +2471,7 @@ async function restoreSetup() {
   if (!b || !confirm(`Put your own setup back (${(b.performers || []).length} singers, ${(b.judges || []).length} judges, ${(b.sponsors || []).length} sponsors, ${(b.thanks || []).length} special thanks)? This deletes the test data: every vote, judge score and check-in.`)) return;
   setupStatus = 'Restoring…'; renderSetup();
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience']);
     await clearStage();
     const js = b.judges || [];
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], ...(await saveJudges(js)), audienceWeight: b.audienceWeight ?? 1, testData: false,
@@ -2489,7 +2498,7 @@ async function restoreSetup() {
 }
 
 // Host tabs: the open tab is remembered, so a reload comes back to it
-const HOST_TABS = ['live', 'results', 'audience', 'singers', 'judges', 'audio', 'order', 'setup'];
+const HOST_TABS = ['live', 'results', 'feedback', 'audience', 'singers', 'judges', 'audio', 'order', 'setup'];
 function showTab(name) {
   tab = HOST_TABS.includes(name) ? name : 'live';
   localStorage.setItem('voice-host-tab', tab);
@@ -2513,8 +2522,10 @@ function renderHost() {
   const unseen = notes.filter((n) => n.from === 'singer' && !n.seen).length;
   $('changeCount').textContent = unseen ? `🔔 ${unseen}` : ''; // saved singers and judges, like the audience count
   $('judgeCount').textContent = judges().length || '';
+  $('fbCount').textContent = feedback.length || '';
   renderLive();
   renderResults();
+  renderFeedbackTab();
   renderAudience();
   renderAudio();
   renderOrder();
@@ -2963,6 +2974,144 @@ $('judgeList').addEventListener('keydown', (e) => {
 $('judgeList').addEventListener('click', (e) => {
   const b = e.target.closest('.pick');
   if (b && b.dataset.v !== '') queueScore(b.closest('.jcard'), Number(b.dataset.v));
+});
+
+// ---------------------------------------------------------------- feedback form (after the show)
+// The hosts open it (Live tab at the end of the finale, or the Feedback tab). Checked-in audience, singers and judges see
+// a card at the top of their page; it opens into the questions for their role. Anonymous: only the role is saved with
+// the answers, and a separate voiceFeedbackDone/{uid} says they've answered (once each). Questions: feedback-logic.js.
+const FB_SECTION_HEAD = { audience: 'For the audience', singer: 'For the singers', judge: 'For the judges', last: 'Last one' };
+function fbQuestion(q, preview) {
+  const req = q.required ? ' <span class="fb-req" aria-label="required">*</span>' : '';
+  const head = `<span class="fb-label">${esc(q.label)}${req}</span>${q.hint ? `<span class="fb-hint">${esc(q.hint)}</span>` : ''}`;
+  const cls = `fb-q${q.follow ? ' fb-follow' : ''}`;
+  const opt = (type, o) => `<label class="fb-opt"><input type="${type}" name="${q.id}" value="${esc(o.value)}"><span>${esc(o.label)}</span></label>`;
+  if (q.type === 'scale') {
+    return `<fieldset class="${cls}"><legend>${head}</legend>
+      <div class="fb-scale">${Array.from({ length: 11 }, (_, n) => `<label><input type="radio" name="${q.id}" value="${n}"${q.required && !preview ? ' required' : ''}><span>${n}</span></label>`).join('')}</div>
+      <div class="fb-ends" aria-hidden="true"><span>${esc(q.lo)}</span><span>${esc(q.hi)}</span></div></fieldset>`;
+  }
+  if (q.type === 'choice' || q.type === 'multi') return `<fieldset class="${cls}"><legend>${head}</legend><div class="fb-opts">${q.options.map((o) => opt(q.type === 'choice' ? 'radio' : 'checkbox', o)).join('')}</div></fieldset>`;
+  const max = FB.maxLen(q);
+  return `<label class="${cls}">${head}${q.type === 'long' ? `<textarea name="${q.id}" rows="4" maxlength="${max}"></textarea>` : `<input type="text" name="${q.id}" maxlength="${max}" autocomplete="off">`}</label>`;
+}
+function fbFormHtml(role, preview) {
+  const parts = FB.SECTIONS.filter((sec) => sec.role === 'all' || sec.role === role || sec.role === 'last')
+    .map((sec) => `${FB_SECTION_HEAD[sec.role] ? `<h3 class="fb-section">${FB_SECTION_HEAD[sec.role]}</h3>` : ''}${sec.questions.map((q) => fbQuestion(q, preview)).join('')}`);
+  return `<form class="fb-form" data-role="${role}"${preview ? ' data-preview="1"' : ''} novalidate>
+    <p class="eyebrow">Feedback 📝</p><h2>Thanks for coming to The Voice UBCO 2027! 🎤</h2>
+    <p class="muted">This takes about 2 minutes and helps us make next year's show even better.</p>
+    <p class="fb-anon"><b>It's anonymous.</b> We know whether you were in the audience, singing or judging, so we can ask the right questions, but <b>your name and email are not saved with your answers</b>. Skip any question you like (only the first one is needed).</p>
+    ${parts.join('')}
+    <div class="actions"><button class="btn primary big-btn" type="submit">Send feedback</button><button class="btn ghost" type="button" data-fb="later">Later</button></div>
+    ${preview ? '<p class="muted small">Preview: sending checks the answers but saves nothing.</p>' : ''}
+  </form>`;
+}
+// role: 'audience', 'singer', 'judge' or '' (none). preview: the host's "View as", which never saves.
+function drawFeedback(role, preview = false) {
+  const el = $('feedback');
+  const done = !preview && fbDone === true;
+  const show = !!role && !!config.feedbackOpen && (preview || fbDone !== undefined);
+  el.hidden = !show;
+  if (!show) { el._key = ''; return; }
+  const key = done ? 'done' : `${role}|${preview}|${fbExpanded}`;
+  if (el._key === key) return;
+  el._key = key;
+  el.classList.toggle('fb-open', !done && fbExpanded);
+  el.innerHTML = done ? '<p class="fb-thanks">✓ Thanks for your feedback! 💛</p>'
+    : fbExpanded ? fbFormHtml(role, preview)
+    : `<div class="fb-invite"><div><b>How was the show?</b><span class="muted small">Tell us in about 2 minutes. It's anonymous.</span></div>
+        <button class="btn primary" type="button" data-fb="open">Give feedback</button></div>`;
+}
+$('feedback').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fb]');
+  if (!b) return;
+  fbExpanded = b.dataset.fb === 'open';
+  $('feedback')._key = '';
+  render();
+  if (fbExpanded) $('feedback').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('feedback').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target, role = form.dataset.role, fd = new FormData(form);
+  const raw = Object.fromEntries(FB.questionsFor(role).map((q) => [q.id, q.type === 'multi' ? fd.getAll(q.id) : fd.get(q.id) ?? '']));
+  const { answers, missing } = FB.cleanAnswers(role, raw);
+  if (missing.length) {
+    notice('Please give the show an overall rating (the first question).', 'err');
+    form.querySelector(`[name="${missing[0]}"]`)?.closest('.fb-q')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (form.dataset.preview) { notice(`Preview: that would send ${Object.keys(answers).length} answers. Nothing was saved.`); return; }
+  const btn = form.querySelector('button[type="submit"]');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    // The answers (no name, email or user id) and "this person has answered" go together, so each person answers once
+    const b = fs.writeBatch(db);
+    b.set(fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers, at: fs.serverTimestamp() });
+    b.set(fs.doc(db, 'voiceFeedbackDone', user.uid), { done: true });
+    await b.commit();
+    fbDone = true; fbExpanded = false; notice('');
+    render();
+    scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (err) {
+    btn.disabled = false; btn.textContent = 'Send feedback';
+    notice(err.code === 'permission-denied' ? (config.feedbackOpen ? "That didn't go through. You may have sent your feedback already." : 'The feedback form has closed.') : `Couldn't send: ${esc(err.code || err.message)}. Try again.`, 'err');
+  }
+});
+
+// Host: the Feedback tab (open or close the form, what people said, CSV)
+function fbBars(counts, labels, total) {
+  const max = Math.max(1, ...Object.values(counts));
+  return `<ul class="fb-bars">${Object.entries(counts).map(([k, n]) => `<li><span class="fb-bar-label">${esc(labels(k))}</span>
+    <span class="fb-bar"><span style="width:${(n / max) * 100}%"></span></span><span class="fb-bar-n">${n}${total ? ` <span class="muted small">(${Math.round((n / total) * 100)}%)</span>` : ''}</span></li>`).join('')}</ul>`;
+}
+function renderFeedbackTab() {
+  const el = $('tab-feedback');
+  if (el.hidden) return;
+  const count = (r) => feedback.filter((f) => !r || f.role === r).length;
+  const sum = FB.summarize(feedback, fbRole);
+  const card = (x) => {
+    const { q, n } = x, label = `${q.follow ? '↳ ' : ''}${esc(q.label)}`;
+    if (!n) return `<article class="card fb-res"><h3>${label}</h3><p class="muted small">No answers yet.</p></article>`;
+    if (q.type === 'scale') {
+      return `<article class="card fb-res"><h3>${label}</h3><p class="fb-avg"><b>${fmt(x.avg, 1)}</b><span class="muted"> / 10 average · ${n} answer${n === 1 ? '' : 's'}</span></p>
+        <div class="fb-hist" aria-label="How many gave each score">${x.counts.map((c, i) => `<div><span style="height:${(c / Math.max(1, ...x.counts)) * 100}%"></span><b>${i}</b><em>${c || ''}</em></div>`).join('')}</div>
+        <div class="fb-ends"><span>${esc(q.lo)}</span><span>${esc(q.hi)}</span></div></article>`;
+    }
+    if (q.options) return `<article class="card fb-res"><h3>${label}</h3><p class="muted small">${n} answer${n === 1 ? '' : 's'}${q.type === 'multi' ? ' (they could pick more than one)' : ''}</p>
+      ${fbBars(x.counts, (k) => q.options.find((o) => o.value === k)?.label || k, n)}</article>`;
+    return `<article class="card fb-res"><h3>${label}</h3><p class="muted small">${n} answer${n === 1 ? '' : 's'}</p><ul class="fb-texts">${x.texts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></article>`;
+  };
+  const seg = (r, label) => `<button class="${fbRole === r ? 'on' : ''}" data-fb-role="${r}" aria-pressed="${fbRole === r}">${label} <span class="count">${count(r)}</span></button>`;
+  setHtml(el, `<article class="card">
+      <div class="toggles"><label class="switch"><input type="checkbox" id="fbToggle"${config.feedbackOpen ? ' checked' : ''}> Feedback form open</label></div>
+      <p class="hint">Open it once the results finale is over (there's a button for it on the Live tab's last finale slide). Checked-in audience, singers and judges see it at the top of their page, with the questions for their role. It's anonymous: only whether they were audience, a singer or a judge is saved with the answers, and each person can send it once. Try it with <b>View as</b> (that never saves).</p>
+      <div class="actions">${feedback.length ? '<button class="btn" id="fbCsv">Download CSV</button>' : ''}${config.testData ? '<button class="btn sm" id="fbTest" title="Test fans, singers and judges send pretend answers">🧪 Add test answers</button>' : ''}</div>
+    </article>
+    <div class="seg fb-seg" role="group" aria-label="Whose answers">${seg('', 'Everyone')}${FB.FB_ROLES.map((r) => seg(r, FB.ROLE_LABEL[r])).join('')}</div>
+    ${feedback.length ? `<div class="fb-grid">${sum.map(card).join('')}</div>` : `<p class="hint">No feedback yet.${config.feedbackOpen ? '' : ' It shows up here once the form is open and people send it.'}</p>`}`);
+}
+$('tab-feedback').addEventListener('change', (e) => { if (e.target.id === 'fbToggle') setConfig({ feedbackOpen: e.target.checked }); });
+$('tab-feedback').addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-fb-role]');
+  if (r) { fbRole = r.dataset.fbRole; return renderFeedbackTab(); }
+  if (e.target.id === 'fbCsv') {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = FB.feedbackRows(feedback).map((row) => row.map(q).join(',')).join('\n');
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'the-voice-ubco-feedback.csv' });
+    a.click(); URL.revokeObjectURL(a.href);
+  }
+  if (e.target.id === 'fbTest') {
+    // Test data: about 3 in 4 test fans answer, and a few test singers and judges
+    const sheets = [
+      ...audience.filter((a) => a.id.startsWith('test-') && Math.random() < 0.75).map(() => 'audience'),
+      ...acts().filter(() => Math.random() < 0.5).map(() => 'singer'),
+      ...judges().map(() => 'judge'),
+    ];
+    const b = fs.writeBatch(db);
+    for (const role of sheets) b.set(fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers: FB.testAnswers(role), at: fs.serverTimestamp() });
+    await b.commit().then(() => notice(`Added ${sheets.length} test answer sheets.`, '', 3000)).catch(fail("Couldn't add test answers"));
+  }
 });
 
 // ---------------------------------------------------------------- audience
@@ -5009,6 +5158,7 @@ function render() {
   if (!$('join').hidden) drawPhoneNote();
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
+  drawFeedback(isOwner() ? '' : isJudge() ? 'judge' : singerRole ? 'singer' : audienceRole && myJoin ? 'audience' : '');
   const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
   const roleOrder = drawRoleTabs(!preview && isJudge() ? 'judge' : audienceRole ? 'audience' : '');
   if (roleOrder) { $('join').hidden = true; $('waitRoom').hidden = true; $('judge').hidden = true; }
@@ -5071,6 +5221,7 @@ function renderPreview(vr) {
   $('host').hidden = true;
   $('join').hidden = true;
   $('waitRoom').hidden = true;
+  drawFeedback(vr, true);
   if (vr === 'audience') { // like a real audience member: check in with the code first (Check out in the banner to try it again)
     const joined = audience.some((a) => a.id === user.uid), waiting = !joined && !config.joinOpen;
     if (joined) $('viewBanner').querySelector('span').insertAdjacentHTML('afterend', ' <button class="btn sm" type="button" id="viewCheckOut">Check out</button>');
@@ -5219,11 +5370,14 @@ function listenForRole() {
   role = next;
   stops.forEach((s) => s());
   stops = [];
-  audience = []; votes = []; jscores = []; tvotes = []; myTb = {}; tbState = null; secret = null; myJoin = undefined; myVotes = {}; myScores = {};
+  audience = []; votes = []; jscores = []; tvotes = []; feedback = []; fbDone = undefined; fbExpanded = false; myTb = {}; tbState = null; secret = null; myJoin = undefined; myVotes = {}; myScores = {};
   singerAccess = []; singerAccessLoaded = false; singerAccessErr = ''; judgeAccess = []; judgeAccessLoaded = false; singerDetails = {}; myDetails = undefined; editingDetails = false; notes = []; formHighlight = new Set();
   for (const k of Object.keys(myPhotos)) delete myPhotos[k];
   $('sform')._for = null;
   const on = (ref, fn, what) => stops.push(fs.onSnapshot(ref, fn, fail(`Couldn't load ${what}`)));
+  // Has this person already sent the feedback form? (Not the host: their "View as" is a preview that saves nothing.)
+  if (role && role !== 'owner' && role !== 'pending') stops.push(fs.onSnapshot(fs.doc(db, 'voiceFeedbackDone', user.uid),
+    (s) => { fbDone = s.exists() ? true : null; scheduleRender(); }, () => { fbDone = null; scheduleRender(); }));
   if (role === 'owner') {
     on(fs.doc(db, 'voice', 'secret'), (s) => {
       const song = secret?.winnerSong?.url;
@@ -5237,6 +5391,7 @@ function listenForRole() {
     on(fs.collection(db, 'voiceVotes'), (s) => { votes = s.docs.map((d) => d.data()); scheduleRender(); }, 'votes');
     on(fs.collection(db, 'voiceJudgeScores'), (s) => { jscores = s.docs.map((d) => d.data()); scheduleRender(); }, 'judge scores');
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceTiebreakVotes'), (s) => { tvotes = s.docs.map((d) => d.data()); scheduleRender(); }, () => {}));
+    stops.push(fs.onSnapshot(fs.collection(db, 'voiceFeedback'), (s) => { feedback = s.docs.map((d) => d.data()); scheduleRender(); }, () => {}));
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceSingerAccess'), (s) => {
       singerAccess = s.docs.map((d) => ({ email: d.id, ...d.data() }));
       singerAccessLoaded = true; singerAccessErr = '';
