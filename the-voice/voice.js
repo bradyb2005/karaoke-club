@@ -5152,11 +5152,12 @@ function fitStatLabels() {
   }
 }
 addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
-// The audience's screen before the host opens check-in: a countdown to the show
+// The audience's countdown to the show: shown until the show starts, above check-in once it's open
+const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
 const drawWaitRoom = () => setHtml($('waitRoom'), `<p class="eyebrow">The Voice UBCO 2027 🎤</p>
     <h2>${waitingHeadline(false)}</h2>
     ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-    <p class="muted">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`);
+    <p class="muted">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`);
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
   // The host's control page is the Live Dashboard; voters keep "Live Voting"
@@ -5192,8 +5193,8 @@ function render() {
   const audienceRole = signedIn && !isOwner() && !isJudge() && !singerRole && singerDoc !== undefined;
   const formOpen = singerRole && myDetails !== undefined && (!myDetails || editingDetails);
   // Before the host opens check-in, the audience just sees a countdown to the show
-  const waiting = audienceRole && myJoin === null && !config.joinOpen;
-  $('join').hidden = !(audienceRole && myJoin === null) || waiting;
+  const waiting = audienceRole && myJoin === null && waitRoomOn(false);
+  $('join').hidden = !(audienceRole && myJoin === null) || !config.joinOpen;
   if (!$('join').hidden) drawPhoneNote();
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
@@ -5262,14 +5263,14 @@ function renderPreview(vr) {
   $('waitRoom').hidden = true;
   drawFeedback(vr, true);
   if (vr === 'audience') { // like a real audience member: check in with the code first (Check out in the banner to try it again)
-    const joined = audience.some((a) => a.id === user.uid), waiting = !joined && !config.joinOpen;
+    const joined = audience.some((a) => a.id === user.uid), waiting = waitRoomOn(joined);
     if (joined) $('viewBanner').querySelector('span').insertAdjacentHTML('afterend', ' <button class="btn sm" type="button" id="viewCheckOut">Check out</button>');
     drawSingerChrome(false); drawSingerNotes(false);
     $('singerForm').hidden = true; $('judge').hidden = true;
     const order = drawRoleTabs('audience');
     drawShowOrder(order);
     if (order) { $('audience').hidden = true; return; }
-    $('join').hidden = joined || waiting;
+    $('join').hidden = joined || !config.joinOpen;
     if (!$('join').hidden) drawPhoneNote();
     if (!joined && !$('joinName').value) $('joinName').value = localStorage.getItem('voice-name') || user.displayName || '';
     $('waitRoom').hidden = !waiting;
