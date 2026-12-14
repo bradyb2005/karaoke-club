@@ -84,7 +84,7 @@ const readDetails = (p, pid) => p.evaluate(async (pid) => {
   }, { pid });
   await sleep(1200);
   await sleep(1200);
-  await host.click('#tab-singers [data-details]', { timeout: 10000 }); await sleep(600);
+  await host.click('#tab-singers [data-details]:visible', { timeout: 10000 }); await sleep(600);
   const kfRow = await host.$$eval('.details-box .d-row', (rs) => rs.map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').textContent.trim()]).find(([k]) => k === 'Song found on KaraFun'));
   check(kfRow?.[1] === 'Yes', `"Song found on KaraFun" says Yes (${kfRow?.[1]})`);
   await host.click('.details-box [data-d=edit]'); await sleep(300);

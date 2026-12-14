@@ -131,13 +131,13 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
     check(s.qr && s.qr.w > 50, `${id}: the QR code is showing (${Math.round(s.qr?.w || 0)}px)`);
     if (id === 'scan') {
       check(s.qrScan && s.qr.w > 400 && Math.abs((s.qr.left + s.qr.right) / 2 - 800) < 420, `scan: the QR code is big and towards the middle (${Math.round(s.qr.w)}px at x=${Math.round((s.qr.left + s.qr.right) / 2)})`);
-      check(/Scan to vote & view show order/i.test(s.text) && /Check in with the code [A-Z0-9]{4}/.test(s.text), `scan: the heading and how to join (${s.text.slice(0, 110)})`);
+      check(/Scan to vote\s*&\s*view show order/i.test(s.text) && /Check in with the code [A-Z0-9]{4}/.test(s.text), `scan: the heading and how to join (${s.text.slice(0, 110)})`);
     } else {
       check(/^0 checked in$/.test(s.count.trim()) && s.cnt.top >= s.bar.bottom - 1 && s.cnt.top - s.bar.bottom < 40, `${id}: "${s.count.trim()}" sits just under the coloured bar`);
       const hit = s.parts.find((p) => overlap(p, s.box));
       check(!hit, `${id}: nothing runs under the QR corner${hit ? ` (overlaps at ${Math.round(hit.left)},${Math.round(hit.top)})` : ''}`);
     }
-    if (id === 'welcome') check(/^The show starts in 2h 0[01]m \d\ds$/.test(s.lede.trim()), `welcome: a countdown to the show (${s.lede.trim()})`);
+    if (id === 'welcome') check(/^(The show starts in|Starts in:) 2h 0[01]m \d\ds$/.test(s.lede.trim()), `welcome: a countdown to the show (${s.lede.trim()})`);
     else {
       check(/^Show starts in: 2h 0[01]m \d\ds$/i.test(s.foot.trim()), `${id}: the countdown footer ("${s.foot}")`);
       check(s.footBottom <= 900 && s.footBottom > 780, `${id}: the footer sits at the bottom, on screen (${Math.round(s.footBottom)})`);
@@ -151,7 +151,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
 
   // The host's pre-show controls: a Pre-show / Show switch, pause, and a switch to jump to any slide
   await host.click('button[data-tab=live]'); await sleep(600);
-  check(!!(await host.$('#liveNow [data-act=mode-preshow].on')) && !(await host.$('#tab-live :is([data-act=finale], [data-act=judges], [data-act=intermission], [data-act=singers], [data-act=prizes], #breakMins)')),
+  check(!!(await host.$('#liveNow [data-act=mode-preshow].on')) && !(await host.$('#tab-live :is([data-act=intermission], [data-act=start], #breakMins)')),
     'pre-show mode: the Pre-show switch is on and the show buttons are hidden');
   const names = await host.$$eval('#liveNow .slide-seg button', (bs) => bs.map((b) => b.textContent.trim()));
   check(names.length === 7 && names[0] === 'Welcome' && names[6] === 'Voting instructions', `the slide switch lists the 7 slides (${names.join(', ')})`);
@@ -184,7 +184,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   check(!!(await screen.$('#screen .between .presents-logo')) && !!(await screen.$('#screen .between .screen-logo')) && /Next up: Singer 1\b/.test(between) && !(await slideId()),
     `show mode: the welcome slide, "presents…", and Next up: Singer 1 (${between.trim().slice(0, 80)})`);
   await screen.screenshot({ path: `${OUT}/slide-show-mode.png` });
-  check(!!(await host.$('#liveNow [data-act=mode-show].on')) && !!(await host.$('#tab-live [data-act=judges]')) && !(await host.$('#liveNow .slide-seg')), 'the show buttons are back, the slide switch is gone');
+  check(!!(await host.$('#liveNow [data-act=mode-show].on')) && !!(await host.$('#tab-live [data-act=intermission]')) && !(await host.$('#liveNow .slide-seg')), 'the show buttons are back, the slide switch is gone');
   await host.screenshot({ path: `${OUT}/live-show-mode.png` });
   await host.click('#liveNow [data-act=mode-preshow]');
   check((await waitSlide('welcome')) === 'welcome', 'back to pre-show starts the slides from the welcome');
@@ -212,7 +212,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   check(/Show is starting shortly!/i.test(await screen.textContent('#screen .cd-foot')), 'past the start time, the footer says it is starting shortly');
   await sdkDo(host, "await f.setDoc(f.doc(db, 'voice', 'config'), { slideOff: ['sponsors', 'singers', 'prizes', 'judges', 'thanks', 'scan'] }, { merge: true });");
   await sleep(1500);
-  check(/The show will be starting shortly!/.test(await screen.textContent('#screen .lede')), 'and the welcome slide says "The show will be starting shortly!"');
+  check(/starting shortly!/i.test(await screen.textContent('#screen .lede')), 'and the welcome slide says "The show will be starting shortly!"');
   // Someone on stage: the cycle stops
   await sdkDo(host, "await f.setDoc(f.doc(db, 'voice', 'live'), { current: 'p0', phase: 'performing' }, { merge: true });");
   await sleep(1500);

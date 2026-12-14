@@ -93,7 +93,7 @@ const lineup = (p) => sdkDo(p, "return (await f.getDoc(f.doc(db, 'voice', 'confi
   let row = await lineup(host);
   check(row.name === 'Brady Bracken' && row.song === 'Chicken Fried' && row.artist === 'Zac Brown Band' && row.hometown === 'Kelowna, BC', `the lineup fills in from their answers (${row.name}, ${row.song}, ${row.hometown})`);
   check(await host.inputValue('input[data-k=performers][data-i="0"][data-f=song]') === 'Chicken Fried', 'the Performers list shows it too');
-  await host.click('#tab-singers [data-details]'); await sleep(600);
+  await host.click('#tab-singers [data-details]:visible'); await sleep(600);
   check(!(await host.$('.details-box [data-d=fill]')), 'no "Use their name, song and hometown" button any more');
 
   // 2. A host changes their song: the lineup follows, and the singer gets a notice

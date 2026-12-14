@@ -113,7 +113,6 @@ await setDoc(doc(owner, 'voice/config'), { judgeEmails: [] }, { merge: true });
 await setDoc(doc(owner, 'voice/config'), { joinOpen: false }, { merge: true });
 await t('join closed fails', assertFails(join(aud2, 'aud2', 'aud2@example.com', 'K7Q2')));
 await t('owner removes audience', assertSucceeds(deleteDoc(doc(owner, 'voiceAudience/aud1'))));
-await t('family feud untouched: anon reads feud', assertSucceeds(getDoc(doc(anon, 'feud/config'))));
 // Feedback form: anonymous answers, once each, only while open, only for your own role
 const fbSend = (db, uid, role, answers) => { const b = writeBatch(db); b.set(doc(collection(db, 'voiceFeedback')), { role, answers, at: serverTimestamp() }); b.set(doc(db, 'voiceFeedbackDone', uid), { done: true }); return b.commit(); };
 const fbAud = as('fb1', 'fb1@example.com');

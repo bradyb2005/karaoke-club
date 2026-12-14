@@ -114,12 +114,13 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   t = await step('6-show', () => host.click('button[data-act=mode-show]'));
   check(t.length === 1 && !!(await screen.$('#screen .between')), 'the Show switch goes back to the logo and who\'s next');
   // Introducing the judges: intro → judge 1 fades the whole slide; judge → judge keeps the heading and footer still
-  t = await step('6a-judges', () => host.click('button[data-act=judges]'));
+  await host.click('button[data-act=mode-intro]'); await sleep(1500); // the judges' slide is part of the Show intro now
+  t = await step('6a-judges', () => host.click('button[data-act=intro-go][data-id=judges]'));
   check(t.length === 1, 'the judges intro fades in');
-  t = await step('6b-judge1', () => host.click('button[data-act=judges-next]'));
+  t = await step('6b-judge1', () => host.click('button[data-act=intro-next]'));
   check(t.length === 1 && t[0].includes('vt-swap'), `intro to the first judge fades the whole slide (${t})`);
   const before2 = (await vt()).length;
-  await host.click('button[data-act=judges-next]');
+  await host.click('button[data-act=intro-next]');
   await screen.waitForFunction((n) => window.__vt.length > n && !/\bvt-/.test(document.documentElement.className), before2, { timeout: 3000 }).catch(() => {});
   await sleep(300);
   t = (await vt()).slice(before2);

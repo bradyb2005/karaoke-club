@@ -87,7 +87,7 @@ const ids = NAMES.map((_, i) => `p${String(i + 1).padStart(2, '0')}`);
   await shot('01-soon');
   check(/results coming shortly/i.test(await txt()), 'finale opens on "Results coming shortly"');
   check(/big screen/i.test(await fan.textContent('#stage')), 'phones point people at the big screen');
-  check(!(await screen.$('.join-box')), 'no check-in box during the finale');
+  check(!!(await screen.$('.join-box')), '"Results coming shortly" still shows the check-in code (top right)');
 
   await next(); await shot('02-top10-empty');
   check((await screen.$$('.fin-cell')).length === 10 && (await screen.$$('.fin-cell.hidden')).length === 10, 'top 10 slide starts with 10 hidden spots');

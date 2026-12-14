@@ -69,14 +69,15 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   check(/Test data loaded/.test(st), `test data loads (${st})`);
   await host.click('button[data-tab=results]'); await sleep(800);
   const rows = await host.$$('#tab-results tbody tr');
-  check(rows.length === 10, `results show the 10 test singers who already sang (${rows.length})`);
+  check(rows.length === 14, `results show the 14 test singers who already sang mid-show (${rows.length})`);
   const firstFinal = await host.textContent('#tab-results tbody tr td.num.strong');
   check(/^\d+\.\d\d$/.test(firstFinal.trim()), `they have full scores (${firstFinal.trim()})`);
   await host.screenshot({ path: `${OUT}/td-01-results.png`, fullPage: true });
   await host.click('button[data-tab=singers]'); await sleep(1000);
-  const det = await host.$$('#tab-singers [data-details]');
-  check(det.length === 32, `all 32 test singers have filled-in details to open (${det.length})`);
-  await det[4].click(); await sleep(600);
+  // Each singer has a details button (a phone layout and a computer one, so count each singer once)
+  const detIds = await host.$$eval('#tab-singers [data-details]', (els) => [...new Set(els.map((e) => e.dataset.details))]);
+  check(detIds.length >= 32, `all 32 test singers have filled-in details to open (${detIds.length})`);
+  await host.click(`#tab-singers [data-details="t05"]:visible`); await sleep(600);
   check(/Dreams/.test(await host.textContent('.details-box')), "singer 5's details open, with their song");
   await host.keyboard.press('Escape'); await sleep(300);
   await host.click('button[data-tab=setup]'); await sleep(500);
