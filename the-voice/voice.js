@@ -425,6 +425,13 @@ async function startTiebreak(pids) {
     await setLive({ current: null, phase: 'tiebreak', tiebreak: { id, pids, open: true }, endsAt: null, resumeAt: null, step: null, shown: null });
   } catch (err) { fail("Couldn't start the tiebreaker")(err); }
 }
+// Test data: every test fan picks one of the tied singers at random (sometimes that ties too: then run another)
+async function addTestTiebreakPicks() {
+  const tb = live.tiebreak, b = fs.writeBatch(db);
+  audience.filter((a) => a.id.startsWith('test-')).forEach((a) => b.set(fs.doc(db, 'voiceTiebreakVotes', `${tb.id}_${a.id}`),
+    { tb: tb.id, uid: a.id, pid: tb.pids[Math.floor(Math.random() * tb.pids.length)], at: fs.serverTimestamp() }));
+  await b.commit().catch(fail("Couldn't add the test picks"));
+}
 // The host's flag for ties in the top 10 (Results tab, and the Live tab between singers)
 function tieCard() {
   const ties = L.topTies(rawRanking());
@@ -789,7 +796,8 @@ function renderLive() {
     controls = `<p class="fin-now">Tiebreaker: <b>${tb.pids.map((pid) => esc(finaleName(pid))).join(' vs ')}</b> · ${tb.open ? 'voting open' : 'voting closed'}</p>
       <ul class="tb-counts">${tb.pids.map((pid) => { const p = perfById(pid); return `<li>${p ? actAvatar(p, 'sm') : ''}<b>${esc(finaleName(pid))}</b><span class="num">${c[pid] || 0}</span></li>`; }).join('')}</ul>
       <p class="muted small">${total} vote${total === 1 ? '' : 's'} in. Only you see the counts.</p>
-      ${tb.open ? '<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>' : '<button class="btn" data-act="tb-open">Reopen tiebreaker voting</button>'}`;
+      ${tb.open ? '<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>' : '<button class="btn" data-act="tb-open">Reopen tiebreaker voting</button>'}
+      ${config.testData && tb.open ? '<button class="btn sm" data-act="tb-test" title="Each test fan picks one of the tied singers at random">🧪 Add test fans\' picks</button>' : ''}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span>
       <span class="break-group"><label class="break-len">Time left <input id="setBreakLeft" type="text" inputmode="decimal" placeholder="m:ss" maxlength="5" aria-label="Set the time left on the break, in minutes and seconds (like 2:30)"></label>
@@ -965,6 +973,7 @@ $('tab-live').addEventListener('click', (e) => {
     else setLive({ preshowAt: fs.Timestamp.fromMillis(L.cycleStartFor(cycleList(), id, Date.now(), SLIDE_UNIT)) });
   }
   else if (act === 'finale') { if (!inFinale()) startFinale(); }
+  else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
   else if (act === 'tb-close' || act === 'tb-open') { if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' } }); }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
@@ -2267,9 +2276,9 @@ async function wipe(cols) {
 }
 // Back to an empty stage: no singer up, nobody sung yet, no finale
 async function clearStage(opened = []) {
-  await fs.setDoc(fs.doc(db, 'voice', 'live'), { current: null, phase: 'preshow', opened, endsAt: null });
+  await fs.setDoc(fs.doc(db, 'voice', 'live'), { current: null, phase: 'preshow', opened, endsAt: null, tiebreak: null });
   await fs.setDoc(fs.doc(db, 'voice', 'results'), {}); // left over from when scores were revealed; keep it empty
-  await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: fs.deleteField() }).catch(() => {});
+  await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: fs.deleteField(), tiebreaks: fs.deleteField() }).catch(() => {});
 }
 async function resetAll() {
   const alsoAud = $('resetAudience').checked;
@@ -2278,7 +2287,7 @@ async function resetAll() {
   if (!confirm("Are you sure you want to delete all votes and scores? Again, this CAN'T be undone.")) return;
   if (!confirm('Final warning! ONCE YOU DELETE THE VOTES, THEY CANNOT BE RECOVERED. Continue?')) return;
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', ...(alsoAud ? ['voiceAudience'] : [])]);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', ...(alsoAud ? ['voiceAudience'] : [])]);
     await clearStage();
     if (alsoAud) await fs.setDoc(fs.doc(db, 'voice', 'secret'), { banned: [], bannedInfo: {} }, { merge: true });
     setupStatus = '✓ Reset done';
@@ -2354,7 +2363,7 @@ async function loadTestData() {
     if (config.testData && bk && !('prizes' in bk)) {
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { ...bk, prizes: config.prizes || [], finThanks: config.finThanks || [] } }, { merge: true });
     }
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceAudience']);
     if (!config.testData) {
       // Your own prize pictures are copied aside (they're too big for the backup), and put back with your setup
       await Promise.all([1, 2, 3].map((n) => photo(`prize${n}`) && fs.setDoc(fs.doc(db, 'voicePhotos', `bk-prize${n}`), { data: photo(`prize${n}`), updatedAt: fs.serverTimestamp() })));
@@ -2399,12 +2408,17 @@ async function loadTestData() {
     const fans = Array.from({ length: TEST_FANS }, (_, i) => `test-f${String(i + 1).padStart(2, '0')}`);
     fans.forEach((uid, i) => docs.push([fs.doc(db, 'voiceAudience', uid), { name: `Test fan ${i + 1}`, email: `fan${i + 1}.test@example.com`, code: 'TEST', joinedAt: fs.serverTimestamp() }]));
     const jitter = (n) => (Math.random() + Math.random() + Math.random() - 1.5) * n;
+    // Two singers tie exactly near the top (the same judge scores and the same audience votes), to practise the tiebreaker
+    const tie = [opened[1], opened[4]].filter(Boolean), made = {};
     for (const pid of opened) {
-      const level = 5.5 + Math.random() * 3.5;
+      const twin = tie.length === 2 && pid === tie[1] ? made[tie[0]] : null;
+      const level = tie.includes(pid) ? 9.3 : 5.5 + Math.random() * 3.5;
+      const jsc = twin ? twin.jsc : js.map(() => Math.min(10, Math.max(0, Math.round((level + jitter(1.6)) * 2) / 2)));
+      const fv = twin ? twin.fv : fans.map(() => (Math.random() < 0.85 ? Math.min(10, Math.max(1, Math.round(level + 0.4 + jitter(2.4)))) : null));
+      made[pid] = { jsc, fv };
       js.forEach((j, i) => docs.push([fs.doc(db, 'voiceJudgeScores', `${pid}_test-j${i + 1}`),
-        { pid, uid: `test-j${i + 1}`, email: j.email, score: Math.min(10, Math.max(0, Math.round((level + jitter(1.6)) * 2) / 2)), note: '', at: fs.serverTimestamp() }]));
-      fans.forEach((uid) => { if (Math.random() < 0.85) docs.push([fs.doc(db, 'voiceVotes', `${pid}_${uid}`),
-        { pid, uid, score: Math.min(10, Math.max(1, Math.round(level + 0.4 + jitter(2.4)))), at: fs.serverTimestamp() }]); });
+        { pid, uid: `test-j${i + 1}`, email: j.email, score: jsc[i], note: '', at: fs.serverTimestamp() }]));
+      fans.forEach((uid, i) => { if (fv[i] != null) docs.push([fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score: fv[i], at: fs.serverTimestamp() }]); });
     }
     for (let i = 0; i < docs.length; i += 400) {
       const b = fs.writeBatch(db);
@@ -2412,7 +2426,7 @@ async function loadTestData() {
       await b.commit();
     }
     draftDirty = false;
-    setupStatus = `✓ Test data loaded: ${ps.length} singers (${TEST_OPENED} scored; Singer 15 and ${TEST_TEAM.name} are a duo), ${TEST_FANS} fans, ${sponsors.length} sponsors, ${thanks.length} special thanks, ${prizes.length} prizes, ${TEST_BREAKS.length} intermissions, ${finThanks.length} finale special thanks`;
+    setupStatus = `✓ Test data loaded: ${ps.length} singers (${TEST_OPENED} scored; Singer 15 and ${TEST_TEAM.name} are a duo), ${TEST_FANS} fans, ${sponsors.length} sponsors, ${thanks.length} special thanks, ${prizes.length} prizes, ${TEST_BREAKS.length} intermissions, ${finThanks.length} finale special thanks${tie.length === 2 ? `. ${L.actName(ps, ps.find((p) => p.id === tie[0]))} and ${L.actName(ps, ps.find((p) => p.id === tie[1]))} are tied exactly, to practise the tiebreaker (Results tab)` : ''}`;
   } catch (err) {
     setupStatus = err.code === 'permission-denied'
       ? "Couldn't load test data: publish the latest misc/firestore.rules in the Firebase console first."
@@ -2448,7 +2462,7 @@ async function restoreSetup() {
   if (!b || !confirm(`Put your own setup back (${(b.performers || []).length} singers, ${(b.judges || []).length} judges, ${(b.sponsors || []).length} sponsors, ${(b.thanks || []).length} special thanks)? This deletes the test data: every vote, judge score and check-in.`)) return;
   setupStatus = 'Restoring…'; renderSetup();
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceAudience']);
     await clearStage();
     const js = b.judges || [];
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], ...(await saveJudges(js)), audienceWeight: b.audienceWeight ?? 1, testData: false,
