@@ -602,7 +602,7 @@ function startConfetti() {
   let last = performance.now(), tCannon = 1.2, tFire = 0.9, tStream = 0.5, side = 0;
   const frame = (now) => {
     // 1st place's runs while its slide is up; a 2nd/3rd burst plays out to the end even if the slide redraws
-    if (once ? !P.length : !mark.isConnected) { c.remove(); return; }
+    if (!mark.isConnected || (once && !P.length)) { c.remove(); return; } // gone when the slide changes, so 2nd's burst doesn't fall on 1st's "?"
     if (innerWidth !== W || innerHeight !== H) size();
     const dt = Math.min(50, now - last) / 1000; last = now;
     // Keep it going (1st place only)
@@ -5514,7 +5514,7 @@ function listenForRole() {
     fs.connectFirestoreEmulator(db, '127.0.0.1', Number(params.get('fsPort')) || 8080);
     auth.connectAuthEmulator(authObj, `http://127.0.0.1:${Number(params.get('authPort')) || 9099}`, { disableWarnings: true });
     window.voiceTestSignIn = (email, password) => auth.signInWithEmailAndPassword(authObj, email, password);
-    window.voiceTestAudio = () => ({ track: { src: trackPlayer.getAttribute('src') || '', paused: trackPlayer.paused, time: trackPlayer.currentTime, volume: trackPlayer.volume }, levels: Object.fromEntries([...levels].filter(([k]) => !k.startsWith('data:'))) });
+    window.voiceTestAudio = () => ({ track: { src: trackPlayer.getAttribute('src') || '', paused: trackPlayer.paused, time: trackPlayer.currentTime, volume: trackPlayer._gain ? trackPlayer._gain.gain.value : trackPlayer.volume /* the gain node when there is one */ }, levels: Object.fromEntries([...levels].filter(([k]) => !k.startsWith('data:'))) });
   }
 
   fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeMoveJudgeEmails(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));

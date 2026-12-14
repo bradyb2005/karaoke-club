@@ -105,12 +105,16 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
     if (id && seen[seen.length - 1] !== id) {
       seen.push(id);
       await sleep(1100); // let the crossfade finish
+      if (id === 'scan') await screen.waitForSelector('#screen .scan-qr', { timeout: 3000 }).catch(() => {}); // its content can land a moment after the slide's name
       if (!shots[id]) {
         shots[id] = await screen.evaluate(() => {
           const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
           const box = document.querySelector('#screen .cyc-join');
           const qr = document.querySelector('#screen .join-qr');
-          const parts = [...document.querySelectorAll('#screen .cyc-head, #screen .circles > li, #screen .sing-pic, #screen .prz-row, #screen .prz-title, #screen .screen-logo, #screen .lede, #screen .scan-steps')].map(r);
+          const inset = (b, k) => b && { left: b.left + b.w * k, right: b.right - b.w * k, top: b.top + b.h * k, bottom: b.bottom - b.h * k, w: b.w, h: b.h };
+          // round photos: the corners of a circle's box are empty, so trim them before checking the QR corner
+          const parts = [...document.querySelectorAll('#screen .cyc-head, #screen .circles > li, #screen .sing-pic, #screen .prz-row, #screen .prz-title, #screen .screen-logo, #screen .lede, #screen .scan-steps')]
+            .map((el) => el.matches('.circles > li, .sing-pic') ? inset(r(el), 0.15) : r(el));
           return { box: r(box), qr: r(qr), qrScan: !!document.querySelector('#screen .scan-qr'), parts,
             count: document.querySelector('#screen .jb-count')?.textContent || '', bar: r(document.querySelector('#screen .cyc-join .rotate-bar')), cnt: r(document.querySelector('#screen .jb-count')),
             foot: document.querySelector('#screen .cd-foot')?.textContent.replace(/\s+/g, ' ').trim() || '', footImg: document.querySelector('#screen .cd-foot img')?.getAttribute('src') || '',
@@ -151,7 +155,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
 
   // The host's pre-show controls: a Pre-show / Show switch, pause, and a switch to jump to any slide
   await host.click('button[data-tab=live]'); await sleep(600);
-  check(!!(await host.$('#liveNow [data-act=mode-preshow].on')) && !(await host.$('#tab-live :is([data-act=intermission], [data-act=start], #breakMins)')),
+  check(!!(await host.$('#liveNow [data-act=mode-preshow].on')) && !(await host.$('#liveNow :is([data-act=intermission], [data-act=start], #breakMins)')),
     'pre-show mode: the Pre-show switch is on and the show buttons are hidden');
   const names = await host.$$eval('#liveNow .slide-seg button', (bs) => bs.map((b) => b.textContent.trim()));
   check(names.length === 7 && names[0] === 'Welcome' && names[6] === 'Voting instructions', `the slide switch lists the 7 slides (${names.join(', ')})`);

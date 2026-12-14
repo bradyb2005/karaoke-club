@@ -193,11 +193,12 @@ async function checkSoon(cond, msg, ms = 4000) {
   const j3 = await page(browser, phone); await signIn(j3, 'judge3@example.com');
   await j3.click('.pick[data-v="9"]', { force: true });
   await checkSoon(async () => await j3.evaluate(() => document.querySelector('.pick.mid').dataset.v) === '9', async () => 'judge 3 tapped 9', 4500);
-  // judge 4: keyboard — first press starts at 5, then 3 lefts = 3.5, then 6 rights = 6.5
+  // judge 4: keyboard — first press starts at 0, lefts stop at 0, 16 rights = 8, 3 lefts = 6.5
   const j4 = await page(browser, desktop); await signIn(j4, 'judge4@example.com');
   await j4.focus('.picker'); await j4.keyboard.press('ArrowRight');
   for (let i = 0; i < 3; i++) await j4.keyboard.press('ArrowLeft');
-  for (let i = 0; i < 6; i++) await j4.keyboard.press('ArrowRight');
+  for (let i = 0; i < 16; i++) await j4.keyboard.press('ArrowRight');
+  for (let i = 0; i < 3; i++) await j4.keyboard.press('ArrowLeft');
   await checkSoon(async () => (await j4.inputValue('.jscore-input')) === '6.5', async () => `judge 4 used arrow keys (${await j4.inputValue('.jscore-input')})`, 4500);
   // typed out-of-range gets clamped/rounded
   await j4.fill('.jscore-input', '6.4'); await j4.press('.jscore-input', 'Tab');
