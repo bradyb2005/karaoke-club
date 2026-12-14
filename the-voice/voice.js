@@ -1,7 +1,7 @@
 // The Voice UBCO 2027: live audience + judge voting.
 //
 // Firestore (rules in /misc/firestore.rules enforce all of this):
-//   voice/config          { performers: [{id, name, song, artist, hometown}], instagram, judges: [{name, email, weight}], judgeEmails: [email],
+//   voice/config          { performers: [{id, name, song, artist, hometown}], instagram, judges: [{id, name, weight, title}],
 //                           audienceWeight, joinOpen, judgingLocked }                     public read, host write
 //   voice/live            { current: pid|null, phase: preshow|performing|voting|closed|intermission|finale, opened: [pid], endsAt,
 //                           resumeAt (when an intermission should end), soundAt (bumped to play the intermission sound),
@@ -14,10 +14,13 @@
 //                         one keeps working for 30 more seconds so nobody gets caught mid-typing.
 //   voiceAudience/{uid}   { name, email, code, joinedAt }  checked-in audience members    self + host read
 //   voiceSingerAccess/{email} { pid, first, last }  singers the host added by email        self + host read
+//   voiceJudgeAccess/{email}  { id }  a judge's sign-in email -> their judge id (so emails stay out of voice/config)  self + host read
 //   voiceSingers/{pid}    sign-up form answers (student number etc.)                       self + host read
 //   voiceSingerPhotos/{pid}-1       their photo for the introduction (one each)              self + host read
 //   voiceVotes/{pid_uid}  { pid, uid, score 1-10, at }  only while voting is open        self + host read
 //   voiceJudgeScores/{pid_uid} { pid, uid, email, score 0-10, note, at }                  self + host read
+//   voiceTiebreakVotes/{tb_uid} { tb, uid, pid, at }  "who was better?" in a tiebreaker round   self + host read
+//                         (voice/live.tiebreak { id, pids, open } is the round on now; voice/secret.tiebreaks [{ id, pids }] every round run)
 //   voicePhotos/{id}      { data: "data:image/jpeg;base64,…", updatedAt }  photo of a singer (performer id) or judge
 //                         (judge id). Shrunk in the browser so it fits in a document.           public read, host write
 //                         {judge id}-walkon holds "data:audio/wav;base64,…": the few seconds played as that judge is revealed
@@ -29,7 +32,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=18';
+import * as L from './show-logic.js?v=19';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -54,11 +57,12 @@ let fs, db, authApi, authObj, fbApp;
 let user = null;
 let config = {}, live = {}, secret = null;
 // Host only
-let audience = [], votes = [], jscores = [];
+let audience = [], votes = [], jscores = [], tvotes = []; // tvotes: tiebreaker votes
 let myComments = {}; // audience/singer: { pid: their comment on that singer }
 // Judge / audience: their own docs
 let myJoin = undefined; // undefined = loading, null = not checked in
 let myVotes = {}; // pid -> score
+let myTb = {}; // tiebreaker round id -> the pid they picked
 let myScores = {}; // pid -> {score, note}
 let stops = []; // listeners for the signed-in role
 
@@ -156,8 +160,14 @@ function setScene(el, html, scene, after) {
   });
 }
 const performers = () => config.performers || [];
-const judges = () => config.judges || [];
 const judgeId = L.judgeId;
+// Judges' emails aren't in the public voice/config: each one has a private voiceJudgeAccess/{email} { id }.
+// Hosts read them all; a judge reads only their own. (Setups saved before that still have email on the judge.)
+let judgeDoc = undefined, judgeStop = null; // my own voiceJudgeAccess doc: undefined = loading, null = not a judge
+let judgeAccess = [], judgeAccessLoaded = false; // host: [{ email, id }]
+const judgeEmailOf = (j) => j.email || judgeAccess.find((a) => a.id === judgeId(j))?.email
+  || (judgeDoc && judgeDoc.id === judgeId(j) ? (user?.email || '').toLowerCase() : '');
+const judges = () => (config.judges || []).map((j) => ({ ...j, email: judgeEmailOf(j) }));
 const perfById = (id) => performers().find((p) => p.id === id);
 // The acts that go on stage and get scored: every singer but the teammates (their captain's act is the one scored)
 const acts = () => L.acts(performers());
@@ -173,7 +183,7 @@ const isMainHost = () => !!user && user.uid === OWNER_UID;
 let hostEmails = null, hostOk = false, hostStop = null; // voice/hosts { emails }, readable by hosts only
 const isOwner = () => isMainHost() || (!!user && hostOk);
 const myEmail = () => (user?.email || '').toLowerCase();
-const isJudge = () => !!user && !isOwner() && (config.judgeEmails || []).includes(myEmail());
+const isJudge = () => !!user && !isOwner() && (!!judgeDoc || (config.judgeEmails || []).includes(myEmail()));
 // Singers: the host adds a singer's Google email in Performers. That saves voiceSingerAccess/{email} { pid, first, last },
 // which only hosts and that singer can read (emails stay out of the public voice/config).
 let singerDoc = undefined, singerStop = null; // my access doc: undefined = loading, null = not a singer
@@ -316,7 +326,7 @@ const joinUrl = (code) => `${location.origin}${location.pathname}?code=${encodeU
 const secondsLeft = () => L.secondsLeft(live.phase, live.endsAt?.toMillis?.(), Date.now());
 const countdownText = () => { const s = secondsLeft(); return s == null ? '' : L.mmss(s); };
 
-const PHASE_LABEL = { preshow: 'Before the show', performing: 'Performing', voting: 'Audience voting open', closed: 'Voting closed', intermission: 'Intermission', between: 'Between singers', finale: 'Results finale', singers: 'Singers slide', prizes: 'Prize pool slide', judges: 'Introducing the judges', intro: 'Show intro', scan: 'Voting instructions slide' };
+const PHASE_LABEL = { preshow: 'Before the show', performing: 'Performing', voting: 'Audience voting open', closed: 'Voting closed', intermission: 'Intermission', between: 'Between singers', finale: 'Results finale', tiebreak: 'Tiebreaker vote', singers: 'Singers slide', prizes: 'Prize pool slide', judges: 'Introducing the judges', intro: 'Show intro', scan: 'Voting instructions slide' };
 const cleanBreakMins = L.cleanBreakMins;
 let breakMins = cleanBreakMins(localStorage.getItem('voice-break-mins')) || 5;
 const clockAt = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -327,6 +337,7 @@ const resumeText = () => L.resumeText(resumeLeftMs());
 const resumeClock = () => L.mmss(Math.ceil((resumeLeftMs() ?? 0) / 1000));
 const onBreak = () => !live.current && live.phase === 'intermission';
 const onSingers = () => !live.current && live.phase === 'singers'; // the "31 amazing singers" slide
+const onTiebreak = () => !live.current && live.phase === 'tiebreak' && !!live.tiebreak?.pids?.length; // "who was better?" 
 const onPrizes = () => !live.current && live.phase === 'prizes'; // the "Prize pool:" slide
 // "Introducing your judges": step 0 is the heading on its own, then one click per judge (in the Judges tab's order)
 const onJudges = () => !live.current && live.phase === 'judges';
@@ -400,7 +411,41 @@ const nextPerformer = () => L.nextPerformer(acts(), live.current, live.opened ||
 // score change can't reshuffle it mid-reveal. The top 10 and top 5 are shown in running order, so they give nothing away.
 const inFinale = () => !live.current && live.phase === 'finale';
 const PLACE = L.PLACE;
-const ranking = () => L.ranking(acts(), live.opened || [], scoreFor);
+const rawRanking = () => L.ranking(acts(), live.opened || [], scoreFor);
+// ---- tiebreaker: an exact tie that touches the top 10 is flagged; the host can open a "who was better?" audience vote
+// between the tied singers. Its votes reorder just that group (when the scores still tie exactly the same singers).
+const tbCounts = (tb) => L.tiebreakCounts(tvotes, tb, voterIds());
+const ranking = () => L.applyTiebreaks(rawRanking(), secret?.tiebreaks || [], tbCounts);
+const tiesToSettle = () => L.unsettledTies(rawRanking(), secret?.tiebreaks || [], tbCounts);
+async function startTiebreak(pids) {
+  if (!confirm(`Open a tiebreaker vote between ${pids.map(finaleName).join(' and ')}?\n\nThe big screen and everyone's phones ask "Who was better?" until you close it.`)) return;
+  const id = `tb${Date.now().toString(36)}`;
+  try {
+    await fs.setDoc(fs.doc(db, 'voice', 'secret'), { tiebreaks: fs.arrayUnion({ id, pids }) }, { merge: true });
+    await setLive({ current: null, phase: 'tiebreak', tiebreak: { id, pids, open: true }, endsAt: null, resumeAt: null, step: null, shown: null });
+  } catch (err) { fail("Couldn't start the tiebreaker")(err); }
+}
+// The host's flag for ties in the top 10 (Results tab, and the Live tab between singers)
+function tieCard() {
+  const ties = L.topTies(rawRanking());
+  if (!ties.length) return '';
+  const tbs = secret?.tiebreaks || [], busy = live.phase === 'voting' || onTiebreak();
+  const open = new Set(tiesToSettle().map((g) => g.join('|')));
+  return `<div class="tie-card">${ties.map((g) => {
+    const names = g.map((pid) => `<b>${esc(finaleName(pid))}</b>`).join(' and '), final = fmt(scoreFor(g[0]).final);
+    if (!open.has(g.join('|'))) {
+      const c = tbCounts([...tbs].reverse().find((t) => L.sameSet(t.pids, g)));
+      return `<p>✓ Tie (${final}) settled by the tiebreaker: ${g.map((pid) => `${esc(finaleName(pid))} ${c[pid] || 0}`).join(' · ')}</p>`;
+    }
+    const ran = tbs.some((t) => L.sameSet(t.pids, g));
+    return `<p>⚠️ Exact tie in the top 10 (${final}): ${names}.${ran ? ' The tiebreaker vote was tied too.' : ''}
+      <button class="btn sm" data-tb-start="${esc(g.join(','))}"${busy ? ` disabled title="${onTiebreak() ? 'A tiebreaker is on now' : 'Close voting first'}"` : ''}>⚖️ ${ran ? 'Run another' : 'Open a'} tiebreaker vote</button></p>`;
+  }).join('')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tb-start]');
+  if (b && isOwner()) startTiebreak(b.dataset.tbStart.split(','));
+});
 const buildFinale = () => L.buildFinale(acts().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
 const finaleSteps = () => L.finaleSteps(secret?.finale);
@@ -415,7 +460,9 @@ const finaleStepLabel = (step, shown) => L.finaleStepLabel(secret?.finale, step,
 const finaleNextLabel = () => L.finaleNextLabel(secret?.finale, live.step, live.shown, finaleName);
 async function startFinale() {
   const ranked = ranking();
-  const warn = L.finaleWarnings(ranked, live.phase === 'voting');
+  const raw = rawRanking(), open = L.unsettledTies(raw, secret?.tiebreaks || [], tbCounts, raw.length);
+  const warn = L.finaleWarnings(ranked, live.phase === 'voting', (x, y) => !open.some((g) => g.includes(x) && g.includes(y)));
+  for (const g of tiesToSettle()) warn.unshift(`Exact tie in the top 10 not settled yet: ${g.map(finaleName).join(' and ')}. You can open a tiebreaker vote from the Results tab first.`);
   if (!confirm(`Start the results finale? This locks in the ranking as it is now.${warn.length ? `\n\n${warn.join('\n')}` : ''}`)) return;
   try {
     await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: { ...buildFinale(), thanks: finThanks() } });
@@ -717,7 +764,7 @@ function renderLive() {
   const pre = preshowMode();
   // The show's sections, in order: Pre-show, Show intro, Show, Results finale
   const sec = liveSection(), intro = sec === 'intro', showSec = sec === 'show';
-  const noFinale = !(live.opened || []).length ? 'Once someone has sung' : phase === 'voting' ? 'Close voting first' : '';
+  const noFinale = !(live.opened || []).length ? 'Once someone has sung' : phase === 'voting' ? 'Close voting first' : onTiebreak() && live.tiebreak.open ? 'Close the tiebreaker first' : '';
   const segBtn = (id, act, label, extra = '') => `<button class="${sec === id ? 'on' : ''}" data-act="${act}" aria-pressed="${sec === id}"${extra}>${label}</button>`;
   const modeSeg = `<div class="seg mode-seg" data-seg="mode" role="group" aria-label="Show section"><span class="seg-pill" aria-hidden="true"></span>
     ${segBtn('preshow', 'mode-preshow', 'Pre-show')}${segBtn('intro', 'mode-intro', 'Show intro')}${segBtn('show', 'mode-show', 'Show')}${segBtn('finale', 'finale', 'Results finale', noFinale && sec !== 'finale' ? ` disabled title="${noFinale}"` : '')}</div>`;
@@ -737,6 +784,12 @@ function renderLive() {
       <button class="btn" data-act="fin-back"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>
       ${finaleSeg(steps, i)}
       ${winnerRevealed() ? `<button class="btn" data-act="winner-music">${live.winnerMusic === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
+  } else if (onTiebreak()) {
+    const tb = live.tiebreak, c = tbCounts(tb), total = Object.values(c).reduce((a, n) => a + n, 0);
+    controls = `<p class="fin-now">Tiebreaker: <b>${tb.pids.map((pid) => esc(finaleName(pid))).join(' vs ')}</b> · ${tb.open ? 'voting open' : 'voting closed'}</p>
+      <ul class="tb-counts">${tb.pids.map((pid) => { const p = perfById(pid); return `<li>${p ? actAvatar(p, 'sm') : ''}<b>${esc(finaleName(pid))}</b><span class="num">${c[pid] || 0}</span></li>`; }).join('')}</ul>
+      <p class="muted small">${total} vote${total === 1 ? '' : 's'} in. Only you see the counts.</p>
+      ${tb.open ? '<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>' : '<button class="btn" data-act="tb-open">Reopen tiebreaker voting</button>'}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span>
       <span class="break-group"><label class="break-len">Time left <input id="setBreakLeft" type="text" inputmode="decimal" placeholder="m:ss" maxlength="5" aria-label="Set the time left on the break, in minutes and seconds (like 2:30)"></label>
@@ -769,6 +822,7 @@ function renderLive() {
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}<button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   }
+  if (showSec && !onTiebreak() && !onBreak() && (!cur || phase === 'closed')) controls += tieCard();
   // An intermission from the Show order tab after this act (or the last one, once the stage is cleared)
   const dueId = cur ? cur.id : !onBreak() && !inFinale() ? (live.opened || []).at(-1) : null;
   const dueMins = showSec && dueId && secret?.breakTaken !== dueId ? Number(config.showOrder?.breaks?.[dueId]) || 0 : 0;
@@ -777,25 +831,25 @@ function renderLive() {
   const dueBtn = dueNow ? `<button class="btn primary" data-act="intermission" data-mins="${dueMins}" data-after="${esc(dueId)}" title="From the Show order tab">☕ Scheduled intermission (${dueMins} min)</button>` : '';
   const dueNote = dueMins > 0 && !dueNow ? `<p class="sched-due">☕ The show order has a ${dueMins}-minute intermission after this singer.</p>` : '';
   const toPreshow = inFinale() ? '<button class="btn ghost" data-act="clear" title="Back to the show with an empty stage">End finale</button>'
-    : cur || onBreak() ? `<button class="btn ghost" data-act="clear" title="The big screen shows the logo and who's next">${onBreak() ? 'End intermission' : 'Clear stage'}</button>` : '';
+    : cur || onBreak() || onTiebreak() ? `<button class="btn ghost" data-act="clear" title="The big screen shows the logo and who's next">${onBreak() ? 'End intermission' : onTiebreak() ? 'End tiebreaker' : 'Clear stage'}</button>` : '';
   const breakBtn = onBreak() || inFinale() || phase === 'voting' || !acts().length ? '' : `<span class="break-group"><button class="btn" data-act="intermission">Intermission ☕</button>
       <label class="break-len"><input id="breakMins" type="number" inputmode="numeric" min="1" max="90" step="1" value="${breakMins}" aria-label="Intermission length in minutes"> min</label>
       <span class="break-ends" data-break-ends>${breakEndsText()}</span></span>`;
 
   setScene($('liveNow'), `<article class="card now">
       <div class="now-head">${modeSeg}
-        ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onSingers() || onPrizes() || onJudges() || onBetween() || onScan() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
+        ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onTiebreak() || onSingers() || onPrizes() || onJudges() || onBetween() || onScan() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
         ${pre ? '' : schedPill()}
         <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
       </div>
-      ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
+      ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onTiebreak() ? 'Tiebreaker vote' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       ${cur && (keyTempoChips(cur.id) || bioIds(cur).length) ? `<p class="now-extra">${keyTempoChips(cur.id)}${bioIds(cur).length ? `<button class="btn sm" data-bio="${esc(cur.id)}">📝 Bio</button>` : ''}</p>` : ''}
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
       ${pre ? '' : `${showSec ? dueNote : ''}<div class="actions sub-actions">${intro ? '' : showSec ? `${dueBtn}${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
       ${musicRow()}
-    </article>`, `${pre ? 'preshow' : inFinale() ? 'finale' : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? 'judges' : onScan() ? 'scan' : cur?.id || (intro ? 'intro' : 'empty')}|${phase}`, placeSegs);
+    </article>`, `${pre ? 'preshow' : inFinale() ? 'finale' : onTiebreak() ? 'tiebreak' : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? 'judges' : onScan() ? 'scan' : cur?.id || (intro ? 'intro' : 'empty')}|${phase}`, placeSegs);
   placeSegs();
 
   // Live numbers for whoever's on stage
@@ -911,6 +965,7 @@ $('tab-live').addEventListener('click', (e) => {
     else setLive({ preshowAt: fs.Timestamp.fromMillis(L.cycleStartFor(cycleList(), id, Date.now(), SLIDE_UNIT)) });
   }
   else if (act === 'finale') { if (!inFinale()) startFinale(); }
+  else if (act === 'tb-close' || act === 'tb-open') { if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' } }); }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
@@ -997,6 +1052,7 @@ function renderResults() {
         <label class="switch"><input type="checkbox" id="lockToggle"${config.judgingLocked ? ' checked' : ''}> Lock judges' scores</label>
       </div>
       <p class="hint">Final = weighted average of each judge and the audience average (the audience counts as one judge, weight ${esc(config.audienceWeight ?? 1)}). Change weights in Judges.</p>
+      ${tieCard()}
     </article>
     ${rows.length ? `<div class="table-wrap"><table class="results">
       <thead><tr>${th('num', '#')}${th('name', 'Singer')}${th('final', 'Final')}${th('aud', 'Audience')}${judges().map((j, i) => th(`j${i}`, esc(j.name))).join('')}</tr></thead>
@@ -1215,7 +1271,7 @@ $('tab-setup').addEventListener('submit', (e) => {
   const list = hostEmails || [];
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { hostStatus = 'That doesn\'t look like an email.'; return redrawSetup(), render(); }
   if (em === myEmail() || list.includes(em)) { hostStatus = `${em} is already a host.`; return redrawSetup(), render(); }
-  if ((config.judgeEmails || []).includes(em)) { hostStatus = `${em} is a judge. Remove them from the judges first.`; return redrawSetup(), render(); }
+  if (judges().some((j) => j.email === em)) { hostStatus = `${em} is a judge. Remove them from the judges first.`; return redrawSetup(), render(); }
   setHosts([...list, em], `✓ ${em} is now a host`);
 });
 $('tab-setup').addEventListener('click', (e) => {
@@ -2106,7 +2162,7 @@ async function saveSetup() {
       addNote(p.id, 'host', Object.keys(ch)); emailSinger(p.id, Object.keys(ch));
     }
     await fs.setDoc(fs.doc(db, 'voice', 'config'), {
-      performers: ps.map(({ email, ...p }) => p), judges: js, judgeEmails: emails, singerInfo: draft.singerInfo === DEFAULT_SINGER_INFO ? null : String(draft.singerInfo ?? ''), instagram: String(draft.instagram || '').trim().replace(/^@/, ''),
+      performers: ps.map(({ email, ...p }) => p), ...(await saveJudges(js)), singerInfo: draft.singerInfo === DEFAULT_SINGER_INFO ? null : String(draft.singerInfo ?? ''), instagram: String(draft.instagram || '').trim().replace(/^@/, ''),
       ...slideSave(), prizeTitle: String(draft.prizeTitle || '').trim(), showAt: draft.showAt ? fs.Timestamp.fromDate(new Date(draft.showAt)) : null, prizes: draft.prizes.map((p) => ({ name: String(p.name || '').trim() })), audienceWeight: Math.max(0, Number(draft.audienceWeight) || 0),
     }, { merge: true });
     if (clash) await fs.deleteDoc(fs.doc(db, 'voiceAudience', clash.id));
@@ -2313,7 +2369,7 @@ async function loadTestData() {
     const thanks = TEST_THANKS.map(([id, what, by]) => ({ id, what, by }));
     const prizes = TEST_PRIZES.map((name) => ({ name }));
     const finThanks = TEST_FIN_THANKS.map(([id, title, sub]) => ({ id, title, sub }));
-    await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: ps, judges: js, judgeEmails: js.map((j) => j.email), audienceWeight: 1, testData: true, judgingLocked: false, sponsors, thanks, prizes, finThanks }, { merge: true });
+    await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: ps, ...(await saveJudges(js)), audienceWeight: 1, testData: true, judgingLocked: false, sponsors, thanks, prizes, finThanks }, { merge: true });
     const actIds = L.acts(ps).map((p) => p.id);
     await fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.breaks': Object.fromEntries(TEST_BREAKS.filter(([n]) => actIds[n - 1]).map(([n, mins]) => [actIds[n - 1], mins])) });
     await fs.setDoc(fs.doc(db, 'voice', 'secret'), { breakTaken: null, sched: null }, { merge: true });
@@ -2364,6 +2420,29 @@ async function loadTestData() {
   }
   renderSetup();
 }
+// Saves each judge's sign-in email as a private voiceJudgeAccess/{email} { id } (and removes judges who are gone), then
+// returns what goes in voice/config: the judges without their emails. The access docs are written first, so a judge
+// never loses access while the config changes.
+async function saveJudges(js) {
+  const list = js.map((j) => ({ ...j, id: judgeId(j), email: String(j.email || '').trim().toLowerCase() }));
+  const want = new Map(list.filter((j) => j.email).map((j) => [j.email, { id: j.id }]));
+  await Promise.all([
+    ...[...want].filter(([em, d]) => judgeAccess.find((a) => a.email === em)?.id !== d.id).map(([em, d]) => fs.setDoc(fs.doc(db, 'voiceJudgeAccess', em), d)),
+    // only once the list has loaded, so nothing is deleted by mistake
+    ...(judgeAccessLoaded ? judgeAccess.filter((a) => !want.has(a.email)).map((a) => fs.deleteDoc(fs.doc(db, 'voiceJudgeAccess', a.email))) : []),
+  ]);
+  return { judges: list.map(({ email, ...j }) => j), judgeEmails: fs.deleteField() };
+}
+// A setup saved before the emails moved out of voice/config: move them now (once, from a host's page)
+let judgesMoving = false;
+async function maybeMoveJudgeEmails() {
+  if (judgesMoving || SCREEN || role !== 'owner' || !judgeAccessLoaded) return;
+  if (!('judgeEmails' in config) && !(config.judges || []).some((j) => j.email)) return;
+  judgesMoving = true;
+  try { await fs.setDoc(fs.doc(db, 'voice', 'config'), await saveJudges(judges()), { merge: true }); }
+  catch (err) { fail("Couldn't move the judges' emails out of the public setup")(err); }
+  judgesMoving = false;
+}
 async function restoreSetup() {
   const b = secret?.setupBackup;
   if (!b || !confirm(`Put your own setup back (${(b.performers || []).length} singers, ${(b.judges || []).length} judges, ${(b.sponsors || []).length} sponsors, ${(b.thanks || []).length} special thanks)? This deletes the test data: every vote, judge score and check-in.`)) return;
@@ -2372,7 +2451,7 @@ async function restoreSetup() {
     await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceAudience']);
     await clearStage();
     const js = b.judges || [];
-    await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], judges: js, judgeEmails: js.map((j) => j.email), audienceWeight: b.audienceWeight ?? 1, testData: false,
+    await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], ...(await saveJudges(js)), audienceWeight: b.audienceWeight ?? 1, testData: false,
       sponsors: b.sponsors || [], thanks: b.thanks || [], ...('prizes' in b ? { prizes: b.prizes, finThanks: b.finThanks || [] } : {}) }, { merge: true });
     // The test singers' sign-ups and the test pictures go too
     await Promise.all([...TEST_SINGERS.flatMap((_, i) => [fs.doc(db, 'voiceSingerAccess', testSingerEmail(i)), fs.doc(db, 'voiceSingers', `t${String(i + 1).padStart(2, '0')}`)]),
@@ -2874,6 +2953,63 @@ $('judgeList').addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- audience
 let pendingVote = null; // optimistic score while saving
+// The last vote tapped and where it stands: 'sending' until the server has it, then 'saved' or 'failed'. On patchy venue
+// Wi-Fi a vote can sit unsent for a while, and if voting closes first the server refuses it, so the voter is told.
+let voteState = null, voteSeq = 0; // { pid, score, status, at, seq, msg }
+let tbState = null; // the same for a tiebreaker pick: { tb, pid, status, at, seq, msg }
+const tbMine = () => (viewUid() ? Object.fromEntries(tvotes.filter((v) => v.uid === viewUid()).map((v) => [v.tb, v.pid])) : myTb);
+function tiebreakCard() {
+  const tb = live.tiebreak, st = tbState?.tb === tb.id ? tbState : null;
+  const mine = st && st.status !== 'failed' ? st.pid : tbMine()[tb.id];
+  const inIt = tb.pids.includes(myActId() || '');
+  const others = tb.pids.filter((pid) => pid !== myActId()).map((pid) => esc(finaleName(pid))).join(' and ');
+  if (inIt) return `<p class="eyebrow">Tiebreaker ⚖️</p><h2>You're in a tiebreaker!</h2>
+    <p class="muted">You tied exactly with ${others}. The audience is choosing between you now. Good luck!</p>`;
+  const msg = st?.status === 'sending' ? `<span class="vote-wait">${Date.now() - st.at > VOTE_SLOW_MS ? 'Still sending your pick… Check your Wi-Fi or data and keep this page open.' : 'Sending your pick…'}</span>`
+    : st?.status === 'failed' ? `<span class="vote-err">✗ Your pick didn't count: ${esc(st.msg)}</span>`
+    : mine ? `${st?.status === 'saved' ? '✓ Saved: you' : 'You'} picked <b>${esc(finaleName(mine))}</b>.${tb.open ? ' Tap another to change it until voting closes.' : ' Thanks!'}`
+    : tb.open ? 'Tap the singer you think was better.' : "You didn't vote in the tiebreaker.";
+  return `<p class="eyebrow">Tiebreaker ⚖️${tb.open ? '' : ' · voting closed'}</p><h2>Who was better?</h2>
+    <p class="muted">${tb.pids.length === 2 ? 'These two singers' : `These ${tb.pids.length} singers`} tied exactly. Your pick decides who goes ahead.</p>
+    <div class="tb-grid">${tb.pids.map((pid) => { const p = perfById(pid); return `<button class="tb-pick${mine === pid ? ' on' : ''}" data-tb-pick="${esc(pid)}"${tb.open ? '' : ' disabled'}>
+      ${p ? actAvatar(p, 'lg') : ''}<b>${esc(finaleName(pid))}</b>${p?.song ? `<span class="muted small">“${esc(p.song)}”</span>` : ''}</button>`; }).join('')}</div>
+    <p class="muted vote-msg" role="status">${msg}</p>`;
+}
+async function pickTiebreak(pid) {
+  const tb = live.tiebreak;
+  if (!onTiebreak() || !tb.open || !tb.pids.includes(pid) || tb.pids.includes(myActId() || '')) return;
+  if (viewRole() && !viewUid()) return; // just looking: nothing saved
+  const uid = viewUid() || user.uid, seq = ++voteSeq;
+  tbState = { tb: tb.id, pid, status: 'sending', at: Date.now(), seq };
+  setTimeout(() => { if (tbState?.seq === seq && tbState.status === 'sending') renderAudienceStage(); }, VOTE_SLOW_MS + 50);
+  renderAudienceStage();
+  try {
+    if (viewUid() && !audience.some((a) => a.id === uid)) { // the host's first vote: check them in, so it counts
+      await fs.setDoc(fs.doc(db, 'voiceAudience', uid), { name: user.displayName || 'Host', email: myEmail(), code: 'HOST', joinedAt: fs.serverTimestamp() });
+    }
+    await fs.setDoc(fs.doc(db, 'voiceTiebreakVotes', `${tb.id}_${uid}`), { tb: tb.id, uid, pid, at: fs.serverTimestamp() });
+    if (!viewUid()) myTb[tb.id] = pid;
+    if (tbState?.seq === seq) tbState.status = 'saved';
+  } catch (err) {
+    if (tbState?.seq === seq) Object.assign(tbState, { status: 'failed', msg: err.code === 'permission-denied' ? 'tiebreaker voting had closed before it arrived.' : `${err.code || err.message}. Try again.` });
+  }
+  renderAudienceStage();
+}
+const VOTE_SLOW_MS = 4000;
+function voteMsg(cur, mine, open) {
+  const v = voteState?.pid === cur.id ? voteState : null;
+  if (v?.status === 'sending') {
+    return Date.now() - v.at > VOTE_SLOW_MS
+      ? `<span class="vote-wait">Still sending your <b>${v.score}/10</b>… Check your Wi-Fi or data and keep this page open.</span>`
+      : `<span class="vote-wait">Sending your <b>${v.score}/10</b>…</span>`;
+  }
+  if (v?.status === 'failed') return `<span class="vote-err">✗ Your ${v.score}/10 didn't count: ${esc(v.msg)}</span>`;
+  if (!mine) return open ? 'Tap a number. 10 is amazing.' : "You didn't vote for this one.";
+  if (!open) return `You gave <b>${mine}/10</b>. Thanks for voting!`;
+  return `${v?.status === 'saved' ? '✓ Saved: you' : 'You'} gave <b>${mine}/10</b>. Tap another number to change it until voting closes.`;
+}
+addEventListener('online', () => scheduleRender());
+addEventListener('offline', () => scheduleRender());
 function renderAudienceStage() {
   const cur = perfById(live.current);
   const phase = cur ? live.phase : 'preshow';
@@ -2889,6 +3025,8 @@ function renderAudienceStage() {
       <h2>Intermission time</h2>
       <p class="muted">We'll resume the show <b data-resume>${resumeText()}</b>. Keep this page open.</p>
       ${upNext ? `<p class="up-next">Up next: ${actAvatar(upNext, 'sm')} <b>${esc(actName(upNext))}</b></p>` : ''}`;
+  } else if (onTiebreak()) {
+    html = tiebreakCard();
   } else if (!cur && myPid() && perfById(myActId())) {
     const me = perfById(myActId()), first = perfById(myPid())?.first || singerDoc?.first || (myCaptain() ? '' : me.first);
     // Once they've sung: just "Hello, Full Name"
@@ -2923,12 +3061,13 @@ function renderAudienceStage() {
       <div class="vote-grid" role="group" aria-label="Your score from 1 to 10">
         ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button class="vote${mine === n ? ' on' : ''}" data-vote="${n}"${timeUp ? ' disabled' : ''}>${n}</button>`).join('')}
       </div>
-      <p class="muted vote-msg">${mine ? `You gave <b>${mine}/10</b>. Tap another number to change it until voting closes.` : 'Tap a number. 10 is amazing.'}</p>`;
+      <p class="muted vote-msg" role="status">${voteMsg(cur, mine, true)}</p>
+      ${navigator.onLine === false ? '<p class="vote-err small">You seem to be offline. Your vote sends when you reconnect, if voting is still open.</p>' : ''}`;
   } else {
     html = `${actAvatar(cur, 'lg')}<p class="eyebrow">Voting closed</p><h2 class="stage-name">${esc(actName(cur))}</h2>
-      <p class="muted">${mine ? `You gave <b>${mine}/10</b>. Thanks for voting!` : "You didn't vote for this one."}</p>`;
+      <p class="muted vote-msg" role="status">${voteMsg(cur, mine, false)}</p>`;
   }
-  setScene($('stage'), html, `${inFinale() ? 'finale' : onBreak() ? 'break' : cur?.id || 'pre'}|${phase}`, tick);
+  setScene($('stage'), html, `${inFinale() ? 'finale' : onBreak() ? 'break' : onTiebreak() ? `tb-${live.tiebreak.id}` : cur?.id || 'pre'}|${phase}`, tick);
   renderVoteComment(cur, phase, mine);
 
 }
@@ -2974,6 +3113,8 @@ document.addEventListener('input', (e) => {
 });
 
 $('stage').addEventListener('click', async (e) => {
+  const tbb = e.target.closest('button[data-tb-pick]');
+  if (tbb) return pickTiebreak(tbb.dataset.tbPick);
   const b = e.target.closest('button[data-vote]');
   if (!b || !live.current || live.current === myActId()) return;
   const score = Number(b.dataset.vote);
@@ -2981,6 +3122,9 @@ $('stage').addEventListener('click', async (e) => {
   if (viewRole() && !viewUid()) { previewVotes[pid] = score; return renderAudienceStage(); } // just looking: nothing saved
   const uid = viewUid() || user.uid;
   pendingVote = { pid, score };
+  const seq = ++voteSeq;
+  voteState = { pid, score, status: 'sending', at: Date.now(), seq };
+  setTimeout(() => { if (voteState?.seq === seq && voteState.status === 'sending') renderAudienceStage(); }, VOTE_SLOW_MS + 50);
   renderAudienceStage();
   try {
     if (viewUid() && !audience.some((a) => a.id === uid)) { // the host's first vote: check them in, so it counts
@@ -2988,16 +3132,31 @@ $('stage').addEventListener('click', async (e) => {
     }
     await fs.setDoc(fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score, at: fs.serverTimestamp() }, { merge: true }); // keeps their comment
     if (!viewUid()) myVotes[pid] = score;
+    if (voteState?.seq === seq) voteState.status = 'saved';
     notice('');
   } catch (err) {
-    notice(err.code === 'permission-denied' ? "That vote didn't count: voting for this singer has closed." : `Your vote didn't go through: ${esc(err.code || err.message)}. Try again.`, 'err');
+    const closed = err.code === 'permission-denied';
+    if (voteState?.seq === seq) Object.assign(voteState, { status: 'failed', msg: closed ? 'voting for this singer had closed before it arrived.' : `${err.code || err.message}. Try again.` });
+    notice(closed ? "That vote didn't count: voting for this singer had closed before it arrived." : `Your vote didn't go through: ${esc(err.code || err.message)}. Try again.`, 'err');
   }
   if (pendingVote?.pid === pid && pendingVote.score === score) pendingVote = null;
   renderAudienceStage();
 });
 
+// One check-in per phone: the first account to check in on this browser is remembered, and another account is turned
+// away. (Private browsing or a second browser gets round it, but it stops switching accounts to vote again.)
+const PHONE_KEY = 'voice-phone-checkin';
+const phoneCheckin = () => { try { return JSON.parse(localStorage.getItem(PHONE_KEY) || 'null'); } catch { return null; } };
+const phoneTaken = () => { const pc = phoneCheckin(); return !viewRole() && !!user && !!pc?.uid && pc.uid !== user.uid ? pc : null; };
+function drawPhoneNote() {
+  const pc = phoneTaken(), el = $('phoneNote');
+  el.hidden = !pc;
+  if (pc) el.innerHTML = `This phone has already checked in${pc.name ? ` as <b>${esc(pc.name)}</b>` : ''}. It's one check-in per phone: sign out and sign in with that Google account to vote.`;
+  $('joinBtn').disabled = !!pc;
+}
 $('joinForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (phoneTaken()) return drawPhoneNote();
   const name = $('joinName').value.trim().replace(/\s+/g, ' ').slice(0, 40);
   const code = $('joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!name || !code) return;
@@ -3005,6 +3164,7 @@ $('joinForm').addEventListener('submit', async (e) => {
   try {
     await fs.setDoc(fs.doc(db, 'voiceAudience', user.uid), { name, email: myEmail(), code, joinedAt: fs.serverTimestamp() });
     localStorage.setItem('voice-name', name);
+    if (!viewRole()) localStorage.setItem(PHONE_KEY, JSON.stringify({ uid: user.uid, name }));
     notice('');
     history.replaceState(null, '', location.pathname);
   } catch (err) {
@@ -4182,6 +4342,17 @@ function voteWave(text) {
     : `<span aria-hidden="true" style="animation-delay:${(i * 0.045 - t).toFixed(3)}s">${esc(ch)}</span>`).join('');
 }
 
+// A tiebreaker: the tied singers side by side and "Who was better?" (no counts: the room never sees a score)
+function tiebreakSlide() {
+  const tb = live.tiebreak;
+  const act = (pid) => { const p = perfById(pid), pic = photo(pid);
+    return `<div class="tb-act"><div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(String(p?.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
+      <b>${esc(finaleName(pid))}</b></div>`; };
+  return `<div class="screen-center tiebreak"><h1 class="tb-title">It's a tie!</h1>
+    <div class="tb-acts">${tb.pids.map(act).join('<span class="tb-vs">vs</span>')}</div>
+    ${tb.open ? `<div class="slide-vote"><span class="pulse vote-wave" aria-label="Who was better? Vote on your phone">${voteWave('Who was better? Vote on your phone')}</span></div>`
+      : '<div class="slide-vote quiet"><span>Tiebreaker voting closed · thanks for voting!</span></div>'}</div>`;
+}
 function singerSlide(cur, phase) {
   const s = scoreFor(cur.id);
   // A duo: "Captain &" over "Teammate", and both photos (the captain's on top, the teammate's smaller, down and to the right)
@@ -4252,7 +4423,7 @@ const cycleList = () => L.cycleList(SLIDES.map(([id]) => id), config.slideOff ||
 // fast tests: a slide "second" is half a second
 const SLIDE_UNIT = FAST ? 500 : 1000; // ms in a slide "second"
 const cycleNow = () => L.cycleState(cycleList(), (Date.now() - (live.preshowAt?.toMillis?.() ?? 0)) / SLIDE_UNIT, live.slidePaused);
-const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !onSingers() && !onPrizes() && !onJudges() && !onBetween() && !onScan() && !onIntroWelcome();
+const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !onTiebreak() && !onSingers() && !onPrizes() && !onJudges() && !onBetween() && !onScan() && !onIntroWelcome();
 // "Show starts in: 1h 02m 33s" along the bottom of slides 2 to 7 (the time is filled in by tick())
 function cycleFoot() {
   const sm = showMs();
@@ -4396,6 +4567,8 @@ function renderScreen() {
       <p class="break-sub">We'll resume the show <span data-resume>${resumeText()}</span>!</p>
       ${upNext ? `<div class="break-next"><span class="k">Up next</span>${actAvatar(upNext, 'next-pic')}<b>${esc(actName(upNext))}</b></div>` : ''}
     </div>`;
+  } else if (onTiebreak()) {
+    main = tiebreakSlide();
   } else if (onSingers()) {
     main = singersSlide();
   } else if (onPrizes()) {
@@ -4416,7 +4589,7 @@ function renderScreen() {
   const soundNote = soundReady ? '' : '<button class="sound-note" id="soundNote">🔇 Click to turn on sound</button>';
   const preshow = (!!cyc && cyc.id === 'welcome') || onBetween();
   const cycCls = cyc ? ` cycle-mode cyc-${cyc.id}${cyc.id === 'prizes' ? ' prizes-mode' : ''}` : '';
-  const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
+  const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onTiebreak() ? `tiebreak-${live.tiebreak.id}` : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
   const after = () => { fitCycle(); fitSlide(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
   const fstep = finale ? finaleSteps()[Math.min(live.step || 0, finaleSteps().length - 1)] : '';
   const cornerLogo = cur || onBreak() || (!!cyc && cyc.id !== 'welcome') || (finale && fstep !== 'soon' && fstep !== 'thanks');
@@ -4819,6 +4992,7 @@ function render() {
   // Before the host opens check-in, the audience just sees a countdown to the show
   const waiting = audienceRole && myJoin === null && !config.joinOpen;
   $('join').hidden = !(audienceRole && myJoin === null) || waiting;
+  if (!$('join').hidden) drawPhoneNote();
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
   const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
@@ -4892,6 +5066,7 @@ function renderPreview(vr) {
     drawShowOrder(order);
     if (order) { $('audience').hidden = true; return; }
     $('join').hidden = joined || waiting;
+    if (!$('join').hidden) drawPhoneNote();
     if (!joined && !$('joinName').value) $('joinName').value = localStorage.getItem('voice-name') || user.displayName || '';
     $('waitRoom').hidden = !waiting;
     if (waiting) drawWaitRoom();
@@ -5025,13 +5200,13 @@ function signIn() {
 
 let role = null;
 function listenForRole() {
-  const next = !user ? null : isOwner() ? 'owner' : isJudge() ? 'judge' : singerDoc === undefined ? 'pending' : isSinger() ? `singer:${singerDoc.pid}` : 'audience';
+  const next = !user ? null : isOwner() ? 'owner' : isJudge() ? 'judge' : singerDoc === undefined || judgeDoc === undefined ? 'pending' : isSinger() ? `singer:${singerDoc.pid}` : 'audience';
   if (next === role) return;
   role = next;
   stops.forEach((s) => s());
   stops = [];
-  audience = []; votes = []; jscores = []; secret = null; myJoin = undefined; myVotes = {}; myScores = {};
-  singerAccess = []; singerAccessLoaded = false; singerAccessErr = ''; singerDetails = {}; myDetails = undefined; editingDetails = false; notes = []; formHighlight = new Set();
+  audience = []; votes = []; jscores = []; tvotes = []; myTb = {}; tbState = null; secret = null; myJoin = undefined; myVotes = {}; myScores = {};
+  singerAccess = []; singerAccessLoaded = false; singerAccessErr = ''; judgeAccess = []; judgeAccessLoaded = false; singerDetails = {}; myDetails = undefined; editingDetails = false; notes = []; formHighlight = new Set();
   for (const k of Object.keys(myPhotos)) delete myPhotos[k];
   $('sform')._for = null;
   const on = (ref, fn, what) => stops.push(fs.onSnapshot(ref, fn, fail(`Couldn't load ${what}`)));
@@ -5047,6 +5222,7 @@ function listenForRole() {
     on(fs.collection(db, 'voiceAudience'), (s) => { audience = s.docs.map((d) => ({ id: d.id, ...d.data() })); scheduleRender(); }, 'the audience');
     on(fs.collection(db, 'voiceVotes'), (s) => { votes = s.docs.map((d) => d.data()); scheduleRender(); }, 'votes');
     on(fs.collection(db, 'voiceJudgeScores'), (s) => { jscores = s.docs.map((d) => d.data()); scheduleRender(); }, 'judge scores');
+    stops.push(fs.onSnapshot(fs.collection(db, 'voiceTiebreakVotes'), (s) => { tvotes = s.docs.map((d) => d.data()); scheduleRender(); }, () => {}));
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceSingerAccess'), (s) => {
       singerAccess = s.docs.map((d) => ({ email: d.id, ...d.data() }));
       singerAccessLoaded = true; singerAccessErr = '';
@@ -5054,6 +5230,13 @@ function listenForRole() {
       for (const p of draft?.performers || []) if (p.email === undefined) p.email = singerEmailFor(p.id);
       syncLineup(); redrawSetup(); scheduleRender();
     }, (err) => { singerAccessErr = err.code || err.message; redrawSetup(); }));
+    stops.push(fs.onSnapshot(fs.collection(db, 'voiceJudgeAccess'), (s) => {
+      judgeAccess = s.docs.map((d) => ({ email: d.id, ...d.data() }));
+      judgeAccessLoaded = true;
+      // A draft started before the emails arrived: fill them in now, so saving doesn't drop them
+      for (const j of draft?.judges || []) if (!j.email) j.email = judgeAccess.find((a) => a.id === j.id)?.email || '';
+      maybeMoveJudgeEmails(); redrawSetup(); scheduleRender();
+    }, () => {}));
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceSingers'), (s) => {
       const before = singerDetails;
       singerDetails = Object.fromEntries(s.docs.map((d) => [d.id, d.data()]));
@@ -5084,6 +5267,9 @@ function listenForRole() {
       myComments = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().comment || '']));
       scheduleRender();
     }, 'your votes');
+    stops.push(fs.onSnapshot(fs.query(fs.collection(db, 'voiceTiebreakVotes'), fs.where('uid', '==', user.uid)), (s) => {
+      myTb = Object.fromEntries(s.docs.map((d) => [d.data().tb, d.data().pid])); scheduleRender();
+    }, () => {}));
   } else if (role === 'audience') {
     on(fs.doc(db, 'voiceAudience', user.uid), (s) => {
       myJoin = s.exists() ? s.data() : null;
@@ -5098,6 +5284,9 @@ function listenForRole() {
       myComments = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().comment || '']));
       scheduleRender();
     }, 'your votes');
+    stops.push(fs.onSnapshot(fs.query(fs.collection(db, 'voiceTiebreakVotes'), fs.where('uid', '==', user.uid)), (s) => {
+      myTb = Object.fromEntries(s.docs.map((d) => [d.data().tb, d.data().pid])); scheduleRender();
+    }, () => {}));
   }
 }
 
@@ -5119,7 +5308,7 @@ function listenForRole() {
     window.voiceTestAudio = () => ({ track: { src: trackPlayer.getAttribute('src') || '', paused: trackPlayer.paused, time: trackPlayer.currentTime, volume: trackPlayer.volume }, levels: Object.fromEntries([...levels].filter(([k]) => !k.startsWith('data:'))) });
   }
 
-  fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));
+  fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeMoveJudgeEmails(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));
   fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeWinnerSong(); maybeMusicCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
 
   auth.getRedirectResult(authObj).catch((e) => notice(esc(e.message), 'err'));
@@ -5134,6 +5323,11 @@ function listenForRole() {
     if (u && u.email) singerStop = fs.onSnapshot(fs.doc(db, 'voiceSingerAccess', (u.email || '').toLowerCase()), (s) => {
       singerDoc = s.exists() ? s.data() : null; listenForRole(); render();
     }, () => { singerDoc = null; listenForRole(); render(); });
+    // Is this person a judge? (Their own voiceJudgeAccess doc; anyone else is refused or finds nothing, which means "no".)
+    judgeStop?.(); judgeStop = null; judgeDoc = u && u.email ? undefined : null;
+    if (u && u.email) judgeStop = fs.onSnapshot(fs.doc(db, 'voiceJudgeAccess', (u.email || '').toLowerCase()), (s) => {
+      judgeDoc = s.exists() ? s.data() : null; listenForRole(); render();
+    }, () => { judgeDoc = null; listenForRole(); render(); });
     // Is this person one of the extra hosts? Anyone else is refused the list, which simply means "no".
     if (u) hostStop = fs.onSnapshot(fs.doc(db, 'voice', 'hosts'), (s) => {
       hostEmails = s.data()?.emails || [];

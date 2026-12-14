@@ -187,6 +187,46 @@ test('before locking the finale in, the host is warned about missing scores, tie
   ten[10].s.final = ten[9].s.final;
   assert.match(L.finaleWarnings(ten, false)[0], /^Tie for the top 10: S10 and S11/);
   assert.deepEqual(L.finaleWarnings([r('A', null), r('B', null)], false), [], 'no score is not a tie');
+  const tied = [{ p: { id: 'a', name: 'A' }, s: { final: 9, complete: true } }, { p: { id: 'b', name: 'B' }, s: { final: 9, complete: true } }];
+  assert.match(L.finaleWarnings(tied, false)[0], /^Tie for 1st: A and B/);
+  assert.deepEqual(L.finaleWarnings(tied, false, () => true), [], 'a tie the tiebreaker settled is not warned about');
+});
+
+test('tiebreaker: only exact ties that touch the top 10 are flagged', () => {
+  const r = (id, final) => ({ p: { id, name: id }, s: { final } });
+  assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 7)]), []);
+  assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 8), r('d', 7)]), [['b', 'c']]);
+  assert.deepEqual(L.topTies([r('a', 9), r('b', 9), r('c', 9)]), [['a', 'b', 'c']], 'three-way tie');
+  assert.deepEqual(L.topTies([r('a', 9.004), r('b', 8.996)]), [], 'only looks tied when rounded: not a tie');
+  assert.deepEqual(L.topTies([r('a', null), r('b', null)]), [], 'no score is not a tie');
+  const twelve = Array.from({ length: 12 }, (_, i) => r(`s${i + 1}`, 20 - i));
+  twelve[10].s.final = twelve[9].s.final; // 10th and 11th: decides who makes the top 10
+  twelve[11].s.final = twelve[10].s.final;
+  assert.deepEqual(L.topTies(twelve), [['s10', 's11', 's12']]);
+  const late = Array.from({ length: 13 }, (_, i) => r(`s${i + 1}`, 20 - i));
+  late[12].s.final = late[11].s.final; // 12th and 13th: doesn't matter
+  assert.deepEqual(L.topTies(late), []);
+});
+
+test('tiebreaker: votes reorder exactly that tied group, newest round wins, a tied vote keeps the usual order', () => {
+  const r = (id, final) => ({ p: { id, name: id }, s: { final } });
+  const ranked = [r('a', 9), r('b', 8), r('c', 8), r('d', 7)];
+  const tvotes = [{ tb: 't1', uid: 'u1', pid: 'c' }, { tb: 't1', uid: 'u2', pid: 'c' }, { tb: 't1', uid: 'u3', pid: 'b' }, { tb: 'old', uid: 'u4', pid: 'b' }, { tb: 't1', uid: 'gone', pid: 'b' }];
+  const voters = new Set(['u1', 'u2', 'u3', 'u4']);
+  const t1 = { id: 't1', pids: ['b', 'c'] };
+  assert.deepEqual(L.tiebreakCounts(tvotes, t1, voters), { b: 1, c: 2 }, 'checked-out voters and other rounds do not count');
+  const countsFor = (tb) => L.tiebreakCounts(tvotes, tb, voters);
+  assert.deepEqual(L.applyTiebreaks(ranked, [t1], countsFor).map((x) => x.p.id), ['a', 'c', 'b', 'd']);
+  assert.deepEqual(L.unsettledTies(ranked, [t1], countsFor), []);
+  assert.deepEqual(L.unsettledTies(ranked, [], countsFor), [['b', 'c']], 'no tiebreaker yet');
+  const other = { id: 't0', pids: ['b', 'd'] };
+  assert.deepEqual(L.applyTiebreaks(ranked, [other], countsFor).map((x) => x.p.id), ['a', 'b', 'c', 'd'], 'a round for other singers is ignored');
+  const even = [{ tb: 't2', uid: 'u1', pid: 'b' }, { tb: 't2', uid: 'u2', pid: 'c' }];
+  const t2 = { id: 't2', pids: ['c', 'b'] };
+  const evenFor = (tb) => L.tiebreakCounts(even, tb, voters);
+  assert.deepEqual(L.applyTiebreaks(ranked, [t2], evenFor).map((x) => x.p.id), ['a', 'b', 'c', 'd'], 'still tied: usual order');
+  assert.deepEqual(L.unsettledTies(ranked, [t2], evenFor), [['b', 'c']], 'still tied: still flagged');
+  assert.deepEqual(L.applyTiebreaks(ranked, [t2, t1], countsFor).map((x) => x.p.id), ['a', 'c', 'b', 'd'], 'the newest round counts');
 });
 
 // ---------------------------------------------------------------- timers

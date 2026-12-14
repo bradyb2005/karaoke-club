@@ -147,6 +147,8 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--red); marg
   box-shadow: 0 0 0 2px rgba(255, 31, 61, .5), 0 0 26px rgba(255, 31, 61, .7); }
 .vote:disabled { opacity: .4; }
 .vote-msg { min-height: 3em; }
+.vote-wait { color: var(--gold, #ffd27a); }
+.vote-err { color: #ff8a9e; }
 
 .reveal-card { margin: 18px auto 0; max-width: 520px; }
 .final { display: flex; flex-direction: column; align-items: center; }
@@ -1525,3 +1527,25 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .bio-one + .bio-one { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line, rgba(255,255,255,.12)); }
 .bio-one h3 { margin: 0 0 8px; }
 .bio-one p { margin: 0; font-size: 19px; line-height: 1.55; white-space: pre-wrap; }
+
+/* ---- Tiebreaker: "who was better?" (phones), the host's counts and tie flag, and the big screen */
+.tb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 20px auto 12px; max-width: 460px; }
+.tb-pick { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--card2); color: var(--text); cursor: pointer; touch-action: manipulation; }
+.tb-pick b { font-size: 17px; }
+.tb-pick.on { background: linear-gradient(135deg, var(--red), var(--red2)); border-color: #ff8a9a; color: #fff; }
+.tb-pick:disabled { cursor: default; opacity: .7; }
+.tb-pick.on:disabled { opacity: 1; }
+.tb-counts { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+.tb-counts li { display: flex; align-items: center; gap: 10px; }
+.tb-counts .num { margin-left: auto; font-size: 22px; font-weight: 900; }
+.tie-card { width: 100%; margin-top: 10px; }
+.tie-card p { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 211, 107, .08); border-left: 3px solid var(--gold); }
+.tie-card .btn { margin-left: 8px; }
+.screen-center.tiebreak { display: flex; flex-direction: column; align-items: center; gap: 4vh; }
+.tb-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 11vh; margin: 0; color: #fff; text-shadow: 0 0 3vh rgba(255, 36, 64, .8); }
+.tb-acts { display: flex; align-items: center; justify-content: center; gap: 5vh; flex-wrap: wrap; }
+.tb-act { display: flex; flex-direction: column; align-items: center; gap: 2vh; }
+.tb-act .slide-photo { width: 34vh; height: 34vh; }
+.tb-act b { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 5vh; color: #fff; }
+.tb-vs { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 6vh; color: var(--gold); }

@@ -10,7 +10,12 @@ const judge = as('j1', 'Judge1@Example.com'), anon = env.unauthenticatedContext(
 let pass = 0, failN = 0;
 const t = async (name, p) => { try { await p; pass++; console.log('PASS', name); } catch (e) { failN++; console.log('FAIL', name, e.message.slice(0, 200)); } };
 
-await t('owner writes config', assertSucceeds(setDoc(doc(owner, 'voice/config'), { performers: [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], judges: [{ name: 'J', email: 'judge1@example.com', weight: 1 }], judgeEmails: ['judge1@example.com'], audienceWeight: 1, joinOpen: true })));
+await t('owner writes config', assertSucceeds(setDoc(doc(owner, 'voice/config'), { performers: [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }], judges: [{ id: 'jj', name: 'J', weight: 1 }], audienceWeight: 1, joinOpen: true })));
+await t('owner adds a judge by email (private)', assertSucceeds(setDoc(doc(owner, 'voiceJudgeAccess/judge1@example.com'), { id: 'jj' })));
+await t('judge reads own judge access', assertSucceeds(getDoc(doc(judge, 'voiceJudgeAccess/judge1@example.com'))));
+await t('anon cannot read judge emails', assertFails(getDoc(doc(anon, 'voiceJudgeAccess/judge1@example.com'))));
+await t('audience cannot list judge emails', assertFails(getDocs(collection(aud, 'voiceJudgeAccess'))));
+await t('judge cannot add a judge', assertFails(setDoc(doc(judge, 'voiceJudgeAccess/friend@example.com'), { id: 'jx' })));
 await t('owner writes secret', assertSucceeds(setDoc(doc(owner, 'voice/secret'), { code: 'K7Q2', banned: ['bad'] })));
 await t('owner writes live', assertSucceeds(setDoc(doc(owner, 'voice/live'), { current: 'p1', phase: 'performing', opened: ['p1'], endsAt: null })));
 await t('anon reads config', assertSucceeds(getDoc(doc(anon, 'voice/config'))));
@@ -65,6 +70,22 @@ await t('owner lists all votes', assertSucceeds(getDocs(collection(owner, 'voice
 await t('audience cannot delete vote', assertFails(deleteDoc(doc(aud, 'voiceVotes/p1_aud1'))));
 await setDoc(doc(owner, 'voice/live'), { endsAt: Timestamp.fromMillis(Date.now() - 10000) }, { merge: true });
 await t('timer expired fails', assertFails(vote(aud, 'aud1', 'p1', 4)));
+// Tiebreaker: "who was better?" between tied singers, only while the host has that round open
+const tbv = (db, uid, tb, pid, extra = {}) => setDoc(doc(db, 'voiceTiebreakVotes', `${tb}_${uid}`), { tb, uid, pid, at: serverTimestamp(), ...extra });
+await t('no tiebreaker vote when none is on', assertFails(tbv(aud, 'aud1', 'tb1', 'p1')));
+await setDoc(doc(owner, 'voice/live'), { current: null, phase: 'tiebreak', tiebreak: { id: 'tb1', pids: ['p1', 'p2'], open: true } }, { merge: true });
+await t('tiebreaker vote while open', assertSucceeds(tbv(aud, 'aud1', 'tb1', 'p1')));
+await t('change tiebreaker pick', assertSucceeds(tbv(aud, 'aud1', 'tb1', 'p2')));
+await t('tiebreaker pick of a singer not in the tie fails', assertFails(tbv(aud, 'aud1', 'tb1', 'p3')));
+await t('tiebreaker vote for another round fails', assertFails(tbv(aud, 'aud1', 'tb0', 'p1')));
+await t('not checked in cannot tiebreak', assertFails(tbv(aud2, 'aud2', 'tb1', 'p1')));
+await t('tiebreaker extra field fails', assertFails(tbv(aud, 'aud1', 'tb1', 'p1', { weight: 5 })));
+await t('read own tiebreaker vote', assertSucceeds(getDoc(doc(aud, 'voiceTiebreakVotes/tb1_aud1'))));
+await t('cannot list all tiebreaker votes', assertFails(getDocs(collection(aud, 'voiceTiebreakVotes'))));
+await t('owner lists tiebreaker votes', assertSucceeds(getDocs(collection(owner, 'voiceTiebreakVotes'))));
+await setDoc(doc(owner, 'voice/live'), { tiebreak: { id: 'tb1', pids: ['p1', 'p2'], open: false } }, { merge: true });
+await t('tiebreaker closed fails', assertFails(tbv(aud, 'aud1', 'tb1', 'p1')));
+await setDoc(doc(owner, 'voice/live'), { current: 'p1', phase: 'voting', tiebreak: null }, { merge: true });
 await setDoc(doc(owner, 'voice/live'), { phase: 'closed', endsAt: null }, { merge: true });
 await t('closed fails', assertFails(vote(aud, 'aud1', 'p1', 4)));
 
@@ -83,9 +104,12 @@ await t('locked: judge cannot change', assertFails(js(judge, 'j1', 'judge1@examp
 await t('locked: judge cannot delete', assertFails(deleteDoc(doc(judge, 'voiceJudgeScores/p1_j1'))));
 await t('locked: judge can still change their note', assertSucceeds(updateDoc(doc(judge, 'voiceJudgeScores/p1_j1'), { note: 'Great pitch', at: serverTimestamp() })));
 await t('locked: judge cannot change the score with the note', assertFails(updateDoc(doc(judge, 'voiceJudgeScores/p1_j1'), { note: 'x', score: 3, at: serverTimestamp() })));
-await setDoc(doc(owner, 'voice/config'), { judgeEmails: [] }, { merge: true });
+await deleteDoc(doc(owner, 'voiceJudgeAccess/judge1@example.com'));
 await setDoc(doc(owner, 'voice/config'), { judgingLocked: false }, { merge: true });
 await t('removed judge cannot score', assertFails(js(judge, 'j1', 'judge1@example.com', 'p1', 2)));
+await setDoc(doc(owner, 'voice/config'), { judgeEmails: ['judge1@example.com'] }, { merge: true });
+await t('older setup: a judge in judgeEmails can still score', assertSucceeds(js(judge, 'j1', 'judge1@example.com', 'p1', 7)));
+await setDoc(doc(owner, 'voice/config'), { judgeEmails: [] }, { merge: true });
 await setDoc(doc(owner, 'voice/config'), { joinOpen: false }, { merge: true });
 await t('join closed fails', assertFails(join(aud2, 'aud2', 'aud2@example.com', 'K7Q2')));
 await t('owner removes audience', assertSucceeds(deleteDoc(doc(owner, 'voiceAudience/aud1'))));

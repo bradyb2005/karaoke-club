@@ -8,7 +8,7 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == "JeT60M1osIfmDjqYrrXXtjaD3Sp2";
     }
 
-    // voice/config   { performers, judges, judgeEmails, audienceWeight, joinOpen, judgingLocked }  public read
+    // voice/config   { performers, judges, audienceWeight, joinOpen, judgingLocked }  public read (no emails in it)
     // voice/live     { current, phase, opened, endsAt }  what's on stage right now                    public read
     // voice/results  { revealed: {pid: {...}}, leaderboard }  scores the host has revealed           public read
     // voice/secret   { code, codeSetAt, prevCode, prevUntil, rotate, banned }  venue code (changes every minute)  hosts only
@@ -17,8 +17,14 @@ service cloud.firestore {
     function signedInEmail() {
       return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string;
     }
+    // Judges: the host lists each judge's Google email as voiceJudgeAccess/{email} { id }, so the emails aren't public.
+    // (Setups saved before that had a judgeEmails list in voice/config; a host's page moves them the next time it opens.)
+    function isJudgeEmail(em) {
+      return exists(/databases/$(database)/documents/voiceJudgeAccess/$(em))
+        || em in voiceDoc('config').get('judgeEmails', []);
+    }
     function isVoiceJudge() {
-      return signedInEmail() && request.auth.token.email.lower() in voiceDoc('config').get('judgeEmails', []);
+      return signedInEmail() && isJudgeEmail(request.auth.token.email.lower());
     }
     // Hosts: the owner, plus the verified Google emails the owner lists in voice/hosts { emails }
     function isVoiceHost() {
@@ -147,6 +153,24 @@ service cloud.firestore {
       allow delete: if isVoiceHost();
     }
 
+    // Tiebreaker votes, id "<round id>_<uid>": "who was better?" between singers whose final scores tied exactly in the top 10.
+    // Only while the host has that round open (voice/live { phase: 'tiebreak', tiebreak: { id, pids, open } }), and only for one
+    // of the tied singers. Checked-in audience, and singers who aren't in the tie. You can change your pick until it closes.
+    match /voiceTiebreakVotes/{voteId} {
+      allow get: if request.auth != null && voteId.matches('^[A-Za-z0-9]+_' + request.auth.uid + '$');
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create, update: if ((isVoiceAudience() && !isVoiceSinger())
+          || (isVoiceSinger() && !(singerPid() in voiceDoc('live').tiebreak.pids) && !(singerCaptain() in voiceDoc('live').tiebreak.pids)))
+        && voteId == request.resource.data.tb + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['tb', 'uid', 'pid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && voiceDoc('live').get('phase', '') == 'tiebreak'
+        && voiceDoc('live').tiebreak.open == true
+        && voiceDoc('live').tiebreak.id == request.resource.data.tb
+        && request.resource.data.pid in voiceDoc('live').tiebreak.pids;
+    }
+
     // Judge scores, id "<performerId>_<uid>": 0 to 10, for any performer who has gone on stage.
     // Judges can change them any time until the host locks scoring.
     match /voiceJudgeScores/{scoreId} {
@@ -173,7 +197,7 @@ service cloud.firestore {
         && scoreId == request.resource.data.pid + '_' + request.resource.data.uid
         && (resource == null || request.resource.data.uid == resource.data.uid)
         && request.resource.data.keys().hasOnly(['pid', 'uid', 'email', 'score', 'note', 'at'])
-        && request.resource.data.email in voiceDoc('config').get('judgeEmails', [])
+        && request.resource.data.email is string && isJudgeEmail(request.resource.data.email)
         && request.resource.data.score is number
         && request.resource.data.score >= 0 && request.resource.data.score <= 10
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
@@ -183,6 +207,11 @@ service cloud.firestore {
       allow create, update: if isVoiceHost() && scoreId.matches('^[A-Za-z0-9]+_test-[a-z0-9-]+$');
       allow delete: if isVoiceHost()
         || (isVoiceJudge() && resource.data.uid == request.auth.uid && voiceDoc('config').get('judgingLocked', false) != true);
+    }
+
+    // Judge sign-in: one doc per judge email { id }, written by hosts. The judge can read their own.
+    match /voiceJudgeAccess/{email} {
+      allow read: if signedInEmail() && request.auth.token.email.lower() == email;
     }
 
     // Singer sign-in: one doc per singer email, written by hosts. The singer can read their own.
@@ -239,6 +268,9 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['pid', 'from', 'fields', 'at', 'seen'])
         && request.resource.data.pid is string && request.resource.data.fields is list
         && request.resource.data.fields.size() > 0 && request.resource.data.fields.size() <= 40
+        // only names of sign-up form answers (the same list voiceSingers allows)
+        && request.resource.data.fields.hasOnly(['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'teammateEmail', 'prizeAgree', 'kfFound',
+             'song', 'artist', 'karafun', 'key', 'tempo', 'trackLink', 'trackName', 'trackDb', 'about', 'timing', 'instagram', 'consentShare', 'consentRules', 'photos'])
         && request.resource.data.at == request.time && request.resource.data.seen == false
         && ((isVoiceHost() && request.resource.data.from == 'host')
             || (isVoiceSinger() && request.resource.data.from == 'singer' && request.resource.data.pid == singerPid()));

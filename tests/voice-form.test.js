@@ -123,6 +123,21 @@ test('Firestore rules allow every field the sign-up form saves', () => {
   assert.deepEqual(missing, [], `add these to voiceSingers in brady-website's misc/firestore.rules (then republish): ${missing}`);
 });
 
+test("Firestore rules let a singer's change notice name every form answer (and photos)", () => {
+  const js = read('the-voice/voice.js');
+  const fields = [...js.match(/const SFIELDS = \[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]).concat('photos');
+  const block = RULES.slice(RULES.indexOf('match /voiceNotes/{id}'));
+  const allowed = [...block.match(/fields\.hasOnly\(\[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(fields.filter((f) => !allowed.includes(f)), [], 'add these to voiceNotes fields.hasOnly in misc/firestore.rules (then republish)');
+});
+
+test('judge emails are not in the public setup: the rules check a private voiceJudgeAccess doc', () => {
+  assert.match(RULES, /match \/voiceJudgeAccess\/\{email\}/);
+  assert.match(RULES, /function isVoiceJudge\(\) \{\s*return signedInEmail\(\) && isJudgeEmail\(/);
+  const js = read('the-voice/voice.js');
+  assert.doesNotMatch(js, /judgeEmails: (emails|js\.map)/, 'voice.js must not write judge emails into voice/config');
+});
+
 import { checkTrackFile, fileSize, TRACK_MAX_MB } from '../the-voice/form-logic.js';
 
 test('backing track: audio files only, up to the size limit', () => {

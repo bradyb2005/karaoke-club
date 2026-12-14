@@ -107,13 +107,62 @@ export function ranking(performers, opened, score) {
   return performers.filter((p) => opened.includes(p.id)).map((p) => ({ p, s: score(p.id) }))
     .sort((a, b) => (b.s.final ?? -1) - (a.s.final ?? -1) || (b.s.audienceAvg ?? -1) - (a.s.audienceAvg ?? -1));
 }
+// ---------------------------------------------------------------- tiebreaker (exact ties in the top 10)
+const TIE_EPS = 1e-9;
+// Groups of acts with exactly the same final score where at least one of them is in the top n (a tie at 10th/11th
+// counts: it decides who makes the top 10). Ties further down don't matter. ranked: from ranking(). Returns [[pid, ...], ...].
+export function topTies(ranked, n = 10) {
+  const groups = [];
+  for (let i = 0; i < ranked.length && i < n; ) {
+    const f = ranked[i].s.final;
+    let j = i + 1;
+    if (f != null) while (j < ranked.length && ranked[j].s.final != null && Math.abs(ranked[j].s.final - f) < TIE_EPS) j++;
+    if (j - i > 1) groups.push(ranked.slice(i, j).map((r) => r.p.id));
+    i = j;
+  }
+  return groups;
+}
+export const sameSet = (a = [], b = []) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+// Tiebreaker votes for one round: { pid: count }. Each voter counts once (their newest pick), and only picks of tied singers.
+export function tiebreakCounts(tvotes, tb, voters) {
+  const counts = Object.fromEntries(tb.pids.map((pid) => [pid, 0]));
+  for (const v of tvotes) if (v.tb === tb.id && v.pid in counts && (!voters || voters.has(v.uid))) counts[v.pid]++;
+  return counts;
+}
+// ranking() with the tiebreakers applied: a tied group is reordered by its tiebreaker's votes (most first) when a
+// tiebreaker was run for exactly those singers (the newest one counts). A tie the tiebreaker didn't settle keeps the
+// usual order (audience average, then running order). tbs: [{ id, pids }] oldest first. countsFor(tb) -> { pid: n }.
+export function applyTiebreaks(ranked, tbs = [], countsFor = () => ({})) {
+  if (!tbs.length) return ranked;
+  const out = [...ranked];
+  for (const group of topTies(ranked, ranked.length)) {
+    const tb = [...tbs].reverse().find((t) => sameSet(t.pids, group));
+    if (!tb) continue;
+    const c = countsFor(tb), start = out.findIndex((r) => r.p.id === group[0]);
+    const part = out.slice(start, start + group.length);
+    part.sort((a, b) => (c[b.p.id] || 0) - (c[a.p.id] || 0)); // stable: equal counts keep their order
+    out.splice(start, group.length, ...part);
+  }
+  return out;
+}
+// Top-10 ties no tiebreaker has settled yet (none run for exactly that group, or its votes are tied too)
+export function unsettledTies(ranked, tbs = [], countsFor = () => ({}), n = 10) {
+  return topTies(ranked, n).filter((group) => {
+    const tb = [...tbs].reverse().find((t) => sameSet(t.pids, group));
+    if (!tb) return true;
+    const c = countsFor(tb);
+    return new Set(group.map((pid) => c[pid] || 0)).size < group.length; // settled only when every one got a different count
+  });
+}
+
 // What gets locked in: the top 10 and top 5 in running order (so they give nothing away), and the top 3 by place
 export function buildFinale(order, rankedIds) {
   const inOrder = (n) => order.filter((id) => rankedIds.slice(0, n).includes(id));
   return { top10: rankedIds.length > 10 ? inOrder(10) : [], top5: rankedIds.length > 5 ? inOrder(5) : [], places: rankedIds.slice(0, 3) };
 }
 // What the host is warned about before locking it in. ranked: from ranking()
-export function finaleWarnings(ranked, votingOpen) {
+// settled(pidA, pidB): true when a tiebreaker vote already decided that exact tie (no warning for it then)
+export function finaleWarnings(ranked, votingOpen, settled = () => false) {
   const warn = [];
   const unfinished = ranked.filter((r) => !r.s.complete).map((r) => r.p.name);
   if (unfinished.length) warn.push(`Still missing scores for: ${unfinished.join(', ')}.`);
@@ -122,7 +171,7 @@ export function finaleWarnings(ranked, votingOpen) {
     if (!(a && b && a.s.final != null && b.s.final != null)) continue;
     const label = n === 1 ? '1st' : `the top ${n}`;
     // Nothing is rounded until it's shown: a real tie is exact; one that only looks tied on screen is still decided by the exact scores
-    if (Math.abs(a.s.final - b.s.final) < 1e-9) warn.push(`Tie for ${label}: ${a.p.name} and ${b.p.name} (${fmt(a.s.final)}). The audience average decides it unless you change a score.`);
+    if (Math.abs(a.s.final - b.s.final) < 1e-9) { if (!settled(a.p.id, b.p.id)) warn.push(`Tie for ${label}: ${a.p.name} and ${b.p.name} (${fmt(a.s.final)}). The audience average decides it unless you change a score.`); }
     else if (fmt(a.s.final) === fmt(b.s.final)) warn.push(`Tie for ${label} on screen: ${a.p.name} and ${b.p.name} both show ${fmt(a.s.final)}, but ${a.p.name} is ahead on the exact scores (${a.s.final.toFixed(4)} vs ${b.s.final.toFixed(4)}).`);
   }
   if (votingOpen) warn.push('Voting is still open for the current singer; it will close.');

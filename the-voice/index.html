@@ -23,7 +23,7 @@
 <link rel="icon" href="img/favicon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/layout.css">
-<link rel="stylesheet" href="voice.css?v=168">
+<link rel="stylesheet" href="voice.css?v=169">
 </head>
 <body>
 <div class="spot"></div>
@@ -68,6 +68,7 @@
   <section id="join" class="card narrow" hidden>
     <h2>Check in</h2>
     <p class="muted">Enter the code on the big screen at the venue. This keeps voting to people who are actually there.</p>
+    <p id="phoneNote" class="notice err" role="alert" hidden></p>
     <form id="joinForm" autocomplete="off">
       <label class="field"><span>Your name</span>
         <input id="joinName" maxlength="40" required placeholder="First and last name"></label>
@@ -143,6 +144,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=224"></script>
+<script type="module" src="voice.js?v=225"></script>
 </body>
 </html>
