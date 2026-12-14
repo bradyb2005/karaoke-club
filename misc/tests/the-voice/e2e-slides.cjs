@@ -81,7 +81,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
       prizes: [{ name: 'Nintendo Switch 2' }, { name: 'AirPods Pro' }, { name: 'Speaker' }],
       sponsors: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }],
       thanks: [{ id: 'x', what: 'Prizes', by: 'X' }, { id: 'y', what: 'Food', by: 'Y' }, { id: 'z', what: 'Drinks', by: 'Z' }],
-      slideSecs: { all: 4 }, // 2s each at test speed: room for the 1s crossfade
+      slideSecs: { all: 6 }, // 3s each at test speed: room for the 1s crossfade and a slow runner
       showAt: f.Timestamp.fromMillis(Date.now() + 2 * 3600e3 + 60e3),
     }, { merge: true });
     await f.setDoc(f.doc(db, 'voice', 'live'), { current: null, phase: 'preshow', preshowAt: f.Timestamp.now() }, { merge: true });
@@ -100,7 +100,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   const seen = [];
   const shots = {};
   const t0 = Date.now();
-  while (Date.now() - t0 < 17500) {
+  while (Date.now() - t0 < 27000) {
     const id = await slideId();
     if (id && seen[seen.length - 1] !== id) {
       seen.push(id);
@@ -206,7 +206,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   check((await host.$$('#tab-setup [data-k=sponsors]')).length === 4 && !!(await host.$('#tab-setup button[data-photo^="sp-"]:not(:has(img))')), 'a new sponsor row with a logo button');
   await host.click('#tab-setup [data-setup=save]'); await sleep(1200);
   const cfg = await sdkDo(host, "const c = (await f.getDoc(f.doc(db, 'voice', 'config'))).data(); return { secs: c.slideSecs, off: c.slideOff, sp: c.sponsors.length };");
-  check(cfg.secs.all === 4 && cfg.secs.welcome === 7 && cfg.secs.judges === null && cfg.off.includes('singers') && cfg.off.includes('thanks'), `saved: ${JSON.stringify(cfg.secs)} off ${cfg.off}`);
+  check(cfg.secs.all === 6 && cfg.secs.welcome === 7 && cfg.secs.judges === null && cfg.off.includes('singers') && cfg.off.includes('thanks'), `saved: ${JSON.stringify(cfg.secs)} off ${cfg.off}`);
   check(cfg.sp === 3, 'an empty sponsor row is not saved');
   // (which slides run and for how long is checked in tests/voice-show.test.js, without waiting for them)
 
