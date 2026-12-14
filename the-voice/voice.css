@@ -1552,6 +1552,8 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 
 /* ---- Feedback form (audience, singers and judges after the show) and the host's Feedback tab */
 .fb-card { margin-bottom: 16px; }
+.fb-card.fb-open { max-width: 760px; padding: 28px 32px; } /* the open form has room on a computer; a phone is full width either way */
+@media (max-width: 600px) { .fb-card.fb-open { padding: 22px 18px; } }
 .fb-invite { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .fb-invite > div { display: flex; flex-direction: column; gap: 2px; }
 .fb-thanks { margin: 0; text-align: center; font-weight: 700; }
