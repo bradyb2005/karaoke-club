@@ -3702,7 +3702,7 @@ winnerInput.addEventListener('change', async () => {
     await fs.setDoc(fs.doc(db, 'voice', 'secret'), { winnerSong: { url: await st.getDownloadURL(ref), name: file.name } }, { merge: true });
     notice("✓ Winner's song uploaded.", '', 3000);
   } catch (err) {
-    notice(err.code === 'storage/unauthorized' ? "Couldn't upload: the Storage rules for the winner's song may not be published yet." : `Couldn't upload: ${err.code || err.message}`, 'err');
+    notice(err.code === 'storage/unauthorized' ? "Couldn't upload: the Storage rules for the winner's song may not be published yet." : `Couldn't upload: ${esc(err.code || err.message)}`, 'err');
   }
   winnerUp = ''; redrawSetup();
 });
