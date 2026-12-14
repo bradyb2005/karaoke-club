@@ -55,7 +55,7 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   // Singers and judges from Setup's test data (the Performers and Judges tabs are tested elsewhere)
   host.on('dialog', (d) => d.accept());
   await host.click('button[data-tab=setup]'); await sleep(300);
-  await host.click('#loadTest');
+  await host.click('[data-test-stage="during"]');
   await host.waitForFunction(() => /Test data loaded|Couldn't load/.test(document.body.textContent), null, { timeout: 30000 }); await sleep(800); // done loading, not a fixed wait
   console.log('INFO test data loaded');
   // (no "back to welcome" click here: that button is on the Live tab, so it sat through a 30s timeout and never clicked)

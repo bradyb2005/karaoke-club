@@ -1594,3 +1594,6 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .fb-bar span { display: block; height: 100%; background: var(--red); border-radius: 5px; }
 .fb-texts { margin: 0; padding-left: 18px; display: grid; gap: 6px; max-height: 260px; overflow: auto; font-size: 14px; }
 .fb-seg > button.on { background: linear-gradient(180deg, rgba(255, 31, 61, .55), rgba(176, 0, 31, .5)); border-radius: 18px; }
+
+.test-stages { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
+.test-stages li span { display: block; }
