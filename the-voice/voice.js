@@ -3233,6 +3233,11 @@ function voteMsg(cur, mine, open) {
 }
 addEventListener('online', () => scheduleRender());
 addEventListener('offline', () => scheduleRender());
+// First name for "You're checked in, Name!": the check-in name, else their singer details or Google name
+function checkedInFirst() {
+  const n = myJoin?.name || myDetails?.first || singerDoc?.first || user?.displayName || localStorage.getItem('voice-name') || '';
+  return String(n).trim().split(/\s+/)[0] || '';
+}
 function renderAudienceStage() {
   const cur = perfById(live.current);
   const phase = cur ? live.phase : 'preshow';
@@ -3269,7 +3274,7 @@ function renderAudienceStage() {
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
   } else if (!cur && !showStarted()) { // checked in before the show: the poster and its countdown
-    const first = myJoin?.name ? myJoin.name.split(' ')[0] : '';
+    const first = checkedInFirst();
     html = config.joinOpen // check-in is open: one card with the logo, a welcome and the countdown
       ? `<div class="checked-card"><img class="cc-logo" src="img/voice-ubco-2027-logo-480.webp" alt="The Voice UBCO 2027">
           <h2 class="cc-title"><span class="cc-tick" aria-hidden="true">✓</span> You're checked in${first ? `, ${esc(first)}` : ''}!</h2>
@@ -3278,7 +3283,8 @@ function renderAudienceStage() {
       : posterHtml(true, `<p class="eyebrow checked-in-line">You're checked in${first ? `, ${esc(first)}` : ''} 🎤</p>
       <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`);
   } else if (!cur) {
-    html = `<p class="eyebrow">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
+    const first = checkedInFirst();
+    html = `<p class="eyebrow">You're checked in${first ? `, ${esc(first)}` : ''} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
       ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
       <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`;
