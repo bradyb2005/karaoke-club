@@ -5154,6 +5154,16 @@ function fitStatLabels() {
   }
 }
 addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
+// Signed out: when the show is, above the sign-in button (counts down; hidden if no show time is set)
+function drawWelcomeCountdown() {
+  const ms = showMs(), el = $('welcomeCd');
+  el.hidden = !ms;
+  if (!ms) return;
+  const html = showStarted() ? '<p class="wcd-head">The show is on now! 🎤</p>'
+    : ms > Date.now() ? `<p class="wcd-head">The show starts in <span class="show-cd" data-show-cd>${untilText(ms)}</span></p><p class="show-when">📅 ${esc(showWhenText())}</p>`
+    : '<p class="wcd-head">The show will be starting shortly!</p>';
+  if (el._html !== html.replace(/data-show-cd>[^<]*/, '')) { el._html = html.replace(/data-show-cd>[^<]*/, ''); el.innerHTML = html; } // the ticker updates the time itself
+}
 // The audience's countdown to the show: shown until the show starts, above check-in once it's open
 const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
 const drawWaitRoom = () => setHtml($('waitRoom'), `<p class="eyebrow">The Voice UBCO 2027 🎤</p>
@@ -5189,6 +5199,7 @@ function render() {
   showPageVersion();
   $('signOut').hidden = !signedIn;
   $('welcome').hidden = signedIn;
+  if (!signedIn) drawWelcomeCountdown();
   $('host').hidden = !isOwner() || preview;
   $('judge').hidden = !isJudge();
   const singerRole = signedIn && isSinger();

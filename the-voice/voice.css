@@ -575,6 +575,10 @@ body.screen-mode { overflow: hidden; }
 #welcome .lede { max-width: 62ch; margin-bottom: 18px; }
 #welcome .eyebrow { margin-bottom: 6px; }
 #welcome .hero .hint { margin-bottom: 0; }
+/* Signed out: the countdown to the show, between the intro and the sign-in button */
+.welcome-cd { margin: 4px 0 22px; padding: 14px 28px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
+.welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
+.welcome-cd .show-when { margin: 6px 0 0; }
 @media (max-height: 700px) {
   #welcome .hero .presents-logo img { height: clamp(48px, 11svh, 88px); margin: calc(clamp(48px, 11svh, 88px) * -.19); }
   #welcome .lede { font-size: 16px; margin-bottom: 14px; }
