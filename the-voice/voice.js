@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=20';
+import * as L from './show-logic.js?v=21';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -72,6 +72,7 @@ let stops = []; // listeners for the signed-in role
 let tab = 'live';
 let voteSeconds = 60; // starts at 60 on every load; changes last until the page reloads
 let timerOn = true; // host: the voting timer's ON/OFF switch (before voting opens)
+let tbTimerOn = true, tbSecs = 60; // host: the tiebreaker vote's timer (Results tab), the same way
 localStorage.removeItem('voice-vote-seconds');
 
 // ---------------------------------------------------------------- helpers
@@ -399,7 +400,7 @@ const closeVoting = () => setLive({ phase: 'closed', endsAt: null });
 // Host, while voting is open: the countdown restarts from any number of seconds (0 takes the timer away)
 function setTimeLeft() {
   const input = $('setLeft'), n = cleanVoteSecs(input?.value);
-  if (n == null || live.phase !== 'voting') { input?.focus(); return; }
+  if (n == null || !(live.phase === 'voting' || (onTiebreak() && live.tiebreak.open))) { input?.focus(); return; }
   fs.setDoc(fs.doc(db, 'voice', 'live'), { endsAt: n ? fs.Timestamp.fromMillis(Date.now() + n * 1000) : null }, { merge: true })
     .then(() => { input.value = ''; notice(n ? `Voting now closes in ${n} seconds.` : 'Timer removed: close voting when you are ready.', '', 3000); })
     .catch(fail("Couldn't change the timer"));
@@ -425,11 +426,12 @@ const tbCounts = (tb) => L.tiebreakCounts(tvotes, tb, voterIds());
 const ranking = () => L.applyTiebreaks(rawRanking(), secret?.tiebreaks || [], tbCounts);
 const tiesToSettle = () => L.unsettledTies(rawRanking(), secret?.tiebreaks || [], tbCounts);
 async function startTiebreak(pids) {
-  if (!confirm(`Open a tiebreaker vote between ${pids.map(finaleName).join(' and ')}?\n\nThe big screen and everyone's phones ask "Who was better?" until you close it.`)) return;
+  const secs = tbTimerOn ? tbSecs : 0;
+  if (!confirm(`Open a tiebreaker vote between ${pids.map(finaleName).join(' and ')}?\n\nThe big screen and everyone's phones ask "Who was better?" ${secs ? `for ${secs} seconds.` : 'until you close it.'}`)) return;
   const id = `tb${Date.now().toString(36)}`;
   try {
     await fs.setDoc(fs.doc(db, 'voice', 'secret'), { tiebreaks: fs.arrayUnion({ id, pids }) }, { merge: true });
-    await setLive({ current: null, phase: 'tiebreak', tiebreak: { id, pids, open: true }, endsAt: null, resumeAt: null, step: null, shown: null });
+    await setLive({ current: null, phase: 'tiebreak', tiebreak: { id, pids, open: true }, endsAt: secs ? fs.Timestamp.fromMillis(Date.now() + secs * 1000) : null, resumeAt: null, step: null, shown: null });
   } catch (err) { fail("Couldn't start the tiebreaker")(err); }
 }
 // Test data: every test fan picks one of the tied singers at random (sometimes that ties too: then run another)
@@ -448,17 +450,37 @@ function tieCard() {
   return `<div class="tie-card">${ties.map((g) => {
     const names = g.map((pid) => `<b>${esc(finaleName(pid))}</b>`).join(' and '), final = fmt(scoreFor(g[0]).final);
     if (!open.has(g.join('|'))) {
-      const c = tbCounts([...tbs].reverse().find((t) => L.sameSet(t.pids, g)));
-      return `<p>✓ Tie (${final}) settled by the tiebreaker: ${g.map((pid) => `${esc(finaleName(pid))} ${c[pid] || 0}`).join(' · ')}</p>`;
+      const { c, order } = tbResult(g), nm = (pid) => `<b>${esc(finaleName(pid))}</b>`;
+      return `<div class="tb-done"><span class="tb-done-k">⚖️ Tiebreaker decided</span>
+        <p class="tb-done-main">${order.length === 2 ? `${nm(order[0])} goes ahead of ${nm(order[1])}` : `${order.map(nm).join(', then ')}`}</p>
+        <p class="tb-done-sub">They tied on ${final}. Tiebreaker votes: ${order.map((pid) => `${esc(finaleName(pid))} <b>${c[pid] || 0}</b>`).join(' · ')}</p></div>`;
     }
     const ran = tbs.some((t) => L.sameSet(t.pids, g));
     return `<p>⚠️ Exact tie in the top 10 (${final}): ${names}.${ran ? ' The tiebreaker vote was tied too.' : ''}
-      <button class="btn sm" data-tb-start="${esc(g.join(','))}"${busy ? ` disabled title="${onTiebreak() ? 'A tiebreaker is on now' : 'Close voting first'}"` : ''}>⚖️ ${ran ? 'Run another' : 'Open a'} tiebreaker vote</button></p>`;
+      <button class="btn sm" data-tb-start="${esc(g.join(','))}"${busy ? ` disabled title="${onTiebreak() ? 'A tiebreaker is on now' : 'Close voting first'}"` : ''}>⚖️ ${ran ? 'Run another' : 'Open a'} tiebreaker vote</button>${busy ? '' : tbTimerPick()}</p>`;
   }).join('')}</div>`;
 }
+// A settled tie: its newest tiebreaker's counts and the order it decided (most votes first)
+function tbResult(g) {
+  const c = tbCounts([...(secret?.tiebreaks || [])].reverse().find((t) => L.sameSet(t.pids, g)));
+  return { c, order: [...g].sort((a, b) => (c[b] || 0) - (c[a] || 0)) };
+}
+// pid -> its settled tiebreaker (for the Results table's marker)
+function tbByPid() {
+  const open = new Set(tiesToSettle().map((g) => g.join('|'))), out = {};
+  for (const g of L.topTies(rawRanking())) if (!open.has(g.join('|'))) { const r = tbResult(g); for (const pid of g) out[pid] = r; }
+  return out;
+}
+const tbTimerPick = () => `<span class="break-group tb-timer"><span class="break-len">${timerLabel(tbTimerOn, 'tb-timer-toggle')} <input class="tb-secs" type="number" inputmode="numeric" min="0" max="600" step="5" value="${tbSecs}" aria-label="Tiebreaker timer in seconds"${tbTimerOn ? '' : ' disabled'}> sec</span></span>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tb-start]');
   if (b && isOwner()) startTiebreak(b.dataset.tbStart.split(','));
+  if (e.target.closest('[data-act="tb-timer-toggle"]') && isOwner()) { tbTimerOn = !tbTimerOn; render(); }
+});
+document.addEventListener('input', (e) => {
+  if (!e.target.classList?.contains('tb-secs')) return;
+  const n = cleanVoteSecs(e.target.value);
+  if (n != null) tbSecs = n;
 });
 const buildFinale = () => L.buildFinale(acts().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
@@ -674,7 +696,7 @@ function musicRow() {
 const cleanVoteSecs = L.cleanVoteSecs;
 const voteTimerText = () => { if (!timerOn) return 'no timer: you close it'; const n = cleanVoteSecs($('voteSeconds')?.value ?? voteSeconds); return n == null ? 'enter 0–600 seconds' : n ? 'then voting closes itself' : 'no timer: you close it'; };
 // "Timer" with a small ON/OFF switch under it; the one in force is bold
-const timerLabel = (on) => `<span class="timer-lbl">Timer<button type="button" class="timer-onoff" data-act="timer-toggle" aria-pressed="${on}" aria-label="Voting timer ${on ? 'on' : 'off'}: switch it ${on ? 'off' : 'on'}"><span${on ? ' class="on"' : ''}>ON</span>/<span${on ? '' : ' class="on"'}>OFF</span></button></span>`;
+const timerLabel = (on, act = 'timer-toggle') => `<span class="timer-lbl">Timer<button type="button" class="timer-onoff" data-act="${act}" aria-pressed="${on}" aria-label="Voting timer ${on ? 'on' : 'off'}: switch it ${on ? 'off' : 'on'}"><span${on ? ' class="on"' : ''}>ON</span>/<span${on ? '' : ' class="on"'}>OFF</span></button></span>`;
 const timerPick = () => `<span class="break-group"><span class="break-len">${timerLabel(timerOn)} <input id="voteSeconds" type="number" inputmode="numeric" min="0" max="600" step="5" value="${voteSeconds}" aria-label="Voting timer in seconds"${timerOn ? '' : ' disabled'}> sec</span>
       <span class="break-ends" data-vote-timer>${voteTimerText()}</span></span>`;
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>';
@@ -804,7 +826,11 @@ function renderLive() {
     controls = `<p class="fin-now">Tiebreaker: <b>${tb.pids.map((pid) => esc(finaleName(pid))).join(' vs ')}</b> · ${tb.open ? 'voting open' : 'voting closed'}</p>
       <ul class="tb-counts">${tb.pids.map((pid) => { const p = perfById(pid); return `<li>${p ? actAvatar(p, 'sm') : ''}<b>${esc(finaleName(pid))}</b><span class="num">${c[pid] || 0}</span></li>`; }).join('')}</ul>
       <p class="muted small">${total} vote${total === 1 ? '' : 's'} in. Only you see the counts.</p>
-      ${tb.open ? '<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>' : '<button class="btn" data-act="tb-open">Reopen tiebreaker voting</button>'}
+      ${tb.open ? `<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>
+      ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}
+      <span class="break-group">${timerLabel(!!live.endsAt)}<label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${live.endsAt ? 'sec' : 'none'}" aria-label="Set tiebreaker time left in seconds"> sec</label>
+        <button class="btn sm" data-act="set-left" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span>`
+      : `<button class="btn" data-act="tb-open">Reopen tiebreaker voting</button>${tbTimerPick()}`}
       ${config.testData && tb.open ? '<button class="btn sm" data-act="tb-test" title="Each test fan picks one of the tied singers at random">🧪 Add test fans\' picks</button>' : ''}`;
   } else if (onBreak()) {
     controls = `<span class="countdown big-count" data-resume-clock></span>
@@ -933,10 +959,10 @@ $('tab-live').addEventListener('click', (e) => {
       .catch(() => notice(`Couldn't copy. In Terminal, run: <code>${esc(helperCmd())}</code>`, 'err'));
   }
   else if (act === 'timer-toggle') {
-    if (live.phase === 'voting') { // switch the running countdown off, or start it again from the timer's seconds
-      const on = !live.endsAt;
-      fs.setDoc(fs.doc(db, 'voice', 'live'), { endsAt: on ? fs.Timestamp.fromMillis(Date.now() + (voteSeconds || 60) * 1000) : null }, { merge: true })
-        .then(() => notice(on ? `Timer on: voting closes in ${voteSeconds || 60} seconds.` : 'Timer off: close voting when you are ready.', '', 3000))
+    if (live.phase === 'voting' || (onTiebreak() && live.tiebreak.open)) { // switch the running countdown off, or start it again from the timer's seconds
+      const on = !live.endsAt, n = (live.phase === 'voting' ? voteSeconds : tbSecs) || 60;
+      fs.setDoc(fs.doc(db, 'voice', 'live'), { endsAt: on ? fs.Timestamp.fromMillis(Date.now() + n * 1000) : null }, { merge: true })
+        .then(() => notice(on ? `Timer on: voting closes in ${n} seconds.` : 'Timer off: close voting when you are ready.', '', 3000))
         .catch(fail("Couldn't change the timer"));
     } else { timerOn = !timerOn; render(); }
   }
@@ -983,7 +1009,9 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'finale') { if (!inFinale()) startFinale(); }
   else if (act === 'fb-toggle') setConfig({ feedbackOpen: !config.feedbackOpen });
   else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
-  else if (act === 'tb-close' || act === 'tb-open') { if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' } }); }
+  else if (act === 'tb-close' || act === 'tb-open') {
+    if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
+  }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
@@ -1060,9 +1088,15 @@ const perfOpen = new Set(); // phones: performer and judge rows opened up to edi
 function renderResults() {
   const val = (r) => (resSort.col === 'num' ? perfNumber(r.p.id) : resSort.col === 'name' ? r.p.name.toLowerCase() : resSort.col === 'final' ? r.s.final
     : resSort.col === 'aud' ? r.s.audienceAvg : r.s.judges[Number(resSort.col.slice(1))]?.score);
+  const tbs = tbByPid(), rk = Object.fromEntries(ranking().map((r, i) => [r.p.id, i]));
+  const tbOrder = (a, b) => (resSort.col === 'final' ? ((rk[a.p.id] ?? 0) - (rk[b.p.id] ?? 0)) * -resSort.dir : 0); // tied on Final: the tiebreaker's order
   const rows = acts().map((p) => ({ p, s: scoreFor(p.id), opened: (live.opened || []).includes(p.id) }))
     .filter((r) => r.opened)
-    .sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * resSort.dir || perfNumber(a.p.id) - perfNumber(b.p.id); }); // no score yet: last
+    .sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * resSort.dir || tbOrder(a, b) || perfNumber(a.p.id) - perfNumber(b.p.id); }); // no score yet: last
+  const tbChip = (pid) => { const r = tbs[pid]; if (!r) return '';
+    const i = r.order.indexOf(pid), n = r.c[pid] || 0, others = r.order.filter((x) => x !== pid).map((x) => r.c[x] || 0).join('–');
+    const label = r.order.length === 2 ? `${i === 0 ? 'Won' : 'Lost'} tiebreaker ${n}–${others}` : `Tiebreaker: ${PLACE[i + 1] || i + 1} of ${r.order.length} (${n} vote${n === 1 ? '' : 's'})`;
+    return `<span class="tb-chip${i === 0 ? ' win' : ''}" title="Tied on the final score; the audience's tiebreaker vote decided the order">⚖️ ${label}</span>`; };
   const th = (col, label) => `<th${resSort.col === col ? ` aria-sort="${resSort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button class="th-sort" data-sort="${col}">${label}${resSort.col === col ? (resSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
   setHtml($('tab-results'), `
     <article class="card">
@@ -1076,7 +1110,7 @@ function renderResults() {
       <thead><tr>${th('num', '#')}${th('name', 'Singer')}${th('final', 'Final')}${th('aud', 'Audience')}${judges().map((j, i) => th(`j${i}`, esc(j.name))).join('')}</tr></thead>
       <tbody>${rows.map(({ p, s }) => `<tr>
         <td>${perfNumber(p.id)}</td><td><b>${esc(actName(p))}</b>${p.song ? `<div class="muted small">${esc(p.song)}</div>` : ''}</td>
-        <td class="num strong">${fmt(s.final)}${s.complete ? '' : '*'}</td>
+        <td class="num strong">${fmt(s.final)}${s.complete ? '' : '*'}${tbChip(p.id)}</td>
         <td class="num">${fmt(s.audienceAvg)} <span class="muted small">(${s.audienceVotes})</span>${(() => { const n = commentsFor(p.id).length; return n ? ` <button class="btn sm ghost" data-comments="${esc(p.id)}" title="Audience comments">💬 ${n}</button>` : ''; })()}</td>
         ${s.judges.map((j) => `<td class="num" title="${esc(j.note)}">${fmtScore(j.score)}${j.note ? ' 📝' : ''}</td>`).join('')}
       </tr>`).join('')}</tbody></table></div>
@@ -3192,7 +3226,7 @@ function tiebreakCard() {
     : st?.status === 'failed' ? `<span class="vote-err">✗ Your pick didn't count: ${esc(st.msg)}</span>`
     : mine ? `${st?.status === 'saved' ? '✓ Saved: you' : 'You'} picked <b>${esc(finaleName(mine))}</b>.${tb.open ? ' Tap another to change it until voting closes.' : ' Thanks!'}`
     : tb.open ? 'Tap the singer you think was better.' : "You didn't vote in the tiebreaker.";
-  return `<p class="eyebrow">Tiebreaker ⚖️${tb.open ? '' : ' · voting closed'}</p><h2>Who was better?</h2>
+  return `<p class="eyebrow">Tiebreaker ⚖️${tb.open ? (live.endsAt ? ' · <span data-countdown></span>' : '') : ' · voting closed'}</p><h2>Who was better?</h2>
     <p class="muted">${tb.pids.length === 2 ? 'These two singers' : `These ${tb.pids.length} singers`} tied exactly. Your pick decides who goes ahead.</p>
     <div class="tb-grid">${tb.pids.map((pid) => { const p = perfById(pid); return `<button class="tb-pick${mine === pid ? ' on' : ''}" data-tb-pick="${esc(pid)}"${tb.open ? '' : ' disabled'}>
       ${p ? actAvatar(p, 'lg') : ''}<b>${esc(finaleName(pid))}</b>${p?.song ? `<span class="muted small">“${esc(p.song)}”</span>` : ''}</button>`; }).join('')}</div>
@@ -4622,10 +4656,11 @@ function tiebreakSlide() {
   const act = (pid) => { const p = perfById(pid), pic = photo(pid);
     return `<div class="tb-act"><div class="slide-photo">${pic ? `<img src="${pic}" alt="">` : `<span>${esc(String(p?.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}</div>
       <b>${esc(finaleName(pid))}</b></div>`; };
-  return `<div class="screen-center tiebreak"><h1 class="tb-title">It's a tie!</h1>
-    <div class="tb-acts">${tb.pids.map(act).join('<span class="tb-vs">vs</span>')}</div>
-    ${tb.open ? `<div class="slide-vote"><span class="pulse vote-wave" aria-label="Who was better? Vote on your phone">${voteWave('Who was better? Vote on your phone')}</span></div>`
-      : '<div class="slide-vote quiet"><span>Tiebreaker voting closed · thanks for voting!</span></div>'}</div>`;
+  return `<div class="screen-center tiebreak"><h1 class="tb-title">We have a tie!</h1>
+    <div class="slide-call">${tb.open ? `<div class="slide-vote"><span class="pulse vote-wave" aria-label="Who was better? Vote on your phone">${voteWave('Who was better? Vote on your phone')}</span>
+      ${live.endsAt ? '<div class="vote-sub"><span class="countdown" data-countdown></span></div>' : ''}</div>`
+      : '<div class="slide-vote quiet"><span>Tiebreaker voting closed · thanks for voting!</span></div>'}</div>
+    <div class="tb-acts">${tb.pids.map(act).join('<span class="tb-vs">vs</span>')}</div></div>`;
 }
 function singerSlide(cur, phase) {
   const s = scoreFor(cur.id);
@@ -4866,14 +4901,19 @@ function renderScreen() {
   const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onTiebreak() ? `tiebreak-${live.tiebreak.id}` : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
   const after = () => { fitCycle(); fitSlide(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
   const fstep = finale ? finaleSteps()[Math.min(live.step || 0, finaleSteps().length - 1)] : '';
-  const cornerLogo = cur || onBreak() || (!!cyc && cyc.id !== 'welcome') || (finale && fstep !== 'soon' && fstep !== 'thanks');
+  const cornerLogo = cur || onBreak() || onTiebreak() || (!!cyc && cyc.id !== 'welcome') || (finale && fstep !== 'soon' && fstep !== 'thanks');
   const full = `${soundNote}<div class="screen-inner${cycCls}${slide ? ' slide-mode' : ''}${onBreak() ? ' break-mode' : ''}${preshow ? ' preshow-mode' : ''}${finale ? ' finale-mode' : ''}${onSingers() ? ' singers-mode' : ''}${onPrizes() ? ' prizes-mode' : ''}${onJudges() ? ' judges-mode' : ''}">${cornerLogo ? '<header class="screen-top"><img class="brandmark-logo" src="img/voice-ubco-2027-logo-text-no-slant.png" alt="The Voice UBCO 2027"></header>' : ''}
     <main>${main}</main>${join}</div>`;
-  // Only the check-in corner changed (a new code, someone checked in): swap just that, so the slide's own animations don't replay
-  const rest = `${soundNote}|${cycCls}|${main}`;
-  if (join && el._scene === sceneKey && el._rest === rest && el._join !== join && !el._exitTimer) {
-    const box = el.querySelector('.screen-inner > .join-box');
-    if (box) { box.outerHTML = join; el._join = join; el._html = full; fitCycle(); tick(); if (np) showNowPlaying(); return; }
+  // Only the check-in corner or the vote count changed (a new code, someone checked in or voted): update just that,
+  // so the slide's own animations ("Vote now on your phone") don't replay. The wave's timing is left out of the comparison.
+  const rest = `${soundNote}|${cycCls}|${cornerLogo}|${main.replace(/ style="animation-delay:[^"]*"/g, '').replace(/<span class="votes-in">[^<]*<\/span>/g, '')}`;
+  const same = el._scene === sceneKey && el._rest === rest && !el._exitTimer;
+  const box = same && el.querySelector('.screen-inner > .join-box');
+  if (same && (el._join === join || (join && box))) {
+    if (el._join !== join) { box.outerHTML = join; el._join = join; }
+    const vi = main.match(/<span class="votes-in">([^<]*)<\/span>/)?.[1];
+    if (vi != null) for (const x of el.querySelectorAll('.votes-in')) if (x.textContent !== vi) x.textContent = vi;
+    el._html = full; fitCycle(); tick(); if (np) showNowPlaying(); return;
   }
   el._rest = rest; el._join = join;
   setScene(el, full, sceneKey, after);
@@ -5038,7 +5078,7 @@ function showNowPlaying() {
   const steps = inFinale() ? finaleSteps() : null;
   const onThanks = !!steps && steps[Math.min(live.step || 0, steps.length - 1)] === 'thanks';
   const soon = finaleSoon(); // "Results coming shortly": the small strip, top left
-  const singer = !!live.current && !inFinale() && (live.phase === 'voting' || live.phase === 'closed');
+  const singer = (!!live.current && !inFinale() && (live.phase === 'voting' || live.phase === 'closed')) || onTiebreak(); // the wide bar, also for a tiebreaker
   const on = !!np?.playing && isOwner() && (singer || (!live.current && !onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon)));
   el.classList.toggle('on', on);
   // The big card on the welcome slide and between singers; a small strip on the other pre-show slides;
@@ -5520,6 +5560,10 @@ function tick() {
     // The host's control page closes voting when the timer runs out
     if (isOwner() && !SCREEN && !closing) { closing = true; closeVoting().finally(() => { closing = false; }); }
     for (const b of document.querySelectorAll('button[data-vote]')) b.disabled = true;
+  }
+  if (onTiebreak() && live.tiebreak.open && live.endsAt && secondsLeft() === 0) { // the tiebreaker's timer ran out
+    if (isOwner() && !SCREEN && !closing) { closing = true; setLive({ tiebreak: { ...live.tiebreak, open: false }, endsAt: null }).finally(() => { closing = false; }); }
+    for (const b of document.querySelectorAll('button[data-tb-pick]')) b.disabled = true;
   }
 }
 setInterval(tick, 250);

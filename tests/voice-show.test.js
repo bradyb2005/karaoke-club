@@ -237,6 +237,7 @@ test('voting countdown: whole seconds rounded up, never below 0, nothing when no
   assert.equal(L.secondsLeft('voting', 10_000, 20_000), 0);
   assert.equal(L.secondsLeft('voting', null, 0), null);
   assert.equal(L.secondsLeft('closed', 10_000, 0), null);
+  assert.equal(L.secondsLeft('tiebreak', 10_000, 4_000), 6); // a tiebreaker's timer counts down too
   assert.equal(L.mmss(75), '1:15');
   assert.equal(L.mmss(9), '0:09');
   assert.equal(L.mmss(600), '10:00');

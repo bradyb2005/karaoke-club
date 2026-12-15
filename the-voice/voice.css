@@ -1695,3 +1695,18 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .checked-card .cc-title { margin: 0; font-size: clamp(26px, 7vw, 38px); line-height: 1.1; }
 .checked-card .welcome-cd { margin: 14px auto 6px; width: 100%; box-sizing: border-box; }
 .checked-card .muted { margin: 0; max-width: 34ch; }
+
+/* Tiebreaker: decided (Results / Live), the Results table's marker, the timer beside the button, and room for the Now playing bar */
+.tie-card .tb-done { margin: 6px 0; padding: 12px 14px; border-radius: 12px; background: rgba(74, 222, 128, .08); border-left: 3px solid #4ade80; }
+.tb-done-k { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #4ade80; }
+.tie-card .tb-done p { margin: 4px 0 0; padding: 0; background: none; border: 0; }
+.tb-done-main { font-size: 18px; }
+.tb-done-sub { color: var(--muted); font-size: 14px; }
+.tb-chip { display: block; width: max-content; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--muted); background: rgba(255, 255, 255, .07); white-space: nowrap; }
+.tb-chip.win { color: #4ade80; background: rgba(74, 222, 128, .12); }
+.tie-card .tb-timer { margin-left: 10px; vertical-align: middle; }
+.screen-center.tiebreak { gap: 3vh; }
+.screen-center.tiebreak .slide-call { margin-bottom: 0; }
+.np-on .screen-center.tiebreak { padding-bottom: 14vh; }
+.np-on .tb-act .slide-photo { width: 30vh; height: 30vh; }
+.tiebreak .slide-vote { flex-direction: column; gap: 1.2vh; }

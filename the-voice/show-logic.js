@@ -233,7 +233,7 @@ export function parseBreakLeft(v) {
 export const cleanBreakMins = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= 90 ? n : null; };
 export const cleanVoteSecs = (v) => { const n = Math.round(Number(v)); return String(v).trim() !== '' && n >= 0 && n <= 600 ? n : null; };
 // Seconds left to vote, or null when there's no timer running
-export const secondsLeft = (phase, endsAtMs, now) => (phase === 'voting' && endsAtMs ? Math.max(0, Math.ceil((endsAtMs - now) / 1000)) : null);
+export const secondsLeft = (phase, endsAtMs, now) => ((phase === 'voting' || phase === 'tiebreak') && endsAtMs ? Math.max(0, Math.ceil((endsAtMs - now) / 1000)) : null);
 // Intermission: "We'll resume the show in about 5 minutes!" (ms: time left, or null when no end was set)
 export function resumeText(ms) {
   if (ms == null) return 'in a few minutes';
