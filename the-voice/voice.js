@@ -990,13 +990,16 @@ function renderLive() {
     }).join('')}</ol>
     <p class="hint">* still waiting on a judge or the audience.</p>
   </article>`);
-  const box = $('liveOrder').querySelector('ol.order');
+  const box = $('liveOrder').querySelector('ol.order'), wrapEl = $('liveOrder');
   if (box) {
+    // (what it last jumped to and the space added at its end live on the card, which isn't redrawn)
+    box.style.paddingBottom = wrapEl._pad || '';
     box.scrollTop = keepOrder;
-    if (box._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
-      box._focus = orderFocus;
+    if (wrapEl._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
+      wrapEl._focus = orderFocus;
       const at = box.querySelector(':scope > li.now') || box.querySelector(':scope > li:not(.done)');
       scrollListTo(box, at && box.querySelector(':scope > li.done') ? at : null, 4);
+      wrapEl._pad = box.style.paddingBottom;
     }
   }
 }
@@ -4500,11 +4503,13 @@ function drawShowOrder(open) {
     ${list.length ? `<ol class="po-list">${items}${fin}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
   const box = el.querySelector('.po-list');
   if (!box) return;
+  box.style.paddingBottom = el._pad || ''; // the space added at its end (scrollListTo) survives a redraw
   box.scrollTop = keep;
   // Opening it during the show: straight to whoever's on stage (else the next one up)
   if (opening) {
     const at = box.querySelector('.po-act.now') || box.querySelector('.po-act:not(.done)');
     scrollListTo(box, at && box.querySelector('.po-act.done') ? at : null, 8);
+    el._pad = box.style.paddingBottom;
   }
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
