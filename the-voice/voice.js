@@ -5922,6 +5922,7 @@ addEventListener('scroll', () => { const on = !SCREEN && scrollY > 500; if (toTo
 function signIn() {
   authApi.signInWithPopup(authObj, new authApi.GoogleAuthProvider()).catch((e) => {
     if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) {
+      sessionStorage.setItem('voice-redirect', '1');
       return authApi.signInWithRedirect(authObj, new authApi.GoogleAuthProvider());
     }
     if (e.code !== 'auth/popup-closed-by-user') notice(esc(e.message), 'err');
@@ -6048,12 +6049,19 @@ function listenForRole() {
   fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeMoveJudgeEmails(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));
   fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeWinnerSong(); maybeMusicCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
 
-  auth.getRedirectResult(authObj).catch((e) => notice(esc(e.message), 'err'));
+  // Only after a sign-in that went by redirect: asking otherwise loads Google's sign-in frame on every visit, which is
+  // slow on phones
+  if (sessionStorage.getItem('voice-redirect')) { sessionStorage.removeItem('voice-redirect'); auth.getRedirectResult(authObj).catch((e) => notice(esc(e.message), 'err')); }
   $('signIn').onclick = signIn;
   $('signOut').onclick = () => { if (confirm('Sign out?')) auth.signOut(authObj); };
+  let warmStops = [];
   auth.onAuthStateChanged(authObj, (u) => {
     user = u;
     notice('');
+    // Ask for this person's check-in and feedback straight away, alongside the singer/judge checks below, instead of
+    // only once those answer: when the audience view then asks, they're already here (saves a round trip on load)
+    warmStops.forEach((s) => s()); warmStops = [];
+    if (u) for (const c of ['voiceAudience', 'voiceFeedbackDone']) warmStops.push(fs.onSnapshot(fs.doc(db, c, u.uid), () => {}, () => {}));
     hostStop?.(); hostStop = null; hostEmails = null; hostOk = false;
     // Is this person a singer the host added? (Anyone else is refused or finds nothing, which means "no".)
     singerStop?.(); singerStop = null; singerDoc = u && u.email ? undefined : null;
