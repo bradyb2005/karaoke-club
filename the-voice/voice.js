@@ -5222,7 +5222,7 @@ function showNowPlaying() {
   // a wide bar centred at the bottom of a singer's slide
   const cid = on && onCycle() ? cycleNow().id : '';
   el._compact = singer ? 'wide' : soon || (!!cid && cid !== 'welcome') ? 'compact' : '';
-  el.classList.toggle('top', soon || !!cel); // the celebration card sits in the top left, clear of the thank-you
+  el.classList.toggle('top', soon || onThanks); // on the thank-you slide (celebration music or the Music app) it sits in the top left, clear of the thank-you
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
   const skipping = !!np?.skipping || Date.now() < npSkipUntil;
