@@ -524,7 +524,7 @@ test('the schedule adds each transition, song and intermission in order', () => 
   assert.equal(rows[1].start, rows[0].end + 60000, "b's own transition");
   assert.deepEqual(rows[1].brk, { mins: 15, start: rows[1].end, end: rows[1].end + 15 * 60000 });
   assert.equal(rows[2].start, rows[1].brk.end + 120000, 'after the intermission, the default transition');
-  assert.equal(end, rows[2].end);
+  assert.equal(end, rows[2].end + 5 * 60000, 'then the results and ending');
   assert.equal(L.buildSchedule(['a'], {}).rows[0].gap, L.DEFAULT_GAP, '3 minutes unless changed');
   assert.equal(L.buildSchedule(['a'], { gap: 0 }).rows[0].gap, 0, 'a zero transition is allowed');
 });
@@ -584,4 +584,22 @@ test('durText: total show time in hours and minutes', () => {
   assert.equal(L.durText(42 * 60000 + 29000), '42m');
   assert.equal(L.durText(59 * 60000 + 31000), '1h', 'rounds to the nearest minute');
   assert.equal(L.durText(0), '0m');
+});
+
+test('buildSchedule ends with the results and ending (5 minutes unless set)', () => {
+  const so = { gap: 60, lens: { a: 180, b: 240 } };
+  const { rows, finale, end } = L.buildSchedule(['a', 'b'], so, 0);
+  assert.equal(finale.start, rows[1].end);
+  assert.equal(finale.mins, 5);
+  assert.equal(end, rows[1].end + 5 * 60000);
+  assert.equal(L.buildSchedule(['a', 'b'], { ...so, finaleMins: 12 }, 0).finale.mins, 12);
+  assert.equal(L.buildSchedule(['a', 'b'], { ...so, finaleMins: 0 }, 0).end, rows[1].end, 'zero is allowed');
+  assert.equal(L.finaleMins({ finaleMins: 'x' }), 5);
+});
+
+test('timeRange: one AM/PM when both are the same', () => {
+  const at = (h, m) => new Date(2026, 11, 15, h, m).getTime();
+  assert.equal(L.timeRange(at(19, 0), at(22, 45)), '7:00–10:45 PM');
+  assert.equal(L.timeRange(at(11, 30), at(14, 15)), '11:30 AM–2:15 PM');
+  assert.equal(L.timeRange(at(12, 5), at(12, 50)), '12:05–12:50 PM');
 });

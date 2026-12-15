@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=24';
+import * as L from './show-logic.js?v=25';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -2752,7 +2752,7 @@ const showOrder = () => config.showOrder || {};
 const saveOrder = (data) => setConfig({ showOrder: data });
 // The host's changes in the Show order tab, kept here until they press Save (null = nothing changed)
 let orderDraft = null;
-const editOrder = () => (orderDraft ||= JSON.parse(JSON.stringify({ gap: showOrder().gap, gaps: showOrder().gaps || {}, lens: showOrder().lens || {}, breaks: showOrder().breaks || {} })));
+const editOrder = () => (orderDraft ||= JSON.parse(JSON.stringify({ gap: showOrder().gap, gaps: showOrder().gaps || {}, lens: showOrder().lens || {}, breaks: showOrder().breaks || {}, finaleMins: L.finaleMins(showOrder()) })));
 const orderShown = () => (orderDraft ? { ...showOrder(), ...orderDraft } : showOrder());
 const orderSchedule = () => L.buildSchedule(acts().map((p) => p.id), orderShown(), showMs() || 0);
 // What an act's song length depends on, so it's looked up again when that changes
@@ -2800,7 +2800,7 @@ function renderOrder() {
   const el = $('tab-order');
   if (!el || el.hidden || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // not under someone typing
   ensureLengths();
-  const so = orderShown(), ms = showMs(), { rows, end } = orderSchedule(), list = acts();
+  const so = orderShown(), ms = showMs(), { rows, finale, end } = orderSchedule(), list = acts();
   const at = (t) => (ms ? clockAt(t) : `+${L.clock(t / 1000)}`);
   const gapDefault = L.orderGap({ gap: so.gap }, '');
   const from = (r) => (r.from === 'host' ? 'yours' : r.from === 'found' ? (lenSource(perfById(r.id))?.url ? 'from the backing track' : 'from MusicBrainz') : so.auto?.[r.id] ? 'not found: a guess' : lenSource(perfById(r.id)) ? 'looking it up…' : 'no song yet: a guess');
@@ -2827,7 +2827,10 @@ function renderOrder() {
       <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b> · <b>${L.durText(end - ms)}</b> total` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.durText(end)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
       <label class="o-in o-default">Transition between singers <input type="text" inputmode="decimal" maxlength="5" data-so="gapAll" value="${L.clock(gapDefault)}" aria-label="Default transition between singers, m:ss"></label>
       <p class="hint">The order comes from <b>Performers</b>. Type times as <b>3:30</b> (or <b>3.5</b> minutes); clear a box to go back to the default or the looked-up length. The times update as you go; press <b>Save show order</b> to keep them. While the show runs, the status up top checks the schedule each time a singer goes on stage.</p>
-      ${list.length ? `<ol class="order-list">${body}<li class="order-end"><span class="o-time">${at(end)}</span><span class="muted">Last song ends (then the results finale)</span></li></ol>` : '<p class="muted">Add your performers in <b>Performers</b> first.</p>'}
+      ${list.length ? `<ol class="order-list">${body}<li class="order-end"><span class="o-time">${at(finale.start)}</span><span class="muted">Last song ends</span></li>
+        <li class="order-break order-fin"><span class="o-time">${at(finale.start)}</span><b>🏆 Results and Ending</b>
+          <label class="o-in"><input type="number" min="0" max="180" step="1" data-so="fin" value="${finale.mins}" aria-label="Results and ending length in minutes"> min</label>
+          <span class="muted small">until ${at(end)} · shows on the public show order</span></li></ol>` : '<p class="muted">Add your performers in <b>Performers</b> first.</p>'}
     </article>`;
   setHtml(el, html);
 }
@@ -2840,7 +2843,11 @@ $('tab-order').addEventListener('change', (e) => {
   const t = e.target.closest('input[data-so]');
   if (!t) return;
   const id = t.dataset.id, v = t.value.trim(), kind = t.dataset.so;
-  if (kind === 'brk') {
+  if (kind === 'fin') {
+    const n = Math.round(Number(v));
+    if (v === '' || !(n >= 0 && n <= 180)) { notice('Results and Ending is 0 to 180 minutes.', 'err', 3000); t.blur(); $('tab-order')._html = null; return renderOrder(); }
+    editOrder().finaleMins = n;
+  } else if (kind === 'brk') {
     const n = Math.round(Number(v));
     if (!(n >= 1 && n <= 180)) { notice('An intermission is 1 to 180 minutes.', 'err', 3000); t.blur(); $('tab-order')._html = null; return renderOrder(); }
     editOrder().breaks[id] = n;
@@ -2864,7 +2871,7 @@ $('tab-order').addEventListener('click', (e) => {
   if (e.target.closest('[data-so-discard]')) { orderDraft = null; renderOrder(); }
   if (e.target.closest('[data-so-save]') && orderDraft) {
     const d = orderDraft; // whole maps, so removed transitions, lengths and intermissions go too
-    fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.gap': d.gap ?? L.DEFAULT_GAP, 'showOrder.gaps': d.gaps, 'showOrder.lens': d.lens, 'showOrder.breaks': d.breaks })
+    fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.gap': d.gap ?? L.DEFAULT_GAP, 'showOrder.gaps': d.gaps, 'showOrder.lens': d.lens, 'showOrder.breaks': d.breaks, 'showOrder.finaleMins': L.finaleMins(d) })
       .then(() => { if (orderDraft === d) orderDraft = null; notice('✓ Show order saved.', 'ok', 2500); renderOrder(); })
       .catch(fail("Couldn't save the show order"));
   }
@@ -3395,7 +3402,15 @@ function renderAudienceStage() {
   const mine = cur ? (pendingVote?.pid === cur.id ? pendingVote.score : votesMine()[cur.id]) : null;
   let html;
   const upNext = nextPerformer();
-  if (inFinale()) {
+  // The checked-in card (logo, "You're checked in, Name!") with one line about where the show is
+  const checkedCard = (line, note = 'Keep this page open. When each song ends, voting shows up right here.') => { const first = checkedInFirst();
+    return `<div class="checked-card"><img class="cc-logo" src="img/voice-ubco-2027-logo-480.webp" alt="The Voice UBCO 2027">
+      <h2 class="cc-title"><span class="cc-tick" aria-hidden="true">✓</span> You're checked in${first ? `, ${esc(first)}` : ''}!</h2>
+      <div class="welcome-cd"><p class="wcd-head">${line}</p></div>
+      <p class="muted">${note}</p></div>`; };
+  if (inFinale() && !myPid()) {
+    html = checkedCard('Results coming shortly!', 'Eyes on the big screen: the results are revealed up front. Thanks for voting!');
+  } else if (inFinale()) {
     html = `<p class="eyebrow">Results 🏆</p>
       <h2>Eyes on the big screen!</h2>
       <p class="muted">The results are being revealed up front. Thanks for voting!</p>`;
@@ -3426,19 +3441,17 @@ function renderAudienceStage() {
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
   } else if (!cur && !showStarted()) { // checked in before the show: the poster and its countdown
     const first = checkedInFirst();
-    html = config.joinOpen // check-in is open: one card with the logo, a welcome and the countdown
-      ? `<div class="checked-card"><img class="cc-logo" src="img/voice-ubco-2027-logo-480.webp" alt="The Voice UBCO 2027">
+    // Check-in open: one card with the logo, a welcome and the countdown ("Show has started!" once the show intro is on)
+    html = config.joinOpen
+      ? (liveSection() === 'intro' ? checkedCard('Show has started!') : `<div class="checked-card"><img class="cc-logo" src="img/voice-ubco-2027-logo-480.webp" alt="The Voice UBCO 2027">
           <h2 class="cc-title"><span class="cc-tick" aria-hidden="true">✓</span> You're checked in${first ? `, ${esc(first)}` : ''}!</h2>
           ${posterCountdown(true)}
-          <p class="muted">Keep this page open. When each song ends, voting shows up right here.</p></div>`
+          <p class="muted">Keep this page open. When each song ends, voting shows up right here.</p></div>`)
       : posterHtml(true, `<p class="eyebrow checked-in-line">You're checked in${first ? `, ${esc(first)}` : ''} 🎤</p>
       <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`);
-  } else if (!cur) {
-    const first = checkedInFirst();
-    html = `<p class="eyebrow">You're checked in${first ? `, ${esc(first)}` : ''} 🎤</p>
-      <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
-      ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-      <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`;
+  } else if (!cur) { // between singers (or the stage cleared): who's next
+    html = liveSection() === 'intro' ? checkedCard('Show has started!')
+      : checkedCard(upNext ? `Next up: <b>${esc(actName(upNext))}</b>` : 'Next singer coming up');
   } else if (phase === 'performing') {
     html = `${actAvatar(cur, 'xl')}<p class="eyebrow">Now performing</p><h2 class="stage-name">${esc(actName(cur))}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
@@ -4357,7 +4370,7 @@ function drawShowOrder(open) {
   const el = $('showOrder'), opening = open && el.hidden;
   el.hidden = !open;
   if (!open) return;
-  const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
+  const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows, finale, end } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
   const opened = live.opened || [];
   // Once the show is under way, whoever's next says "Next up" instead of a time
   const upNext = live.current || opened.length ? nextPerformer()?.id : null;
@@ -4373,11 +4386,16 @@ function drawShowOrder(open) {
       <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp; <br class="po-br">${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
         <ul class="po-lines">${lines.map(([icon, text]) => `<li>${ICON[icon]}<span>${text}</span></li>`).join('')}</ul></div></li>${brk}`;
   }).join('');
+  // After the last singer: the results and the ending (its length is set on the host's Show order tab)
+  const finNow = inFinale();
+  const fin = finale.mins > 0 ? `<li class="po-act po-fin${finNow ? ' now' : ''}"><span class="po-fin-ic" aria-hidden="true">🏆</span>
+      <div class="po-text"><div class="po-top"><span class="po-name">Results and Ending</span>${finNow ? '<span class="po-tag now">On now</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(finale.start)}</span>` : ''}</div>
+        <ul class="po-lines"><li><span>About ${finale.mins} minute${finale.mins === 1 ? '' : 's'}</span></li></ul></div></li>` : '';
   // The heading stays put and the list scrolls under it; a redraw keeps where you'd scrolled to
   const keep = el.querySelector('.po-list')?.scrollTop || 0;
-  setHtml(el, `<div class="po-head"><p class="eyebrow">The Voice UBCO 2027 🎤</p><h2>Show order</h2>
-    ${ms ? `<p class="show-when">📅 ${esc(showWhenText())} · times are estimates</p>` : ''}</div>
-    ${list.length ? `<ol class="po-list">${items}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
+  setHtml(el, `<div class="po-head"><h2>Show order</h2>
+    ${ms ? `<p class="show-when">${esc(L.timeRange(ms, end))} · times are estimates</p>` : ''}</div>
+    ${list.length ? `<ol class="po-list">${items}${fin}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
   const box = el.querySelector('.po-list');
   if (!box) return;
   box.scrollTop = keep;

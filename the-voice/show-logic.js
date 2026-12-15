@@ -304,7 +304,17 @@ export function buildSchedule(ids, so = {}, startMs = 0) {
     t = brk ? brk.end : end;
     return { id, gap, ...song, start, end, brk };
   });
-  return { rows, end: t };
+  // After the last song: the results and the ending (so.finaleMins, 5 minutes unless the host changes it)
+  const fm = finaleMins(so), finale = { mins: fm, start: t, end: t + fm * 60000 };
+  return { rows, finale, end: finale.end };
+}
+export const DEFAULT_FINALE_MINS = 5;
+export const finaleMins = (so = {}) => { const n = Number(so.finaleMins); return n >= 0 && n <= 180 && so.finaleMins != null && so.finaleMins !== '' ? Math.round(n) : DEFAULT_FINALE_MINS; };
+// "7:00–10:45 PM", or "11:30 AM–2:15 PM" when it crosses noon or midnight (local time)
+export function timeRange(startMs, endMs) {
+  const part = (ms) => { const d = new Date(ms), h = d.getHours(); return { t: `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`, ap: h < 12 ? 'AM' : 'PM' }; };
+  const a = part(startMs), b = part(endMs);
+  return a.ap === b.ap ? `${a.t}–${b.t} ${b.ap}` : `${a.t} ${a.ap}–${b.t} ${b.ap}`;
 }
 // How far ahead or behind the show is, rounded to the nearest minute: delta = actual start − planned start (seconds)
 export function scheduleStatus(deltaSecs) {
