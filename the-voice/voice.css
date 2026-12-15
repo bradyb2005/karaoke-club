@@ -1657,7 +1657,7 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .tie-card p { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 211, 107, .08); border-left: 3px solid var(--gold); }
 .tie-card .btn { margin-left: 8px; }
 .screen-center.tiebreak { display: flex; flex-direction: column; align-items: center; gap: 4vh; }
-.tb-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: calc(11vh * var(--tb-fit, 1)); margin: 0; color: #fff; text-shadow: 0 0 3vh rgba(255, 36, 64, .8); }
+.tb-title, .screen-center h1.tb-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: calc(11vh * var(--tb-fit, 1)); margin: 0; color: #fff; text-shadow: 0 0 3vh rgba(255, 36, 64, .8); }
 /* fitTiebreak() shrinks it (--tb-fit) until it's clear of the corner logo and the check-in code */
 .tb-acts { display: flex; align-items: center; justify-content: center; gap: 5vh; flex-wrap: wrap; }
 .tb-act { display: flex; flex-direction: column; align-items: center; gap: 2vh; }

@@ -5025,7 +5025,7 @@ function renderScreen() {
     if (el._join !== join) { box.outerHTML = join; el._join = join; }
     const vi = main.match(/<span class="votes-in">([^<]*)<\/span>/)?.[1];
     if (vi != null) for (const x of el.querySelectorAll('.votes-in')) if (x.textContent !== vi) x.textContent = vi;
-    el._html = full; fitCycle(); tick(); if (np || inFinale()) showNowPlaying(); return;
+    el._html = full; fitCycle(); fitTiebreak(); tick(); if (np || inFinale()) showNowPlaying(); return;
   }
   el._rest = rest; el._join = join;
   setScene(el, full, sceneKey, after);
