@@ -76,6 +76,13 @@ service cloud.firestore {
       allow write: if docId == 'hosts' ? isOwner() : isVoiceHost();
     }
 
+    // After the show: each singer's own place and total score, id = their act's pid (a duo: the captain's).
+    // Only that singer, their teammate and the hosts can read it; the host saves them when the feedback form opens.
+    match /voiceSingerResults/{actId} {
+      allow read: if isVoiceHost() || (isVoiceSinger() && (actId == singerPid() || actId == singerCaptain()));
+      allow write: if isVoiceHost();
+    }
+
     // Photos of singers and judges (shrunk JPEGs stored as data URLs). Anyone can see them; the host changes them.
     // A singer sets their own profile picture (id = their pid) when they add their photo on the sign-up form, until the lock date.
     match /voicePhotos/{photoId} {

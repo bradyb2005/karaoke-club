@@ -524,6 +524,16 @@ document.addEventListener('input', (e) => {
   const n = cleanVoteSecs(e.target.value);
   if (n != null) tbSecs = n;
 });
+// After the show: each singer's own place and total score (voiceSingerResults/{act id}; only that singer, their
+// teammate and the hosts can read it). Saved when the host opens the feedback form.
+async function publishResults(list = ranking().map((r) => ({ pid: r.p.id, score: r.s.final }))) {
+  const old = await fs.getDocs(fs.collection(db, 'voiceSingerResults')).catch(() => null);
+  const b = fs.writeBatch(db);
+  old?.docs.forEach((d) => { if (!list.some((x) => x.pid === d.id)) b.delete(d.ref); });
+  list.forEach((x, i) => b.set(fs.doc(db, 'voiceSingerResults', x.pid), { place: i + 1, of: list.length, score: x.score ?? null, at: fs.serverTimestamp() }));
+  await b.commit();
+}
+const openFeedback = (on) => setConfig({ feedbackOpen: on }).then(() => on && publishResults()).catch(fail("Couldn't save the singers' results"));
 const buildFinale = () => L.buildFinale(acts().map((p) => p.id), ranking().map((r) => r.p.id));
 // Slides: results coming shortly, top 10, top 5, 3rd, 2nd, 1st, thank you (the top lists only when there are more singers than that)
 const finaleSteps = () => L.finaleSteps(secret?.finale);
@@ -1056,7 +1066,7 @@ $('tab-live').addEventListener('click', (e) => {
     else setLive({ preshowAt: fs.Timestamp.fromMillis(L.cycleStartFor(cycleList(), id, Date.now(), SLIDE_UNIT)) });
   }
   else if (act === 'finale') { if (!inFinale()) startFinale(); }
-  else if (act === 'fb-toggle') setConfig({ feedbackOpen: !config.feedbackOpen });
+  else if (act === 'fb-toggle') openFeedback(!config.feedbackOpen);
   else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
   else if (act === 'tb-close' || act === 'tb-open') {
     if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open', closedAt: act === 'tb-open' ? null : fs.Timestamp.now() }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
@@ -2461,7 +2471,7 @@ async function resetAll() {
   if (!confirm("Are you sure you want to delete all votes and scores? Again, this CAN'T be undone.")) return;
   if (!confirm('Final warning! ONCE YOU DELETE THE VOTES, THEY CANNOT BE RECOVERED. Continue?')) return;
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', ...(alsoAud ? ['voiceAudience'] : [])]);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceSingerResults', ...(alsoAud ? ['voiceAudience'] : [])]);
     await clearStage();
     if (alsoAud) await fs.setDoc(fs.doc(db, 'voice', 'secret'), { banned: [], bannedInfo: {} }, { merge: true });
     setupStatus = '✓ Reset done';
@@ -2551,7 +2561,7 @@ async function loadTestData(stage = 'during') {
     if (config.testData && bk && !('prizes' in bk)) {
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { ...bk, prizes: config.prizes || [], finThanks: config.finThanks || [] } }, { merge: true });
     }
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience', 'voiceSingerResults']);
     if (!config.testData) {
       // Your own prize pictures are copied aside (they're too big for the backup), and put back with your setup
       await Promise.all([1, 2, 3].map((n) => photo(`prize${n}`) && fs.setDoc(fs.doc(db, 'voicePhotos', `bk-prize${n}`), { data: photo(`prize${n}`), updatedAt: fs.serverTimestamp() })));
@@ -2621,7 +2631,7 @@ async function loadTestData(stage = 'during') {
       singerVoters.forEach(({ uid }, i) => { if (sv[i] != null) docs.push([fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score: sv[i], at: fs.serverTimestamp() }]); });
     }
     // After the show: the finale's ranking locked in (as the host would have), and answers on the feedback form
-    let finale = null, nSheets = 0;
+    let finale = null, nSheets = 0, testResults = null;
     if (stage === 'after') {
       const tv = [], tj = [];
       for (const pid of opened) {
@@ -2631,6 +2641,7 @@ async function loadTestData(stage = 'during') {
       }
       const voters = new Set([...fans, ...singerVoters.map((v) => v.uid)]);
       const ranked = L.ranking(L.acts(ps), opened, (pid) => L.scoreFor(pid, { votes: tv, jscores: tj, judges: js, audienceWeight: 1, voters }));
+      testResults = ranked.map((r) => ({ pid: r.p.id, score: r.s.final }));
       finale = { ...L.buildFinale(actIds, ranked.map((r) => r.p.id)), thanks: finThanks.map((x) => ({ id: x.id, title: x.title, sub: x.sub || '' })) };
       const sheets = [...fans.filter(() => Math.random() < 0.75).map(() => 'audience'), ...actIds.filter(() => Math.random() < 0.5).map(() => 'singer'), ...js.map(() => 'judge')];
       nSheets = sheets.length;
@@ -2646,6 +2657,7 @@ async function loadTestData(stage = 'during') {
     if (stage === 'during') await setLive({ current: opened.at(-1), phase: 'closed', endsAt: null });
     if (stage === 'after') {
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { finale }, { merge: true });
+      await publishResults(testResults); // the feedback form is open, so the singers see their place
       await setLive({ current: null, phase: 'finale', step: L.finaleSteps(finale).length - 1, shown: 0, winnerMusic: 'off' });
     }
     if (stage === 'before' || stage === 'preshow') await setLive({ preshowAt: fs.Timestamp.now(), slidePaused: null });
@@ -2686,7 +2698,7 @@ async function restoreSetup() {
   if (!b || !confirm(`Put your own setup back (${(b.performers || []).length} singers, ${(b.judges || []).length} judges, ${(b.sponsors || []).length} sponsors, ${(b.thanks || []).length} special thanks)? This deletes the test data: every vote, judge score and check-in.`)) return;
   setupStatus = 'Restoring…'; renderSetup();
   try {
-    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience']);
+    await wipe(['voiceVotes', 'voiceJudgeScores', 'voiceTiebreakVotes', 'voiceFeedback', 'voiceFeedbackDone', 'voiceAudience', 'voiceSingerResults']);
     await clearStage();
     const js = b.judges || [];
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], ...(await saveJudges(js)), audienceWeight: b.audienceWeight ?? 1, testData: false,
@@ -3315,7 +3327,7 @@ function renderFeedbackTab() {
     <div class="seg fb-seg" role="group" aria-label="Whose answers">${seg('', 'Everyone')}${FB.FB_ROLES.map((r) => seg(r, FB.ROLE_LABEL[r])).join('')}</div>
     ${feedback.length ? `<div class="fb-grid">${sum.map(card).join('')}</div>` : `<p class="hint">No feedback yet.${config.feedbackOpen ? '' : ' It shows up here once the form is open and people send it.'}</p>`}`);
 }
-$('tab-feedback').addEventListener('change', (e) => { if (e.target.id === 'fbToggle') setConfig({ feedbackOpen: e.target.checked }); });
+$('tab-feedback').addEventListener('change', (e) => { if (e.target.id === 'fbToggle') openFeedback(e.target.checked); });
 $('tab-feedback').addEventListener('click', async (e) => {
   const r = e.target.closest('[data-fb-role]');
   if (r) { fbRole = r.dataset.fbRole; return renderFeedbackTab(); }
@@ -4356,6 +4368,22 @@ function drawSingerChrome(show) {
   }
   return tab;
 }
+// ---- after the show (feedback form open): the singer's photo, "Congrats, Name!", their place and total score
+let myResult; // voiceSingerResults/{their act}: { place, of, score }; undefined = loading
+function drawSingerResult(pid, res) {
+  const el = $('singerResult');
+  if (!pid || !res) { el.hidden = true; return; }
+  const me = perfById(pid), act = perfById(myCaptainOf(pid) || pid) || me, first = me?.first || (me?.name || '').split(' ')[0];
+  const n = res.place, top = n >= 1 && n <= 3;
+  const trophy = top ? (photo(`trophy${n}`) ? `<img class="sr-trophy" src="${photo(`trophy${n}`)}" alt="">` : trophySvg(n)) : '';
+  setHtml(el, `${actAvatar(act, 'xl')}
+    <h2 class="sr-hi">Congrats${first ? `, ${esc(first)}` : ''}!</h2>
+    ${top ? `<div class="sr-top place-${n}"><div class="sr-cup">${trophy}</div><p class="sr-label">You placed</p><p class="sr-rank">${L.PLACE[n].toUpperCase()} PLACE</p></div>`
+      : `<p class="sr-label">You placed</p><p class="sr-place">${ordinal(n)}<span> of ${res.of}</span></p>`}
+    ${res.score != null ? `<p class="sr-score">With a total score of <b>${esc(fmtScore(res.score))}</b></p>` : ''}`);
+  el.hidden = false;
+}
+const myCaptainOf = (pid) => performers().find((p) => p.id === pid)?.captain || '';
 // ---- the published show order (Show order tab → Published): singers, the audience and judges see it any time
 const orderPublished = () => !!config.showOrder?.published;
 // Audience and judges: Live (Scoring for judges) / Show Order tabs, while it's published. True when Show Order is open.
@@ -5581,18 +5609,22 @@ function render() {
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
   drawFeedback(isOwner() ? '' : isJudge() ? 'judge' : singerRole ? 'singer' : audienceRole && myJoin ? 'audience' : '');
-  const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
+  // After the show (feedback form open), a singer gets just the feedback card and their result: no tabs
+  const singerAfter = singerRole && !!myDetails && !preview && !editingDetails && !!config.feedbackOpen;
+  const tab = drawSingerChrome(singerRole && !!myDetails && !preview && !singerAfter);
+  drawSingerResult(singerAfter ? myPid() : '', myResult);
   const roleOrder = drawRoleTabs(!preview && isJudge() ? 'judge' : audienceRole && !fbAfter ? 'audience' : '');
   if (roleOrder) { $('join').hidden = true; $('waitRoom').hidden = true; $('judge').hidden = true; }
-  drawShowOrder(roleOrder || (singerRole && !!myDetails && !preview && tab === 'order'));
-  $('audience').hidden = roleOrder || !((audienceRole && myJoin && !fbAfter) || (singerRole && myDetails && tab === 'vote'));
+  drawShowOrder(roleOrder || (singerRole && !!myDetails && !preview && !singerAfter && tab === 'order'));
+  $('audience').hidden = roleOrder || singerAfter || !((audienceRole && myJoin && !fbAfter) || (singerRole && myDetails && tab === 'vote'));
   $('singerForm').hidden = !(formOpen || preview);
-  drawSingerNotes(singerRole && !!myDetails && !preview);
+  drawSingerNotes(singerRole && !!myDetails && !preview && !singerAfter);
   if (preview) renderSingerForm();
   else if (isOwner()) renderHost();
   else if (roleOrder) { /* the show order is drawn above */ }
   else if (isJudge()) renderJudge();
   else if (formOpen) renderSingerForm();
+  else if (singerAfter) { /* the result card is drawn above */ }
   else if ((audienceRole && myJoin && !fbAfter) || (singerRole && myDetails && tab === 'vote')) renderAudienceStage();
   fitStatLabels();
 }
@@ -5643,6 +5675,7 @@ function renderPreview(vr) {
   $('host').hidden = true;
   $('join').hidden = true;
   $('waitRoom').hidden = true;
+  $('singerResult').hidden = true;
   drawFeedback(vr, true);
   if (vr === 'audience') { // like a real audience member: check in with the code first (Check out in the banner to try it again)
     const joined = audience.some((a) => a.id === user.uid), waiting = waitRoomOn(joined);
@@ -5666,13 +5699,18 @@ function renderPreview(vr) {
     const pid = viewId();
     myDetails = singerDetails[pid] ?? null;
     watchViewPhotos(pid);
-    const formOpen = !myDetails || editingDetails, tab = drawSingerChrome(!!myDetails);
+    const formOpen = !myDetails || editingDetails, after = !formOpen && !!config.feedbackOpen;
+    const tab = drawSingerChrome(!!myDetails && !after);
     drawRoleTabs('');
-    drawShowOrder(!!myDetails && tab === 'order');
-    drawSingerNotes(!!myDetails);
+    drawShowOrder(!!myDetails && !after && tab === 'order');
+    drawSingerNotes(!!myDetails && !after);
     $('judge').hidden = true;
     $('singerForm').hidden = !formOpen;
-    $('audience').hidden = formOpen || tab !== 'vote';
+    $('audience').hidden = formOpen || after || tab !== 'vote';
+    // The host sees what this singer will: their place from the ranking now
+    const actId = perfById(pid)?.captain || pid, ranked = ranking(), i = ranked.findIndex((r) => r.p.id === actId);
+    drawSingerResult(after ? pid : '', i < 0 ? null : { place: i + 1, of: ranked.length, score: ranked[i].s.final });
+    if (after) return;
     if (formOpen) renderSingerForm();
     else if (tab === 'vote') renderAudienceStage();
     return;
@@ -5858,6 +5896,9 @@ function listenForRole() {
       scheduleRender();
     }, () => {}));
     for (const n of SINGER_PHOTOS) on(fs.doc(db, 'voiceSingerPhotos', `${pid}-${n}`), (s) => { myPhotos[n] = s.data()?.data || ''; drawMyPhotos(); }, 'your photos');
+    // After the show: their place and score (a teammate reads their captain's)
+    const actId = singerDoc?.captain || pid;
+    stops.push(fs.onSnapshot(fs.doc(db, 'voiceSingerResults', actId), (s) => { myResult = s.exists() ? s.data() : null; scheduleRender(); }, () => {}));
     on(fs.query(fs.collection(db, 'voiceVotes'), fs.where('uid', '==', user.uid)), (s) => {
       myVotes = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().score]));
       myComments = Object.fromEntries(s.docs.map((d) => [d.data().pid, d.data().comment || '']));

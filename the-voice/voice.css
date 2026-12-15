@@ -1685,12 +1685,14 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .fb-form h2 { margin-top: 4px; }
 .fb-anon { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font-size: 14px; }
 .fb-section { margin: 26px 0 4px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-.fb-q { display: block; border: 0; margin: 0; padding: 22px 0 6px; min-width: 0; }
+/* The space is a margin above each question: as padding, a fieldset's legend sat above it, so a question's title
+   was further from its own buttons than from the question before */
+.fb-q { display: block; border: 0; margin: 24px 0 0; padding: 0 0 6px; min-width: 0; }
 .fb-q legend, .fb-q > .fb-label { padding: 0; }
 .fb-label { display: block; font-weight: 700; margin-bottom: 8px; }
 .fb-hint { display: block; margin: -4px 0 8px; font-size: 13px; color: var(--muted); }
 .fb-req { color: var(--red); }
-.fb-follow { padding-top: 0; margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); }
+.fb-follow { margin-top: 10px; margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); }
 .fb-follow .fb-label { font-weight: 400; font-size: 14px; color: var(--muted); }
 .fb-q input[type="text"], .fb-q textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--card2); color: var(--text); }
@@ -1804,3 +1806,22 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
   background: linear-gradient(180deg, #ffffff 0%, #f6e4e6 30%, #c99aa1 52%, #8e5a62 58%, #e8c6cb 78%, #fff3f4 100%);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 2px 0 #6b1220) drop-shadow(0 2px 0 #2a050b) drop-shadow(0 0 10px rgba(255, 36, 64, .75)); }
+
+/* After the show (singers): their photo, "Congrats, Name!", their place and total score */
+.sr-card { text-align: center; padding: 26px 18px 28px; display: flex; flex-direction: column; align-items: center; }
+.sr-card .avatar.xl, .sr-card .duo-av.xl { margin-bottom: 14px; }
+.sr-hi { margin: 0 0 14px; font-size: clamp(26px, 7.5vw, 36px); }
+.sr-label { margin: 0; color: var(--muted); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 14px; }
+.sr-place { margin: 2px 0 12px; font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: clamp(44px, 14vw, 64px); line-height: 1.05; color: #fff;
+  text-shadow: 0 0 18px rgba(255, 31, 61, .6); }
+.sr-place span { font-size: .38em; font-style: normal; font-weight: 700; color: var(--muted); text-shadow: none; letter-spacing: .02em; }
+.sr-top { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; }
+.sr-cup { height: 150px; margin-bottom: 8px; }
+.sr-cup .fin-trophy, .sr-cup .sr-trophy { height: 100%; width: auto; object-fit: contain; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .6)); }
+.sr-rank { margin: 2px 0 0; font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; letter-spacing: .06em; font-size: clamp(36px, 11vw, 54px); line-height: 1.05;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding: 0 .12em .08em 0; }
+.sr-top.place-1 .sr-rank { background-image: linear-gradient(180deg, #fff6c8 0%, #ffd34d 45%, #b8860b 60%, #ffe58a 100%); filter: drop-shadow(0 0 14px rgba(255, 196, 0, .55)); }
+.sr-top.place-2 .sr-rank { background-image: linear-gradient(180deg, #ffffff 0%, #e2e6ea 45%, #8d959c 60%, #f1f3f5 100%); filter: drop-shadow(0 0 14px rgba(220, 225, 235, .45)); }
+.sr-top.place-3 .sr-rank { background-image: linear-gradient(180deg, #ffe2c4 0%, #e09a5c 45%, #8a4b1f 60%, #f0b57e 100%); filter: drop-shadow(0 0 14px rgba(224, 140, 70, .5)); }
+.sr-score { margin: 4px 0 0; font-size: 17px; color: var(--muted); }
+.sr-score b { color: var(--gold); font-size: 1.35em; }
