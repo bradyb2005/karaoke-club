@@ -250,6 +250,11 @@ export function resumeText(ms) {
   const m = Math.ceil(ms / 60000);
   return m <= 1 ? 'in about a minute' : `in about ${m} minutes`;
 }
+// How long the show runs, to the nearest minute: "3h 42m", "3h" or "42m"
+export function durText(ms) {
+  const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60);
+  return h ? `${h}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`;
+}
 // Countdown to the show: "3d 4h 05m", "2h 05m 09s" or "4:09"
 export function untilText(ms, now) {
   const left = Math.max(0, ms - now), s = Math.floor(left / 1000);

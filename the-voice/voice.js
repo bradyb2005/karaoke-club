@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=23';
+import * as L from './show-logic.js?v=24';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -2794,7 +2794,7 @@ function renderOrder() {
         <label class="o-pub" title="Singers, judges and the audience get a Show Order tab with the saved order"><input type="checkbox" data-so-pub${showOrder().published ? ' checked' : ''}> Published</label>
         ${orderDraft ? '<span class="muted small">Unsaved changes</span><button class="btn ghost" data-so-discard>Discard</button>' : '<span class="muted small">All changes saved</span>'}
         <button class="btn ${orderDraft ? 'primary' : ''}" data-so-save${orderDraft ? '' : ' disabled'}>Save show order</button></div>
-      <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b>` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.clock(end / 1000)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
+      <p class="muted">${ms ? `Starts ${esc(showWhenText())} · ends about <b>${clockAt(end)}</b> · <b>${L.durText(end - ms)}</b> total` : `Set the show's start time (Live tab) to see clock times. Runs about <b>${L.durText(end)}</b>`} · ${list.length} act${list.length === 1 ? '' : 's'}</p>
       <label class="o-in o-default">Transition between singers <input type="text" inputmode="decimal" maxlength="5" data-so="gapAll" value="${L.clock(gapDefault)}" aria-label="Default transition between singers, m:ss"></label>
       <p class="hint">The order comes from <b>Performers</b>. Type times as <b>3:30</b> (or <b>3.5</b> minutes); clear a box to go back to the default or the looked-up length. The times update as you go; press <b>Save show order</b> to keep them. While the show runs, the status up top checks the schedule each time a singer goes on stage.</p>
       ${list.length ? `<ol class="order-list">${body}<li class="order-end"><span class="o-time">${at(end)}</span><span class="muted">Last song ends (then the results finale)</span></li></ol>` : '<p class="muted">Add your performers in <b>Performers</b> first.</p>'}

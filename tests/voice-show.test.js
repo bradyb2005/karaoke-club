@@ -577,3 +577,11 @@ test('countedVotes leaves out single votes and whole voters', () => {
   assert.equal(s.audienceAvg, 7);
   assert.equal(s.audienceVotes, 1);
 });
+
+test('durText: total show time in hours and minutes', () => {
+  assert.equal(L.durText((3 * 60 + 42) * 60000), '3h 42m');
+  assert.equal(L.durText(3 * 3600000), '3h');
+  assert.equal(L.durText(42 * 60000 + 29000), '42m');
+  assert.equal(L.durText(59 * 60000 + 31000), '1h', 'rounds to the nearest minute');
+  assert.equal(L.durText(0), '0m');
+});
