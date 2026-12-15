@@ -5160,6 +5160,8 @@ addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
 // The show's poster (like the Instagram one): presents…, the partners' logos either side of the big logo, when, what,
 // and a countdown. Signed out it sits above the sign-in button; signed in, the audience sees it until the show starts.
 const POSTER_FACTS = ['Free entry for the audience', 'Live audience voting', 'Free food and drinks', 'Singer tickets $10'];
+// Small copies of the poster's logo (the full PNG is 3.5 MB); index.html preloads the same set
+const LOGO_SRCSET = 'img/voice-ubco-2027-logo-480.webp 480w, img/voice-ubco-2027-logo-960.webp 960w';
 const POSTER_PRIZE = '$1,000+ prize pool';
 const POSTER_NOTE = 'Tickets go live on March 1st, 2027';
 const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
@@ -5189,10 +5191,10 @@ function posterCountdown(always) {
 // extra: what goes at the end of the details (the sign-in button's slot, or the check-in note)
 const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div class="poster">
     <div class="poster-main">
-      <p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p>
+      <p class="presents presents-logo"><img src="img/kc-logo-wide-red-720.webp" alt="SUO Karaoke Club"><span>presents…</span></p>
       <div class="poster-art">
         <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', ' dark')}${PARTNER('beats.png', 'Beats')}</div>
-        <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
+        <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo-960.webp" srcset="${LOGO_SRCSET}" sizes="(max-width: 640px) 62vw, 460px" alt="The Voice UBCO 2027" fetchpriority="high"></h1>
         <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
       </div>
     </div>

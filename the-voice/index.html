@@ -17,6 +17,9 @@
   })();
 </script>
 <title>The Voice UBCO 2027 | Live Voting</title>
+<!-- The poster's logos start downloading straight away, before the page's script draws them -->
+<link rel="preload" as="image" href="img/voice-ubco-2027-logo-960.webp" imagesrcset="img/voice-ubco-2027-logo-480.webp 480w, img/voice-ubco-2027-logo-960.webp 960w" imagesizes="(max-width: 640px) 62vw, 460px" fetchpriority="high">
+<link rel="preload" as="image" href="img/kc-logo-wide-red-720.webp">
 <meta name="description" content="The Voice UBCO 2027: UBCO's singing competition, hosted by the SUO Karaoke Club. Sign up to sing, or check in and vote live from your phone on the night.">
 <link rel="canonical" href="https://karaokeclubsuo.ca/the-voice/">
 <meta property="og:type" content="website">
@@ -154,6 +157,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=246"></script>
+<script type="module" src="voice.js?v=247"></script>
 </body>
 </html>
