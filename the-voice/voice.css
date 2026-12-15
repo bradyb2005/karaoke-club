@@ -1685,7 +1685,7 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .fb-form h2 { margin-top: 4px; }
 .fb-anon { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font-size: 14px; }
 .fb-section { margin: 26px 0 4px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-.fb-q { display: block; border: 0; margin: 0; padding: 14px 0 6px; min-width: 0; }
+.fb-q { display: block; border: 0; margin: 0; padding: 22px 0 6px; min-width: 0; }
 .fb-q legend, .fb-q > .fb-label { padding: 0; }
 .fb-label { display: block; font-weight: 700; margin-bottom: 8px; }
 .fb-hint { display: block; margin: -4px 0 8px; font-size: 13px; color: var(--muted); }
