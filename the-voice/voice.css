@@ -1861,3 +1861,10 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
   .singer-hi .eyebrow { font-size: 17px; }
   .singer-hi + .muted { font-size: 19px; }
 }
+/* Loading: shown until any view appears, so the page is never blank while sign-in and the show load */
+.booting { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 55vh; }
+.boot-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red, #e11d2e); opacity: .3; animation: bootPulse 1.1s ease-in-out infinite; }
+.boot-dot:nth-child(2) { animation-delay: .18s; } .boot-dot:nth-child(3) { animation-delay: .36s; }
+@keyframes bootPulse { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
+.wrap:has(> section:not([hidden]), > .tabs:not([hidden]), > .card:not([hidden])) > .booting { display: none; }
+body.screen .booting { display: none; }
