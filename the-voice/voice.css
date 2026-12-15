@@ -1853,3 +1853,11 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 #welcome:not([hidden]) { margin-top: 48px; } /* room above the poster where the top bar was */
 @media (max-width: 680px) { #welcome:not([hidden]) { margin-top: 28px; } }
 .live-doors { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+/* A singer's card before the show (no poster): bigger on computers */
+@media (min-width: 681px) {
+  .singer-hi { gap: 28px; margin: 34px auto 18px; }
+  .singer-hi .avatar.lg, .singer-hi .duo-av.lg { --d: 150px; width: 150px; height: 150px; font-size: 46px; }
+  .singer-hi h2 { font-size: 52px; }
+  .singer-hi .eyebrow { font-size: 17px; }
+  .singer-hi + .muted { font-size: 19px; }
+}

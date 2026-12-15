@@ -3505,8 +3505,8 @@ function renderAudienceStage() {
     const pre = !showStarted(); // before the show: the poster (with its countdown) on top
     // Their place in the running order only once the host has published the show order
     const numLine = `${orderPublished() ? `You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. ` : myCaptain() ? `You're singing with ${esc(me.name)}, your team captain. ` : ''}Keep this page open: you can vote on every other singer as soon as their song ends.`;
-    html = pre // before the show: the poster (with its countdown), then "Hello, Name!" beside their photo
-      ? `${posterHtml(true)}<div class="singer-hi">${actAvatar(me, 'lg')}<div class="singer-hi-text"><h2>Hello${full ? `, ${esc(full)}` : ''}!</h2>
+    html = pre // before the show: just "Hello, Name!" beside their photo (no poster)
+      ? `<div class="singer-hi">${actAvatar(me, 'lg')}<div class="singer-hi-text"><h2>Hello${full ? `, ${esc(full)}` : ''}!</h2>
           <p class="eyebrow">You're singing ${esc(showDayWord())} 🎤</p></div></div><p class="muted">${numLine}</p>`
       : `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
