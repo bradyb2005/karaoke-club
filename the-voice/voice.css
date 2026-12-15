@@ -1685,4 +1685,5 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 
 /* Check-in open: only the countdown above the check-in box */
 .cd-only { text-align: center; }
-.cd-only .welcome-cd { margin: 8px auto 18px; }
+.cd-only .welcome-cd { margin: 8px auto 0; }
+#waitRoom:has(.cd-only) { margin-bottom: 12px; } /* close above the check-in card */
