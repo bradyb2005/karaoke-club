@@ -1755,8 +1755,13 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .screen-center.tiebreak .slide-call { margin-bottom: 0; }
 /* Always laid out as if the Now playing bar is there, so music starting or stopping doesn't move anything */
 .screen-center.tiebreak { padding-bottom: 14vh; }
-.tb-act .slide-photo { width: calc(30vh * var(--tb-ph, 1)); height: calc(30vh * var(--tb-ph, 1)); }
-.tb-act .slide-photo span { font-size: calc(16vh * var(--tb-ph, 1)); }
+/* The singers, "vs" and names a bit bigger: the 3.7vh they gain comes out of the space above them (margin-top), so the
+   title, the vote line, the timer and the bottom edge stay where they are. "vs" sits level with the middle of the photos. */
+.tiebreak .tb-acts { --tb-photo: calc(33vh * var(--tb-ph, 1)); align-items: flex-start; gap: 6vh; margin-top: -3.7vh; }
+.tb-act .slide-photo { width: var(--tb-photo); height: var(--tb-photo); }
+.tb-act .slide-photo span { font-size: calc(17.5vh * var(--tb-ph, 1)); }
+.tiebreak .tb-act b { font-size: 5.6vh; line-height: 1.2; }
+.tiebreak .tb-vs { font-size: 7vh; line-height: 1; margin-top: calc(var(--tb-photo) / 2); transform: translateY(-50%); }
 .tiebreak .slide-vote { flex-direction: column; gap: 1.2vh; }
 /* "We have a tie!" sits up top between the corner logo and the check-in code; everything else starts below them */
 .screen-center.tiebreak { padding-top: 20vh; }
