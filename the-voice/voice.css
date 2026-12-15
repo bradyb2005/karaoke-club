@@ -1743,7 +1743,7 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 
 /* Check-in open: only the countdown above the check-in box */
 .cd-only { text-align: center; }
-.cd-only .welcome-cd { margin: 8px auto 0; }
+.cd-only .welcome-cd { margin: 26px auto 0; }
 #waitRoom:has(.cd-only) { margin-bottom: 12px; } /* close above the check-in card */
 
 /* Checked in while check-in is open: one card with the logo, a welcome and the countdown */
