@@ -522,11 +522,29 @@ body.screen-mode { overflow: hidden; }
 .break-len input:disabled { opacity: .45; }
 /* Host: one audience member's votes */
 .people li { flex-wrap: wrap; }
-.aud-votes { flex-basis: 100%; padding: 4px 0 2px; }
-.aud-votes table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.aud-votes td { padding: 4px 8px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
-.aud-votes td.num { text-align: right; font-weight: 700; white-space: nowrap; width: 3.5em; padding-right: 14px; }
-.aud-votes tfoot td { font-weight: 700; }
+/* One person's votes (Audience tab): tiles in running order, a bar under each score, then their comments */
+.vote-sheet { flex-basis: 100%; padding: 6px 0 6px; }
+.vs-sum { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.vs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.vs-tile { position: relative; display: flex; align-items: center; gap: 8px; padding: 9px 12px 11px; border-radius: 12px; overflow: hidden;
+  background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .07); }
+.vs-n { flex: none; min-width: 1.4em; font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.vs-c { flex: none; font-size: 12px; }
+.vs-score { flex: none; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vs-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--v) * 100%);
+  background: color-mix(in oklab, var(--gold) calc(var(--v) * 100%), var(--red)); }
+.vs-tile.none { opacity: .45; border-style: dashed; }
+.vs-tile.none .vs-score { font-weight: 600; color: var(--muted); }
+.vs-comments { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.people .vs-comments li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .03); font-size: 14px; }
+.vs-comments li b { font-size: 12px; color: var(--muted); font-weight: 700; }
+/* All / Audience / Performers over the list */
+.aud-who { margin-bottom: 12px; }
+.seg .seg-n { margin-left: 4px; font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+.aud-head { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.aud-head:first-child { margin-top: 4px; }
+.aud-sec { margin-top: 6px; }
 .phase-intermission { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
 .up-next { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); margin-top: 14px; }
 .up-next b { color: var(--text); }
@@ -547,8 +565,8 @@ body.screen-mode { overflow: hidden; }
 
 /* ---------- audience: remove / block */
 .row-actions { display: inline-flex; gap: 6px; }
-.blocked, .perf-voters { margin-top: 18px; }
-.perf-voters h4, .blocked h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.blocked { margin-top: 18px; }
+.blocked h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 .screen-center.signin .screen-logo img { height: 52vh; }
 .screen-center.signin .big-btn { margin-top: 2vh; }
 /* The browser lines text up with the bottom of the image, not the margin, so drop each logo by the glow under its letters

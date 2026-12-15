@@ -1188,6 +1188,7 @@ $('tab-results').addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- host: Audience tab
 let audFilter = '', audSort = 'joined-desc', audMenu = null; // audMenu: whose ⋮ menu is open
+let audWho = 'all'; // the switch over the list: all, audience or performers
 const audAvg = (uid) => { const mine = votes.filter((v) => v.uid === uid); return mine.length ? mine.reduce((s, v) => s + v.score, 0) / mine.length : null; };
 function renderAudience() {
   $('audCount').textContent = audience.length || '';
@@ -1219,7 +1220,8 @@ function renderAudience() {
       People who already checked in always stay in. The code only changes while this page or the big screen is open.</p>
       <p class="hint">Check-in link (it fills in the code): <a href="${esc(joinUrl(code))}" target="_blank">${esc(joinUrl(code))}</a></p>
     </article>`;
-  const body = `${list.length ? `<ul class="people aud-people">${list.map((a) => `<li>
+  const perf = performerVoters(voteCount);
+  const audHtml = `${list.length ? `<ul class="people aud-people">${list.map((a) => `<li>
         <span class="join-no muted small">#${joinNo.get(a.id)}</span>
         <span class="who-name"><b>${esc(a.name)}</b><span class="muted small aud-email">${esc(a.email)}</span></span>
         <span class="aud-avg" title="Their average vote">${avgOf.get(a.id) == null ? '<span class="muted">–</span>' : L.fmt(avgOf.get(a.id))}</span>
@@ -1231,11 +1233,16 @@ function renderAudience() {
             <button class="btn sm ghost danger" role="menuitem" data-block="${a.id}" title="Checks them out and stops them checking in again">Block</button>
           </span>` : ''}
         </span>${audOpen.has(a.id) ? audVotes(a.id) : ''}
-      </li>`).join('')}</ul>` : `<p class="hint">${audience.length ? 'Nobody matches.' : 'Nobody has checked in yet.'}</p>`}
-    ${performerVoters(voteCount)}
-    ${blockedList()}`;
+      </li>`).join('')}</ul>` : `<p class="hint">${audience.length ? 'Nobody matches.' : 'Nobody has checked in yet.'}</p>`}`;
+  const perfHtml = perf.html || `<p class="hint">${perf.total ? 'Nobody matches.' : 'No performers have signed in yet.'}</p>`;
+  const head = (t, n) => (audWho === 'all' ? `<h4 class="aud-head">${t} <span class="muted">${n}</span></h4>` : '');
+  const body = `${audWho !== 'performers' ? `${head('Audience', audience.length)}${audHtml}` : ''}
+    ${audWho !== 'audience' ? `<div class="aud-sec">${head('Performers', perf.total)}${perfHtml}</div>` : ''}
+    ${audWho !== 'performers' ? blockedList() : ''}`;
   if (!$('audTop')) {
     $('tab-audience').innerHTML = `<div id="audTop"></div><article class="card">
+      <div class="aud-who"><div class="seg" data-seg="audwho" role="group" aria-label="Whose votes to show"><span class="seg-pill" aria-hidden="true"></span>
+        <button class="on" data-aud-who="all">All</button><button data-aud-who="audience">Audience <span class="seg-n" id="audWhoA"></span></button><button data-aud-who="performers">Performers <span class="seg-n" id="audWhoP"></span></button></div></div>
       <div class="filter aud-filter"><input id="audSearch" placeholder="Search by name or email" aria-label="Search audience by name or email">
         <select id="audSort" aria-label="Sort the audience">
           <option value="joined-desc">Join # (newest first)</option><option value="joined-asc">Join # (first to join first)</option>
@@ -1244,34 +1251,48 @@ function renderAudience() {
   }
   setHtml($('audTop'), top);
   setHtml($('audBody'), body);
+  $('audWhoA').textContent = audience.length; $('audWhoP').textContent = perf.total;
+  placeSegs($('tab-audience'));
 }
 
 // Performers vote on the other singers from their own sign-in (and those votes count in the audience average):
 // listed like the audience, in running order (or by average), with the same vote list
 function performerVoters(voteCount) {
-  const rows = performers().map((p, i) => ({ p, n: i + 1, d: singerDetails[p.id] })).filter((r) => r.d?.uid)
-    .map((r) => ({ ...r, id: r.d.uid, name: r.p.name || `${r.d.first || ''} ${r.d.last || ''}`.trim() || 'A singer', email: r.d.loginEmail || r.d.email || '' }))
-    .filter((r) => !audFilter || `${r.name} ${r.email}`.toLowerCase().includes(audFilter));
-  if (!rows.length) return '';
+  const all = performers().map((p, i) => ({ p, n: i + 1, d: singerDetails[p.id] })).filter((r) => r.d?.uid)
+    .map((r) => ({ ...r, id: r.d.uid, name: r.p.name || `${r.d.first || ''} ${r.d.last || ''}`.trim() || 'A singer', email: r.d.loginEmail || r.d.email || '' }));
+  const rows = all.filter((r) => !audFilter || `${r.name} ${r.email}`.toLowerCase().includes(audFilter));
+  if (!rows.length) return { html: '', total: all.length };
   const byAvg = (dir) => (a, b) => (audAvg(a.id) == null) - (audAvg(b.id) == null) || dir * ((audAvg(a.id) ?? 0) - (audAvg(b.id) ?? 0)); // no votes go last
   if (audSort === 'avg-desc') rows.sort(byAvg(-1)); else if (audSort === 'avg-asc') rows.sort(byAvg(1));
-  return `<div class="perf-voters"><h4>Performers (${rows.length})</h4><ul class="people aud-people">${rows.map((r) => { const avg = audAvg(r.id), n = voteCount(r.id); return `<li>
+  return { total: all.length, html: `<ul class="people aud-people">${rows.map((r) => { const avg = audAvg(r.id), n = voteCount(r.id); return `<li>
       <span class="join-no muted small" title="Their place in the running order">${r.n}</span>
       <span class="who-name"><b>${esc(r.name)}</b><span class="muted small aud-email">${esc(r.email)}</span></span>
       <span class="aud-avg" title="Their average vote">${avg == null ? '<span class="muted">–</span>' : L.fmt(avg)}</span>
       <button class="btn sm ghost" data-votes="${esc(r.id)}" aria-expanded="${audOpen.has(r.id)}">${n} vote${n === 1 ? '' : 's'} ${audOpen.has(r.id) ? '▴' : '▾'}</button>
-      ${audOpen.has(r.id) ? audVotes(r.id) : ''}</li>`; }).join('')}</ul></div>`;
+      ${audOpen.has(r.id) ? audVotes(r.id, r.p) : ''}</li>`; }).join('')}</ul>` };
 }
-// Host: one audience member's votes and comments, in running order, with their average
+// Host: one person's votes as a grid of tiles in running order (the bar under each score shows how high it is),
+// with a dimmed "–" for anyone who has sung that they didn't vote on, then their comments.
+// A performer's own act isn't shown (they can't vote on it).
 const audOpen = new Set();
-function audVotes(uid) {
-  const order = acts().map((p) => p.id);
-  const mine = votes.filter((v) => v.uid === uid).sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
-  if (!mine.length) return '<div class="aud-votes muted small">No votes yet.</div>';
-  const avg = mine.reduce((s, v) => s + v.score, 0) / mine.length;
-  return `<div class="aud-votes"><table><tbody>${mine.map((v) => `<tr><td>${esc(perfById(v.pid) ? actName(perfById(v.pid)) : 'Removed singer')}</td><td class="num">${v.score}</td>
-      <td class="muted">${v.comment ? esc(v.comment) : ''}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>Average</td><td class="num">${L.fmt(avg)}</td><td></td></tr></tfoot></table></div>`;
+function audVotes(uid, me = null) {
+  const mine = new Map(votes.filter((v) => v.uid === uid).map((v) => [v.pid, v]));
+  const ownAct = me ? (me.captain || me.id) : null;
+  const sung = new Set(live.opened || []);
+  const list = acts().map((p, i) => ({ p, n: i + 1, v: mine.get(p.id) })).filter((x) => x.p.id !== ownAct && (x.v || sung.has(x.p.id)));
+  const gone = [...mine.values()].filter((v) => !perfById(v.pid)); // votes for a singer who was removed
+  if (!list.length && !gone.length) return '<div class="vote-sheet muted small">No votes yet.</div>';
+  const scores = [...mine.values()].map((v) => v.score);
+  const missed = list.filter((x) => !x.v).length;
+  const tile = (name, n, v) => `<div class="vs-tile${v ? '' : ' none'}"${v ? ` style="--v:${(v.score / 10).toFixed(2)}"` : ''} title="${esc(name)}${v ? `: ${v.score}` : ': no vote'}">
+      <span class="vs-n">${n}</span><span class="vs-name">${esc(name)}</span>${v?.comment ? '<span class="vs-c" aria-label="Left a comment">💬</span>' : ''}
+      <span class="vs-score">${v ? v.score : '–'}</span>${v ? '<i class="vs-bar"></i>' : ''}</div>`;
+  const comments = [...list.filter((x) => x.v?.comment).map((x) => [actName(x.p), x.v.comment]), ...gone.filter((v) => v.comment).map((v) => ['Removed singer', v.comment])];
+  return `<div class="vote-sheet">
+    <p class="vs-sum">${scores.length} vote${scores.length === 1 ? '' : 's'}${scores.length ? ` · highest ${Math.max(...scores)} · lowest ${Math.min(...scores)}` : ''}${missed ? ` · missed ${missed}` : ''}</p>
+    <div class="vs-grid">${list.map((x) => tile(actName(x.p), x.n, x.v)).join('')}${gone.map((v) => tile('Removed singer', '', v)).join('')}</div>
+    ${comments.length ? `<ul class="vs-comments">${comments.map(([who, c]) => `<li><b>${esc(who)}</b><span>${esc(c)}</span></li>`).join('')}</ul>` : ''}
+  </div>`;
 }
 
 // Blocked people, with a way to let them back in
@@ -1287,6 +1308,8 @@ $('tab-audience').addEventListener('click', async (e) => {
   const mb = e.target.closest('[data-more]');
   if (mb) { audMenu = audMenu === mb.dataset.more ? null : mb.dataset.more; renderAudience(); return; }
   if (audMenu && !e.target.closest('.more-menu')) { audMenu = null; renderAudience(); }
+  const wb = e.target.closest('[data-aud-who]');
+  if (wb) { audWho = wb.dataset.audWho; segMove(wb); renderAudience(); return; }
   const vb = e.target.closest('[data-votes]');
   if (vb) { const id = vb.dataset.votes; audOpen.has(id) ? audOpen.delete(id) : audOpen.add(id); renderAudience(); return; }
   if (e.target.id === 'newCode') rotateCode(true);
