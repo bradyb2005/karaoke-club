@@ -993,13 +993,13 @@ function renderLive() {
   const box = $('liveOrder').querySelector('ol.order'), wrapEl = $('liveOrder');
   if (box) {
     // (what it last jumped to and the space added at its end live on the card, which isn't redrawn)
-    box.style.paddingBottom = wrapEl._pad || '';
+    box.style.maxHeight = wrapEl._pad || ''; if (wrapEl._pad) fitListOnScroll(box);
     box.scrollTop = keepOrder;
     if (wrapEl._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
       wrapEl._focus = orderFocus;
       const at = box.querySelector(':scope > li.now') || box.querySelector(':scope > li:not(.done)');
       scrollListTo(box, at && box.querySelector(':scope > li.done') ? at : null, 4);
-      wrapEl._pad = box.style.paddingBottom;
+      wrapEl._pad = box.style.maxHeight;
     }
   }
 }
@@ -4429,16 +4429,28 @@ function drawSingerResult(pid, res) {
   el.hidden = false;
 }
 const myCaptainOf = (pid) => performers().find((p) => p.id === pid)?.captain || '';
-// Scroll a list so `at` sits at its top. Near the end of the list there isn't enough below it for that, so the list
-// gets just enough empty space at the bottom (and none otherwise).
+// Scroll a list so `at` sits at its top. Near the end of the list there isn't enough below it for that, so the box
+// gets shorter (ending at the last item, never showing empty space); scrolling back up grows it to its full height.
 function scrollListTo(box, at, gap = 0) {
-  box.style.paddingBottom = '';
+  box.style.maxHeight = '';
   if (!at) { box.scrollTop = 0; return; }
-  const base = parseFloat(getComputedStyle(box).paddingBottom) || 0;
-  const short = box.clientHeight - (box.scrollHeight - at.offsetTop + gap);
-  if (short > 0) box.style.paddingBottom = `${base + short}px`;
+  const left = box.scrollHeight - at.offsetTop + gap; // the list from `at` to its end
+  if (left < box.clientHeight) box.style.maxHeight = `${left}px`;
   box.scrollTop = at.offsetTop - gap;
+  fitListOnScroll(box);
 }
+function fitListOnScroll(box) {
+  if (box._fit) return;
+  box._fit = true;
+  box.addEventListener('scroll', () => {
+    if (!box.style.maxHeight) return;
+    box.style.maxHeight = '';
+    const full = box.clientHeight, need = box.scrollHeight - box.scrollTop; // what's left below where you are
+    if (need < full) box.style.maxHeight = `${need}px`;
+    keepListFit(box);
+  }, { passive: true });
+}
+const keepListFit = (box) => { const host = box.closest('#liveOrder, #showOrder'); if (host) host._pad = box.style.maxHeight; };
 // ---- the published show order (Show order tab → Published): singers, the audience and judges see it any time
 const orderPublished = () => !!config.showOrder?.published;
 // Audience and judges: Live (Scoring for judges) / Show Order tabs, while it's published. True when Show Order is open.
@@ -4503,13 +4515,13 @@ function drawShowOrder(open) {
     ${list.length ? `<ol class="po-list">${items}${fin}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
   const box = el.querySelector('.po-list');
   if (!box) return;
-  box.style.paddingBottom = el._pad || ''; // the space added at its end (scrollListTo) survives a redraw
+  box.style.maxHeight = el._pad || ''; if (el._pad) fitListOnScroll(box); // a box shortened by scrollListTo stays so across a redraw
   box.scrollTop = keep;
   // Opening it during the show: straight to whoever's on stage (else the next one up)
   if (opening) {
     const at = box.querySelector('.po-act.now') || box.querySelector('.po-act:not(.done)');
     scrollListTo(box, at && box.querySelector('.po-act.done') ? at : null, 8);
-    el._pad = box.style.paddingBottom;
+    el._pad = box.style.maxHeight;
   }
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
