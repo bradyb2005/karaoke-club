@@ -1753,8 +1753,9 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .tie-card .tb-timer { margin-left: 10px; vertical-align: middle; }
 .screen-center.tiebreak { gap: 3vh; }
 .screen-center.tiebreak .slide-call { margin-bottom: 0; }
-.np-on .screen-center.tiebreak { padding-bottom: 14vh; }
-.np-on .tb-act .slide-photo { width: calc(30vh * var(--tb-ph, 1)); height: calc(30vh * var(--tb-ph, 1)); }
+/* Always laid out as if the Now playing bar is there, so music starting or stopping doesn't move anything */
+.screen-center.tiebreak { padding-bottom: 14vh; }
+.tb-act .slide-photo { width: calc(30vh * var(--tb-ph, 1)); height: calc(30vh * var(--tb-ph, 1)); }
 .tb-act .slide-photo span { font-size: calc(16vh * var(--tb-ph, 1)); }
 .tiebreak .slide-vote { flex-direction: column; gap: 1.2vh; }
 /* "We have a tie!" sits up top between the corner logo and the check-in code; everything else starts below them */
