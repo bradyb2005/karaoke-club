@@ -146,6 +146,7 @@ function setHtml(el, html) {
 // the intermission...), the browser fades from the old view to the new one. If the same singer stays on stage
 // their photo and name glide into place. Small updates (vote counts, timers) never animate.
 // Browsers without view transitions just swap, and so does anyone who asked their device for reduced motion.
+const COARSE = matchMedia('(pointer: coarse)').matches;
 const canAnimate = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sceneTurn = 0;
 let npHold = false; // a finale slide change is animating (the card has no live layer then): it keeps its size until the new slide is in, then reshapes (npSize)
@@ -167,6 +168,13 @@ function setScene(el, html, scene, after) {
     return;
   }
   if (!canAnimate || prev === undefined || prev === scene || document.hidden) return run();
+  // Phones: the audience/singer card just fades in. (iPhone browsers draw a view transition's snapshot in the wrong
+  // place on a scrolled page, so the card jumped down and right for a moment, then snapped back.)
+  if (el.id === 'stage' && COARSE) {
+    run();
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    return;
+  }
   // Judge to judge: "Introducing your judges:" and the footer stay put; only the judge changes
   const kind = /^pre-/.test(prev) && /^pre-/.test(scene) ? 'vt-cycle' : /^finale-/.test(prev) || /^finale-/.test(scene) ? 'vt-snap' : /^judges-[1-9]/.test(prev) && /^judges-[1-9]/.test(scene) ? 'vt-judges'
     : prev.split('|')[0] === scene.split('|')[0] ? 'vt-phase' : 'vt-swap';
