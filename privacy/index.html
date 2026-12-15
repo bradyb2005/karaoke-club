@@ -246,5 +246,10 @@
   })();
 </script>
 <script type="module" src="edit.js?v=2"></script>
+<script>
+  // Linked to a section (e.g. #voice): pictures above it finish loading after the browser has jumped there and push
+  // it down the screen, so jump again once everything has loaded
+  addEventListener('load', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ block: 'start' }); });
+</script>
 </body>
 </html>
