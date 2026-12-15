@@ -5158,15 +5158,17 @@ addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
 // and a countdown. Signed out it sits above the sign-in button; signed in, the audience sees it until the show starts.
 const POSTER_FACTS = ['Free entry for the audience', 'Live audience voting', 'Free food and drinks', 'Singer tickets $10'];
 const POSTER_NOTE = 'Singer tickets go on sale March 1st, 2027';
+const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
 const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
 const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
 function posterWhen() {
   const ms = showMs();
-  if (!ms) return '<p class="pw-date">April 2027</p>';
+  const where = `<p class="pw-where"><a href="${POSTER_WHERE[1]}" target="_blank" rel="noopener">📍 @ ${esc(POSTER_WHERE[0])}</a></p>`;
+  if (!ms) return `<p class="pw-date">April 2027</p>${where}`;
   const d = new Date(ms), doors = new Date(ms - 30 * 60000); // doors open half an hour before
   return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short' })} ${d.toLocaleDateString('en-CA', { month: 'long' })} ${ordinal(d.getDate())}</p>
-    <p class="pw-time">${clock(doors)} doors <span aria-hidden="true">·</span> ${clock(d)} show</p>`;
+    <p class="pw-time">${clock(doors)} doors <span aria-hidden="true">·</span> ${clock(d)} show</p>${where}`;
 }
 // Counts down until the start time, then "starting shortly", then "on now"; with no start time set, only where asked
 function posterCountdown(always) {

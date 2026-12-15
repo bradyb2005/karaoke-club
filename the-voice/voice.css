@@ -585,14 +585,21 @@ body.screen-mode { overflow: hidden; }
   box-shadow: 0 0 0 3px rgba(255, 255, 255, .85), 0 0 26px rgba(255, 31, 61, .55); }
 .partner.dark { background: #2b2b2b; }
 .partner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.poster-when p, .poster-facts li { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; color: #fff;
-  letter-spacing: .09em; text-shadow: 0 0 18px rgba(255, 31, 61, .9), 0 0 4px rgba(255, 31, 61, .8); margin: 0; line-height: 1.15; }
+.poster-when p { margin: 0; line-height: 1.15; }
+/* Three levels: the date glows big and white, the times are gold, the place is a plain link; then the facts as chips */
+.pw-date { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; color: #fff;
+  letter-spacing: .08em; text-shadow: 0 0 18px rgba(255, 31, 61, .9), 0 0 4px rgba(255, 31, 61, .8); font-size: clamp(32px, 5.4vw, 58px); }
+.pw-time { font-family: 'Oswald', system-ui, sans-serif; font-weight: 400; text-transform: uppercase; color: var(--gold); letter-spacing: .14em;
+  font-size: clamp(20px, 2.8vw, 32px); margin-top: 6px !important; }
+.pw-where { margin-top: 8px !important; font-size: clamp(16px, 1.9vw, 21px); font-weight: 600; }
+.pw-where a { color: var(--text); text-decoration: underline; text-decoration-color: rgba(255, 31, 61, .8); text-underline-offset: 4px; }
+.pw-where a:hover { color: var(--gold); }
 .poster-when { margin-top: 4px; }
-.pw-date { font-size: clamp(30px, 5.2vw, 56px); }
-.pw-time { font-size: clamp(19px, 3vw, 34px); margin-top: 4px !important; }
-.poster-facts { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 4px; }
-.poster-facts li { font-size: clamp(16px, 2.5vw, 28px); }
-.poster-note { margin: 12px 0 0; color: var(--gold); font-weight: 700; letter-spacing: .03em; }
+.poster-facts { list-style: none; padding: 0; margin: 18px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; max-width: 720px; }
+.poster-facts li { padding: 7px 14px; border: 1px solid rgba(255, 31, 61, .55); border-radius: 999px; background: rgba(255, 31, 61, .12);
+  color: var(--text); font-weight: 600; font-size: clamp(14px, 1.6vw, 17px); }
+.poster-facts li:last-child { border-color: rgba(255, 211, 107, .6); background: rgba(255, 211, 107, .1); color: var(--gold); }
+.poster-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
 .welcome-cd { margin: 18px auto 22px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
 #waitRoom:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; }
