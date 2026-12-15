@@ -4079,17 +4079,7 @@ $('singerTabs').addEventListener('click', (e) => {
   if (details === editingDetails && order === orderTab) return;
   editingDetails = details; orderTab = order; formHighlight = new Set(); $('sform')._for = null; render(); scrollTo(0, 0);
 });
-// Singer page above the tabs, before the show: "Hello, Full Name!" and a live countdown
-function singerHelloHtml() {
-  const pid = myPid(), d = myDetails || {}, acc = viewRole() === 'singer' ? singerAccess.find((x) => x.pid === pid) : singerDoc;
-  const name = `${d.first || acc?.first || ''} ${d.last || acc?.last || ''}`.trim() || perfById(pid)?.name || '';
-  const ms = showMs();
-  const when = !ms ? 'The start time is coming soon.'
-    : ms > Date.now() ? `THE VOICE UBCO 2027 starts in: <b class="hello-cd" data-show-words>${esc(L.untilWords(ms, Date.now()))}</b>`
-    : 'THE VOICE UBCO 2027 is starting shortly!';
-  return `<h2>Hello${name ? `, ${esc(name)}` : ''}!</h2><p class="hello-when">${when}</p>`;
-}
-// The greeting, the tabs and the Show Order tab. Returns the open tab: 'vote', 'order' or 'details'.
+// The tabs and the Show Order tab. Returns the open tab: 'vote', 'order' or 'details'.
 // Before the show, for singers: the start time hasn't come and nobody's on stage (test data's "already sung" singers
 // don't count); with no start time set, until someone has sung
 const singerPreShow = () => { const ms = showMs(); return !live.current && (ms ? Date.now() < ms : !showStarted()); };
@@ -4098,8 +4088,7 @@ function drawSingerChrome(show) {
   if (orderTab && !orderPublished()) orderTab = false;
   const tab = editingDetails ? 'details' : orderTab ? 'order' : 'vote';
   $('singerTabs').hidden = !show;
-  $('singerHello').hidden = !(show && pre);
-  if (show && pre) setHtml($('singerHello'), singerHelloHtml());
+  $('singerHello').hidden = true; // the Home tab's poster has the countdown now
   for (const b of $('singerTabs').querySelectorAll('button[data-stab]')) {
     if (b.dataset.stab === 'vote') b.textContent = pre ? 'Home' : 'Live';
     if (b.dataset.stab === 'order') b.hidden = !orderPublished();
