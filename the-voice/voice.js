@@ -2505,6 +2505,8 @@ async function loadTestData(stage = 'during') {
         [fs.doc(db, 'voiceSingers', p.id), { pid: p.id, uid: isMate ? 'test-s15tm' : `test-s${String(i + 1).padStart(2, '0')}`, loginEmail: email, email, ...team,
           first, last, pronouns: ['She/Her', 'He/Him', 'They/Them'][i % 3], hometown: p.hometown, studentNumber: String(30000000 + i * 1379 + (isMate ? 7 : 0)),
           song: p.song, artist: p.artist, karafun: 'Yes, I would like to play the KaraFun version.', kfFound: 'yes', key: '0 (Original Key)',
+          // When they want to perform: a mix of the four answers, and now and then an "Other" (a teammate goes with their captain's)
+          ...(isMate ? {} : { timing: i % 10 === 9 ? 'Before 8 PM if possible, I have an early class' : SQ.timing[[0, 1, 2, 3, 3, 0, 2, 1, 3][i % 10]] }),
           about: isMate ? `Test teammate: sings with ${cap.name}.` : `Test singer ${i + 1}. Loves ${p.artist}.`, instagram: isMate ? 'testteammate15' : `testsinger${i + 1}`, consentShare: true, consentRules: true,
           submittedAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() }]];
     });
