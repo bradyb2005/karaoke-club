@@ -1834,3 +1834,6 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
   border-bottom: 1px solid rgba(255, 255, 255, .06); }
 @media (max-width: 680px) { .wrap > nav { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; } }
 .wrap > nav + * { margin-top: 14px; }
+/* Room in the top bar for "Current Version" under the links, so it sits inside the bar instead of hanging below it */
+.wrap > nav { padding-bottom: 30px; }
+.wrap > nav .page-version { top: calc(100% + 2px); line-height: 1.2; }
