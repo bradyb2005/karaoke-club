@@ -5198,8 +5198,9 @@ const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div c
       <p class="poster-prize"><span aria-hidden="true">🏆</span> ${esc(POSTER_PRIZE)}</p>
       <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       <p class="poster-note">${esc(POSTER_NOTE)}</p>
-      ${posterCountdown(always)}${extra}
+      ${posterCountdown(always)}
     </div>
+    ${extra ? `<div class="poster-extra">${extra}</div>` : ''}
   </div></div>`;
 // setHtml-style, but the countdown's numbers are left to the ticker so the poster isn't redrawn every second
 function drawPoster(el, html) {

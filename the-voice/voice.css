@@ -603,16 +603,21 @@ body.screen-mode { overflow: hidden; }
 .poster-c { container-type: inline-size; }
 .poster-slot { margin-top: 4px; }
 .poster-slot .big-btn { margin: 0; }
-/* Wide spaces: logos on the left at full size, the details on the right, all in one window's height */
+/* Wide spaces: one grid, so it all fits in one window. "presents…" is centred over the logo; the partner circles
+   stack beside the logo; the details sit to the right, starting under "presents…"; the button is centred underneath */
 @container (min-width: 1080px) {
-  .poster { display: grid; grid-template-columns: auto minmax(440px, 1fr); align-items: center; gap: 0 clamp(24px, 3vw, 56px); max-width: 1280px; }
-  .poster-side .poster-facts { grid-template-columns: repeat(2, max-content); }
-  /* the three partner circles stack in one column beside the logo, leaving room for the details */
-  .poster-art { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 14px 22px; }
-  .poster-art .partners { display: contents; }
+  .poster { display: grid; grid-template-columns: auto auto minmax(440px, 1fr); align-items: center; gap: 14px clamp(20px, 2.4vw, 48px); max-width: 1280px; }
+  .poster-main, .poster-art, .poster-art .partners { display: contents; }
+  .poster .presents-logo { grid-column: 2; grid-row: 1; justify-self: center; }
   .poster-art .partner { grid-column: 1; width: 92px; }
-  .poster-art .hero-logo { grid-column: 2; grid-row: 1 / span 3; }
-  .poster-side .welcome-cd { margin: 18px auto 18px; }
+  .poster-art .pl .partner:nth-child(1) { grid-row: 2; }
+  .poster-art .pl .partner:nth-child(2) { grid-row: 3; }
+  .poster-art .pr .partner { grid-row: 4; }
+  .poster-art .hero-logo { grid-column: 2; grid-row: 2 / span 3; }
+  .poster-side { grid-column: 3; grid-row: 2 / span 3; align-self: start; }
+  .poster-extra { grid-column: 1 / -1; grid-row: 5; justify-self: center; }
+  .poster-side .poster-facts { grid-template-columns: repeat(2, max-content); }
+  .poster-side .welcome-cd { margin: 18px auto 0; }
   .poster-side .poster-prize { margin-top: 16px; }
   .poster-side .poster-facts { margin-top: 18px; }
 }
