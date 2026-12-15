@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /misc/
+Disallow: /tests/
+
+Sitemap: https://karaokeclubsuo.ca/sitemap.xml
