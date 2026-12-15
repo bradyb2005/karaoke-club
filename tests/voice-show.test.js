@@ -603,3 +603,29 @@ test('timeRange: one AM/PM when both are the same', () => {
   assert.equal(L.timeRange(at(11, 30), at(14, 15)), '11:30 AM–2:15 PM');
   assert.equal(L.timeRange(at(12, 5), at(12, 50)), '12:05–12:50 PM');
 });
+
+test('liveSchedule re-estimates what is still to come from now', () => {
+  const M = 60000, so = { gap: 60, lens: { a: 180, b: 180, c: 180 }, breaks: { b: 15 } };
+  const ids = ['a', 'b', 'c'], start = 0;
+  // b singing, started 1 min ago: song ends in 2 min, then the intermission is next
+  let now = 100 * M;
+  let s = L.liveSchedule(ids, so, start, { opened: ['a', 'b'], current: 'b', phase: 'performing', performAt: now - M }, now);
+  assert.deepEqual(s.next, { brk: 'b' });
+  assert.equal(s.rows[1].brk.start, now + 2 * M);
+  assert.equal(s.rows[2].start, now + 2 * M + 15 * M + M);
+  assert.equal(s.finale.start, s.rows[2].end);
+  // voting on b: the intermission starts no earlier than now
+  s = L.liveSchedule(ids, so, start, { opened: ['a', 'b'], current: 'b', phase: 'voting', votingAt: now - 2 * M }, now);
+  assert.equal(s.rows[1].brk.start, now);
+  // on the intermission, 5 min left: c is next, after it plus the transition
+  s = L.liveSchedule(ids, so, start, { opened: ['a', 'b'], phase: 'intermission', resumeAt: now + 5 * M, breakAfter: 'b' }, now);
+  assert.deepEqual(s.next, { act: 'c' });
+  assert.equal(s.rows[2].start, now + 6 * M);
+  // stage cleared after the intermission: c next, starting about now
+  s = L.liveSchedule(ids, so, start, { opened: ['a', 'b'], phase: 'between', breakAfter: 'b' }, now);
+  assert.deepEqual(s.next, { act: 'c' });
+  assert.equal(s.rows[2].start, now);
+  // before anyone sings and before the planned start: the plan as it is
+  s = L.liveSchedule(ids, so, 10 * M, { opened: [] }, 0);
+  assert.equal(s.rows[0].start, L.buildSchedule(ids, so, 10 * M).rows[0].start);
+});

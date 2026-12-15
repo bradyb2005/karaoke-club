@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=25';
+import * as L from './show-logic.js?v=26';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -421,10 +421,10 @@ const setConfig = (data) => fs.setDoc(fs.doc(db, 'voice', 'config'), data, { mer
 function startPerformer(pid) {
   if (!(live.opened || []).includes(pid)) noteSchedule(pid); // the first time they go on, not when brought back
   const opened = [...new Set([...(live.opened || []), pid])];
-  return setLive({ current: pid, phase: 'performing', opened, endsAt: null, resumeAt: null });
+  return setLive({ current: pid, phase: 'performing', opened, endsAt: null, resumeAt: null, performAt: fs.Timestamp.now(), votingAt: null });
 }
 function openVoting() {
-  return setLive({ phase: 'voting', endsAt: timerOn && voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null });
+  return setLive({ phase: 'voting', endsAt: timerOn && voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null, ...(live.votingAt ? {} : { votingAt: fs.Timestamp.now() }) });
 }
 const closeVoting = () => setLive({ phase: 'closed', endsAt: null });
 // Host, while voting is open: the countdown restarts from any number of seconds (0 takes the timer away)
@@ -1077,8 +1077,9 @@ $('tab-live').addEventListener('click', (e) => {
     if (live.phase === 'voting' && !confirm('Voting is still open for the current singer. Close it and start the intermission?')) return;
     const mins = Number(b.dataset.mins) || breakMins; // the show order's intermission, or the length typed here
     if (b.dataset.after) fs.setDoc(fs.doc(db, 'voice', 'secret'), { breakTaken: b.dataset.after }, { merge: true }).catch(() => {});
+    // breakAfter: the public show order knows this intermission has happened (its times re-estimate from it)
     setLive({ current: null, phase: 'intermission', endsAt: null, resumeAt: fs.Timestamp.fromMillis(Date.now() + mins * 60000),
-      soundAt: fs.Timestamp.now() });
+      soundAt: fs.Timestamp.now(), breakAfter: b.dataset.after || live.current || (live.opened || []).at(-1) || null });
   } else if (act === 'sound') {
     setLive({ soundAt: fs.Timestamp.now() });
   } else if (act === 'set-break-left') {
@@ -4376,14 +4377,20 @@ $('roleTabs').addEventListener('click', (e) => {
 });
 // Each act with their picture, song, artist and hometown (a duo: both names and hometowns, like the big screen),
 // the estimated start time, and the intermissions
+setInterval(() => { if ($('showOrder') && !$('showOrder').hidden && !document.hidden) drawShowOrder(true); }, 30000); // the estimates move with the clock
 function drawShowOrder(open) {
   const el = $('showOrder'), opening = open && el.hidden;
   el.hidden = !open;
   if (!open) return;
-  const so = config.showOrder || {}, ms = showMs(), list = acts(), { rows, finale, end } = L.buildSchedule(list.map((p) => p.id), so, ms || 0);
+  const so = config.showOrder || {}, ms = showMs(), list = acts();
+  const tsMs = (t) => t?.toMillis?.() ?? null;
+  // During the show the times re-estimate from what's happening now (and redraw every 30 seconds: drawShowOrderTick)
+  const { rows, finale, end, next } = L.liveSchedule(list.map((p) => p.id), so, ms || 0, { opened: live.opened || [], current: live.current,
+    phase: live.phase, performAt: tsMs(live.performAt), votingAt: tsMs(live.votingAt), resumeAt: tsMs(live.resumeAt), breakAfter: live.breakAfter }, Date.now());
   const opened = live.opened || [];
-  // Once the show is under way, whoever's next says "Next up" instead of a time
-  const upNext = live.current || opened.length ? nextPerformer()?.id : null;
+  // Once the show is under way, whatever's next (a singer or the intermission) says "Next up" instead of a time
+  const started = !!live.current || opened.length > 0;
+  const upNext = started && next?.act ? next.act : null, brkNext = started ? next?.brk : null;
   const items = rows.map((r, i) => {
     const p = perfById(r.id), mate = L.teammatesOf(performers(), p.id)[0];
     const homes = [p, mate].filter((x) => x?.hometown).filter((x, k, all) => all.findIndex((y) => y.hometown.trim().toLowerCase() === x.hometown.trim().toLowerCase()) === k);
@@ -4392,7 +4399,10 @@ function drawShowOrder(open) {
     // The act up now: "On stage" while singing, "Voting" once their song's over (voting open or just closed)
     const tag = now ? `<span class="po-tag now">${live.phase === 'performing' ? 'On stage' : 'Voting'}</span>` : done ? '<span class="po-tag">Sung</span>'
       : upNext === p.id ? '<span class="po-tag next">Next up</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
-    const brk = r.brk ? `<li class="po-break"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : ''}</li>` : '';
+    const brkOn = r.brk && onBreak() && live.breakAfter === r.id, brkDone = r.brk && !brkOn && (r.brk.done || !!rows[i + 1] && (opened.includes(rows[i + 1].id) || live.current === rows[i + 1].id));
+    const brkTag = brkOn ? '<span class="po-tag now">On now</span>' : brkNext === r.id ? '<span class="po-tag next">Next up</span>'
+      : brkDone ? '<span class="po-tag">Done</span>' : ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : '';
+    const brk = r.brk ? `<li class="po-break${brkDone ? ' done' : ''}"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${brkTag}</li>` : '';
     return `<li class="po-act${now ? ' now' : ''}${done ? ' done' : ''}">${actAvatar(p, 'po')}
       <div class="po-text"><div class="po-top"><span class="po-name"><span class="po-num">${i + 1}.</span> ${mate ? `${esc(p.name)} &amp; <br class="po-br">${esc(mate.name)}` : esc(p.name)}</span>${tag}</div>
         <ul class="po-lines">${lines.map(([icon, text]) => `<li>${ICON[icon]}<span>${text}</span></li>`).join('')}</ul></div></li>${brk}`;

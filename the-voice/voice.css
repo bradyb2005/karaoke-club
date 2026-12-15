@@ -1793,3 +1793,6 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 .tb-pick > * { margin: 0 !important; }
 .tb-pick > b { margin-top: 10px !important; font-size: 21px; line-height: 1.15; }
 .tb-pick > .muted.small { margin-top: 3px !important; font-size: 16px; line-height: 1.25; }
+
+.po-break.done { opacity: .6; }
+.po-break .po-tag.next { background: color-mix(in srgb, var(--gold) 25%, transparent); }

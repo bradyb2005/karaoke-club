@@ -561,3 +561,52 @@ export function preferenceOrder(acts, rand = Math.random) {
   const [n1, n2] = splitByTime(g[0], rand);
   return [g[1], n1, g[2], n2, g[3]].flatMap((grp) => shuffled(grp, rand).map((x) => x.id));
 }
+
+// The show order's times, re-estimated from what's happening now (the public Show Order tab).
+// st: { opened: acts that have gone on, current, phase, performAt, votingAt, resumeAt (ms), breakAfter: the act the
+// last intermission came after }. Acts still to come follow on from now with their planned transitions, songs and
+// intermissions. next: what's up next, { act: id } or { brk: id } (the intermission after that act).
+export function liveSchedule(ids, so = {}, startMs = 0, st = {}, now = Date.now()) {
+  const base = buildSchedule(ids, so, startMs);
+  const rows = base.rows.map((r) => ({ ...r, brk: r.brk && { ...r.brk } }));
+  const opened = new Set(st.opened || []);
+  let k = st.current ? ids.indexOf(st.current) : -1;
+  if (k < 0) ids.forEach((id, i) => { if (opened.has(id)) k = i; });
+  const finFrom = (t) => { const fm = finaleMins(so); return { finale: { mins: fm, start: t, end: t + fm * 60000 }, end: t + fm * 60000 }; };
+  const follow = (from, t) => { // acts from index `from` onwards, the first starting at t
+    for (let i = from; i < rows.length; i++) {
+      const r = rows[i];
+      if (i > from) t += r.gap * 1000;
+      r.start = t; r.end = t + r.secs * 1000;
+      t = r.end;
+      if (r.brk) { r.brk.start = t; r.brk.end = t + r.brk.mins * 60000; t = r.brk.end; }
+    }
+    return t;
+  };
+  if (k < 0) { // nobody has sung yet: as planned, or later if the planned start has gone by
+    if (!rows.length) return { rows, ...finFrom(base.end), next: null };
+    const first = Math.max(rows[0].start, now);
+    return { rows, ...finFrom(follow(0, first)), next: { act: ids[0] } };
+  }
+  const r = rows[k], onStage = st.current === ids[k];
+  // When the current (or last) act's song is over
+  const songEnd = onStage && st.phase === 'performing' ? Math.max(now, (st.performAt || r.start) + r.secs * 1000)
+    : onStage ? Math.min(now, st.votingAt || now) : now;
+  const gapNext = k + 1 < rows.length ? rows[k + 1].gap * 1000 : 0;
+  let t, next;
+  const brkNow = st.phase === 'intermission', brkDone = st.breakAfter === ids[k];
+  if (r.brk && brkNow) { // on the intermission now
+    r.brk.start = Math.min(now, st.resumeAt || now) - r.brk.mins * 60000; r.brk.end = Math.max(now, st.resumeAt || now);
+    t = r.brk.end + gapNext; next = k + 1 < rows.length ? { act: ids[k + 1] } : null;
+  } else if (brkNow) { // an intermission the show order didn't plan
+    t = Math.max(now, st.resumeAt || now) + gapNext; next = k + 1 < rows.length ? { act: ids[k + 1] } : null;
+  } else if (r.brk && !brkDone) { // the planned intermission is still to come
+    r.brk.start = Math.max(now, onStage ? songEnd : now); r.brk.end = r.brk.start + r.brk.mins * 60000;
+    t = r.brk.end + gapNext; next = { brk: ids[k] };
+  } else {
+    if (r.brk) r.brk = { ...r.brk, done: true };
+    t = Math.max(now, onStage ? songEnd + gapNext : now); next = k + 1 < rows.length ? { act: ids[k + 1] } : null;
+  }
+  const end = k + 1 < rows.length ? follow(k + 1, t) : Math.max(t - gapNext, now);
+  return { rows, ...finFrom(end), next };
+}
