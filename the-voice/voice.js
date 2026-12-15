@@ -2584,7 +2584,10 @@ async function loadTestData(stage = 'during') {
     await fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.breaks': Object.fromEntries(TEST_BREAKS.filter(([n]) => actIds[n - 1]).map(([n, mins]) => [actIds[n - 1], mins])) });
     await fs.setDoc(fs.doc(db, 'voice', 'secret'), { breakTaken: null, sched: null }, { merge: true });
     const pic = (id, data) => fs.setDoc(fs.doc(db, 'voicePhotos', id), { data, updatedAt: fs.serverTimestamp() });
+    // Every test singer (the teammate too) gets the same profile picture
+    const face = await fetch('img/test-singer.jpg').then((r) => r.blob()).then((b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); })).catch(() => '');
     await Promise.all([
+      ...(face ? ps.map((p) => pic(p.id, face)) : []),
       ...TEST_SPONSORS.map(([id, name, bg]) => pic(`sp-${id}`, testPicture(name, bg))),
       ...TEST_THANKS.flatMap(([id, what, by, bg, logoBg]) => [pic(`th-${id}`, testPicture(what, bg)), ...(logoBg ? [pic(`th-${id}-logo`, testPicture(by, logoBg))] : [])]),
       ...TEST_FIN_THANKS.filter((_, i) => i !== 3).map(([id, title, , bg]) => pic(`ft-${id}`, testPicture(title, bg))), // one without a picture
