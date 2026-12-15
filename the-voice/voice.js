@@ -5154,22 +5154,50 @@ function fitStatLabels() {
   }
 }
 addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
-// Signed out: when the show is, above the sign-in button (counts down; hidden if no show time is set)
-function drawWelcomeCountdown() {
-  const ms = showMs(), el = $('welcomeCd');
-  el.hidden = !ms;
-  if (!ms) return;
-  const html = showStarted() ? '<p class="wcd-head">The show is on now! 🎤</p>'
-    : ms > Date.now() ? `<p class="wcd-head">The show starts in <span class="show-cd" data-show-cd>${untilText(ms)}</span></p><p class="show-when">📅 ${esc(showWhenText())}</p>`
-    : '<p class="wcd-head">The show will be starting shortly!</p>';
-  if (el._html !== html.replace(/data-show-cd>[^<]*/, '')) { el._html = html.replace(/data-show-cd>[^<]*/, ''); el.innerHTML = html; } // the ticker updates the time itself
+// The show's poster (like the Instagram one): presents…, the partners' logos either side of the big logo, when, what,
+// and a countdown. Signed out it sits above the sign-in button; signed in, the audience sees it until the show starts.
+const POSTER_FACTS = ['Free entry for the audience', 'Live audience voting', 'Free food and drinks', 'Singer tickets $10'];
+const POSTER_NOTE = 'Singer tickets go on sale March 1st, 2027';
+const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
+const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+function posterWhen() {
+  const ms = showMs();
+  if (!ms) return '<p class="pw-date">April 2027</p>';
+  const d = new Date(ms), doors = new Date(ms - 30 * 60000); // doors open half an hour before
+  return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short' })} ${d.toLocaleDateString('en-CA', { month: 'long' })} ${ordinal(d.getDate())}</p>
+    <p class="pw-time">${clock(doors)} doors <span aria-hidden="true">·</span> ${clock(d)} show</p>`;
 }
+// Counts down until the start time, then "starting shortly", then "on now"; with no start time set, only where asked
+function posterCountdown(always) {
+  const ms = showMs();
+  if (showStarted()) return '<div class="welcome-cd"><p class="wcd-head">The show is on now! 🎤</p></div>';
+  if (ms && ms > Date.now()) return `<div class="welcome-cd"><p class="wcd-head">The show starts in <span class="show-cd" data-show-cd>${untilText(ms)}</span></p></div>`;
+  if (ms) return '<div class="welcome-cd"><p class="wcd-head">The show will be starting shortly!</p></div>';
+  return always ? `<div class="welcome-cd"><p class="wcd-head">${waitingHeadline(false)}</p></div>` : '';
+}
+const posterHtml = (always = false) => `<div class="poster">
+    <p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p>
+    <div class="poster-art">
+      <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', ' dark')}${PARTNER('beats.png', 'Beats')}</div>
+      <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
+      <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
+    </div>
+    <div class="poster-when">${posterWhen()}</div>
+    <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+    <p class="poster-note">${esc(POSTER_NOTE)}</p>
+    ${posterCountdown(always)}
+  </div>`;
+// setHtml-style, but the countdown's numbers are left to the ticker so the poster isn't redrawn every second
+function drawPoster(el, html) {
+  const key = html.replace(/data-show-cd>[^<]*/, '');
+  if (el._poster !== key) { el._poster = key; el.innerHTML = html; }
+}
+function drawWelcomeCountdown() { drawPoster($('welcomePoster'), posterHtml()); }
 // The audience's countdown to the show: shown until the show starts, above check-in once it's open
 const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
-const drawWaitRoom = () => setHtml($('waitRoom'), `<p class="eyebrow">The Voice UBCO 2027 🎤</p>
-    <h2>${waitingHeadline(false)}</h2>
-    ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
-    <p class="muted">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`);
+const drawWaitRoom = () => drawPoster($('waitRoom'), `${posterHtml(true)}
+    <p class="muted wait-note">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`);
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
   // The host's control page is the Live Dashboard; voters keep "Live Voting"
