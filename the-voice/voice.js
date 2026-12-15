@@ -993,7 +993,7 @@ function renderLive() {
   const box = $('liveOrder').querySelector('ol.order');
   if (box) {
     box.scrollTop = keepOrder;
-    if (box._focus !== orderFocus) {
+    if (box._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
       box._focus = orderFocus;
       const at = box.querySelector(':scope > li.now') || box.querySelector(':scope > li:not(.done)');
       box.scrollTop = at && box.querySelector(':scope > li.done') ? at.offsetTop - 4 : 0;
