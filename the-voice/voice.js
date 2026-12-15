@@ -1022,7 +1022,7 @@ $('tab-live').addEventListener('click', (e) => {
     if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
   }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
-  else if (act === 'music-out' || act === 'music-in' || act === 'music-next') setLive({ musicCmd: { cmd: ({ 'music-out': 'fade-out', 'music-in': 'fade-in', 'music-next': 'next' })[act], seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
+  else if (act === 'music-out' || act === 'music-in' || act === 'music-next') setLive({ musicCmd: { cmd: ({ 'music-out': 'fade-out', 'music-in': 'fade-in', 'music-next': 'next' })[act], seconds: act === 'music-next' ? 1 : FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
   else if (act === 'fin-go') {
     // Back to an earlier slide: shown in full. On to a later one: from its start, nothing revealed yet
@@ -1606,7 +1606,7 @@ function renderSetup() {
     </article>
     <article class="card">
       <h3>Music on the big screen</h3>
-      <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets <b>Skip song</b> and <b>Fade out music</b> buttons. If the helper was started before v260, stop it (Ctrl+C) and paste the command again to get Skip song. Before the show, open Terminal on that Mac and paste:</p>
+      <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets <b>Skip song</b> and <b>Fade out music</b> buttons. If the helper was started before v261, stop it (Ctrl+C) and paste the command again to get Skip song. Before the show, open Terminal on that Mac and paste:</p>
       <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
       <p class="hint">Leave that window open during the show. The first time, macOS asks to let Terminal control Music (click OK), and the browser may ask to allow access to your local network or apps on this device (allow it). In Brave, if it never asks: click the lion icon in the address bar on the big screen and turn Shields off for this site, then reload.</p>
       <p class="music-status">${(() => { const m = musicStatus(); return !m ? 'Status: open the big screen on that Mac to check.' : m.helper ? `Status: ✓ connected${m.playing ? `, playing “${esc(m.title)}”` : ''}` : "Status: the big screen is open, but the helper isn't running."; })()}</p>

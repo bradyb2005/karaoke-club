@@ -202,7 +202,7 @@ if (!(out && m.playerState() !== 'playing')) {{
 
 
     def skip(self, seconds=1.0):
-        # A quick dip in volume, then on to the next song, back at the same volume
+        # A 1-second fade out, then the next song plays at the volume it was at before the fade
         if self.fading:
             return
         self.fading = True
@@ -316,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         seconds = min(20.0, max(0.5, float(body.get('seconds') or 4)))
         if path == '/next':
-            threading.Thread(target=music.skip, args=(min(seconds, 2.0),), daemon=True).start()
+            threading.Thread(target=music.skip, args=(1.0,), daemon=True).start()  # always a 1-second fade
         else:
             threading.Thread(target=music.fade, args=(path == '/fade-out', seconds), daemon=True).start()
         self.reply(202, b'{"ok":true}')
