@@ -584,6 +584,8 @@ body.screen-mode { overflow: hidden; }
 .partner { display: block; width: clamp(64px, 8vw, 118px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #fff;
   box-shadow: 0 0 22px rgba(255, 31, 61, .7), 0 0 6px rgba(255, 31, 61, .5); }
 .partner.dark { background: #2b2b2b; }
+.partner { transition: transform .15s; }
+.partner:hover, .partner:focus-visible { transform: scale(1.06); }
 .partner img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .poster-when p { margin: 0; line-height: 1.15; }
 /* Three levels: the date glows big and white, the times are gold, the place is a plain link; then the facts as chips */
@@ -631,10 +633,11 @@ body.screen-mode { overflow: hidden; }
 .welcome-cd { margin: 24px auto 24px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
 /* full width: the poster sizes itself from the space it's given, so a box that shrinks to its content would squeeze it to nothing */
-#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; width: 100%; align-self: stretch; box-sizing: border-box; }
+#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; width: 100%; align-self: stretch; box-sizing: border-box; margin-top: 0; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
 /* Phones: the partner circles stay either side of the logo (two left, one right), just smaller */
 @media (max-width: 640px) {
+  :is(#waitRoom, #stage) .poster-c { margin-top: -14px; } /* "presents…" sits close under the header, as on the signed-out page */
   .poster-art { align-items: start; gap: 6px; margin: 0 -16px; } /* circles a little below the top of the logo, using the page's side margins for room */
   .partners { gap: 12px; padding-top: 26px; }
   .partner { width: clamp(48px, 15vw, 60px); }

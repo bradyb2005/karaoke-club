@@ -5165,7 +5165,8 @@ const LOGO_SRCSET = 'img/voice-ubco-2027-logo-480.webp 480w, img/voice-ubco-2027
 const POSTER_PRIZE = '$1,000+ prize pool';
 const POSTER_NOTE = 'Tickets go live on March 1st, 2027';
 const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
-const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
+// Each partner circle opens their Instagram in a new tab
+const PARTNER = (src, alt, ig, cls = '') => `<a class="partner${cls}" href="https://www.instagram.com/${ig}/" target="_blank" rel="noopener" aria-label="${alt} on Instagram"><img src="img/partners/${src}" alt="${alt}"></a>`;
 const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 // The show's times in Kelowna's time zone, whatever time zone the phone or computer is set to
 const SHOW_TZ = 'America/Vancouver';
@@ -5193,9 +5194,9 @@ const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div c
     <div class="poster-main">
       <p class="presents presents-logo"><img src="img/kc-logo-wide-red-720.webp" alt="SUO Karaoke Club"><span>presents…</span></p>
       <div class="poster-art">
-        <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', ' dark')}${PARTNER('beats.png', 'Beats')}</div>
+        <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', 'suoevents', ' dark')}${PARTNER('beats.png', 'Beats', 'beats.okanagan')}</div>
         <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo-960.webp" srcset="${LOGO_SRCSET}" sizes="(max-width: 640px) 62vw, 460px" alt="The Voice UBCO 2027" fetchpriority="high"></h1>
-        <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
+        <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub', 'wellstudentpub')}</div>
       </div>
     </div>
     <div class="poster-side">
