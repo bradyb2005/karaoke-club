@@ -6,7 +6,8 @@ Run this on the Mac that shows the big screen and plays the music, before the sh
     python3 now-playing.py
 
 It reads what the Music app is playing (title, artist, cover art) and lets the host's
-"Fade out music" / "Fade music in" buttons change the Music app's volume smoothly.
+"Fade out music" / "Fade music in" buttons change the Music app's volume smoothly,
+and "Skip song" go on to the next song in the Music app.
 The big screen page in your browser talks to it at http://127.0.0.1:47613; nothing
 leaves your Mac. Stop it with Ctrl+C.
 
@@ -200,6 +201,32 @@ if (!(out && m.playerState() !== 'playing')) {{
             self.fading = False
 
 
+    def skip(self, seconds=1.0):
+        # A quick dip in volume, then on to the next song, back at the same volume
+        if self.fading:
+            return
+        self.fading = True
+        try:
+            osa_js(f"""
+const m = Application('Music');
+if (m.playerState() === 'playing') {{
+  const full = m.soundVolume(), ms = {seconds * 1000:.0f}, t0 = Date.now();
+  let last = -1;
+  for (;;) {{
+    const x = Math.min(1, (Date.now() - t0) / ms);
+    const level = Math.round(full * (1 - x));
+    if (level !== last) {{ m.soundVolume = level; last = level; }}
+    if (x >= 1) break;
+    delay(0.01);
+  }}
+  try {{ m.nextTrack(); }} finally {{ delay(0.3); m.soundVolume = full; }}
+}} else {{
+  m.nextTrack();
+}}""")
+        finally:
+            self.fading = False
+
+
 class FakeMusic(Music):
     """Pretend music, for testing the page without a Mac."""
 
@@ -222,6 +249,9 @@ class FakeMusic(Music):
         time.sleep(seconds)
         self.state = 'paused' if out else 'playing'
         self.fading = False
+
+    def skip(self, seconds=1.0):
+        self.log.append(('next', seconds))
 
 
 music = FakeMusic() if FAKE else Music()
@@ -278,14 +308,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin_ok():
             return self.reply(403)
         path = urlparse(self.path).path
-        if path not in ('/fade-out', '/fade-in'):
+        if path not in ('/fade-out', '/fade-in', '/next'):
             return self.reply(404)
         try:
             body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
         except ValueError:
             body = {}
         seconds = min(20.0, max(0.5, float(body.get('seconds') or 4)))
-        threading.Thread(target=music.fade, args=(path == '/fade-out', seconds), daemon=True).start()
+        if path == '/next':
+            threading.Thread(target=music.skip, args=(min(seconds, 2.0),), daemon=True).start()
+        else:
+            threading.Thread(target=music.fade, args=(path == '/fade-out', seconds), daemon=True).start()
         self.reply(202, b'{"ok":true}')
 
     def log_message(self, *args):

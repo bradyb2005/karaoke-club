@@ -693,8 +693,10 @@ function musicRow() {
   if (!m.title) return note('Music: connected. Nothing playing in the Music app.');
   return m.playing
     ? `<div class="music-row"><span class="np-mini">♪ <b>${esc(m.title)}</b>${m.artist ? ` · ${esc(m.artist)}` : ''}</span>
-      <button class="btn" data-act="music-out"${m.fading ? ' disabled' : ''}>${m.fading ? (live.musicCmd?.cmd === 'fade-in' ? 'Fading in…' : 'Fading out…') : 'Fade out music'}</button></div>`
+      <button class="btn" data-act="music-next"${m.fading ? ' disabled' : ''}>${m.fading && live.musicCmd?.cmd === 'next' ? 'Skipping…' : 'Skip song ⏭'}</button>
+      <button class="btn" data-act="music-out"${m.fading ? ' disabled' : ''}>${m.fading ? ({ 'fade-in': 'Fading in…', next: 'Fade out music' })[live.musicCmd?.cmd] || 'Fading out…' : 'Fade out music'}</button></div>`
     : `<div class="music-row"><span class="np-mini muted">♪ Paused: ${esc(m.title)}</span>
+      <button class="btn" data-act="music-next">Skip song ⏭</button>
       <button class="btn" data-act="music-in">Fade music in</button></div>`;
 }
 
@@ -1020,7 +1022,7 @@ $('tab-live').addEventListener('click', (e) => {
     if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
   }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
-  else if (act === 'music-out' || act === 'music-in') setLive({ musicCmd: { cmd: act === 'music-out' ? 'fade-out' : 'fade-in', seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
+  else if (act === 'music-out' || act === 'music-in' || act === 'music-next') setLive({ musicCmd: { cmd: ({ 'music-out': 'fade-out', 'music-in': 'fade-in', 'music-next': 'next' })[act], seconds: FADE_SECONDS, at: fs.Timestamp.now() } });
   else if (act === 'fin-next') finaleMove(1);
   else if (act === 'fin-go') {
     // Back to an earlier slide: shown in full. On to a later one: from its start, nothing revealed yet
@@ -1604,7 +1606,7 @@ function renderSetup() {
     </article>
     <article class="card">
       <h3>Music on the big screen</h3>
-      <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets a <b>Fade out music</b> button. Before the show, open Terminal on that Mac and paste:</p>
+      <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets <b>Skip song</b> and <b>Fade out music</b> buttons. If the helper was started before v260, stop it (Ctrl+C) and paste the command again to get Skip song. Before the show, open Terminal on that Mac and paste:</p>
       <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
       <p class="hint">Leave that window open during the show. The first time, macOS asks to let Terminal control Music (click OK), and the browser may ask to allow access to your local network or apps on this device (allow it). In Brave, if it never asks: click the lion icon in the address bar on the big screen and turn Shields off for this site, then reload.</p>
       <p class="music-status">${(() => { const m = musicStatus(); return !m ? 'Status: open the big screen on that Mac to check.' : m.helper ? `Status: ✓ connected${m.playing ? `, playing “${esc(m.title)}”` : ''}` : "Status: the big screen is open, but the helper isn't running."; })()}</p>
@@ -5239,7 +5241,7 @@ function maybeMusicCmd() {
     npFadeInUntil = Date.now() + (c.seconds || FADE_SECONDS) * 1000 + 4000;
     if (np?.title) { np = { ...np, playing: true }; showNowPlaying(); }
   }
-  fetch(`${HELPER}/${c.cmd === 'fade-in' ? 'fade-in' : 'fade-out'}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ seconds: c.seconds || FADE_SECONDS }) })
+  fetch(`${HELPER}/${['fade-in', 'next'].includes(c.cmd) ? c.cmd : 'fade-out'}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ seconds: c.seconds || FADE_SECONDS }) })
     .then(() => setTimeout(pollNowPlaying, 250)).catch(() => {});
 }
 // What the host panel knows about the music (null when the big screen isn't open or hasn't checked in lately)
