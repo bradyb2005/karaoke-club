@@ -30,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Unit tests (under a second)
@@ -46,9 +46,9 @@ jobs:
       run:
         working-directory: misc/tests/the-voice
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -63,7 +63,7 @@ jobs:
       # Chrome and the database program are kept between runs (saved even when a run fails or is cancelled)
       - name: Bring back saved downloads
         id: downloads
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cache/ms-playwright
@@ -81,7 +81,7 @@ jobs:
       - name: Save downloads for next time
         # only when there was nothing saved yet (saving the same thing again just warns "Cache save failed")
         if: always() && steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cache/ms-playwright
@@ -100,7 +100,7 @@ jobs:
 
       - name: Keep screenshots and logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shots-and-logs
           path: |
