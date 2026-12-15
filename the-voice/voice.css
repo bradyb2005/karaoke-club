@@ -599,7 +599,23 @@ body.screen-mode { overflow: hidden; }
   color: var(--gold); letter-spacing: .06em; font-size: clamp(24px, 3.6vw, 40px); line-height: 1.1; text-shadow: 0 0 16px rgba(255, 211, 107, .55); }
 /* the four facts: two rows of two, or all four in a row on computers */
 .poster-facts { list-style: none; padding: 0; margin: 24px auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 10px; }
-@media (min-width: 900px) { .poster-facts { grid-template-columns: repeat(4, max-content); } }
+@container (min-width: 900px) { .poster-facts { grid-template-columns: repeat(4, max-content); } }
+.poster-c { container-type: inline-size; }
+.poster-slot { margin-top: 4px; }
+.poster-slot .big-btn { margin: 0; }
+/* Wide spaces: logos on the left at full size, the details on the right, all in one window's height */
+@container (min-width: 1080px) {
+  .poster { display: grid; grid-template-columns: auto minmax(440px, 1fr); align-items: center; gap: 0 clamp(24px, 3vw, 56px); max-width: 1280px; }
+  .poster-side .poster-facts { grid-template-columns: repeat(2, max-content); }
+  /* the three partner circles stack in one column beside the logo, leaving room for the details */
+  .poster-art { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 14px 22px; }
+  .poster-art .partners { display: contents; }
+  .poster-art .partner { grid-column: 1; width: 92px; }
+  .poster-art .hero-logo { grid-column: 2; grid-row: 1 / span 3; }
+  .poster-side .welcome-cd { margin: 18px auto 18px; }
+  .poster-side .poster-prize { margin-top: 16px; }
+  .poster-side .poster-facts { margin-top: 18px; }
+}
 .poster-facts li { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25; padding: 8px 16px; border: 1px solid rgba(255, 31, 61, .55); border-radius: 999px; background: rgba(255, 31, 61, .12);
   color: var(--text); font-weight: 600; font-size: clamp(14px, 1.6vw, 17px); }
 .poster-facts li:last-child { border-color: rgba(255, 211, 107, .6); background: rgba(255, 211, 107, .1); color: var(--gold); }

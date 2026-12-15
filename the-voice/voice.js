@@ -3247,8 +3247,8 @@ function renderAudienceStage() {
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
   } else if (!cur && !showStarted()) { // checked in before the show: the poster and its countdown
-    html = `${posterHtml(true)}<p class="eyebrow checked-in-line">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
-      <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`;
+    html = posterHtml(true, `<p class="eyebrow checked-in-line">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
+      <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`);
   } else if (!cur) {
     html = `<p class="eyebrow">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
@@ -5161,7 +5161,7 @@ addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
 // and a countdown. Signed out it sits above the sign-in button; signed in, the audience sees it until the show starts.
 const POSTER_FACTS = ['Free entry for the audience', 'Live audience voting', 'Free food and drinks', 'Singer tickets $10'];
 const POSTER_PRIZE = '$1,000+ prize pool';
-const POSTER_NOTE = 'Singer tickets go on sale March 1st, 2027';
+const POSTER_NOTE = 'Tickets go live on March 1st, 2027';
 const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
 const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
 const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -5182,29 +5182,42 @@ function posterCountdown(always) {
   if (ms) return '<div class="welcome-cd"><p class="wcd-head">The show will be starting shortly!</p></div>';
   return always ? `<div class="welcome-cd"><p class="wcd-head">${waitingHeadline(false)}</p></div>` : '';
 }
-const posterHtml = (always = false) => `<div class="poster">
-    <p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p>
-    <div class="poster-art">
-      <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', ' dark')}${PARTNER('beats.png', 'Beats')}</div>
-      <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
-      <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
+// Wide spaces (computers): the logos on the left, the details beside them, so it all fits without scrolling.
+// extra: what goes at the end of the details (the sign-in button's slot, or the check-in note)
+const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div class="poster">
+    <div class="poster-main">
+      <p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p>
+      <div class="poster-art">
+        <div class="partners pl">${PARTNER('suo-events.png', 'SUO Events', ' dark')}${PARTNER('beats.png', 'Beats')}</div>
+        <h1 class="hero-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
+        <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
+      </div>
     </div>
-    <div class="poster-when">${posterWhen()}</div>
-    <p class="poster-prize"><span aria-hidden="true">🏆</span> ${esc(POSTER_PRIZE)}</p>
-    <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-    <p class="poster-note">${esc(POSTER_NOTE)}</p>
-    ${posterCountdown(always)}
-  </div>`;
+    <div class="poster-side">
+      <div class="poster-when">${posterWhen()}</div>
+      <p class="poster-prize"><span aria-hidden="true">🏆</span> ${esc(POSTER_PRIZE)}</p>
+      <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+      <p class="poster-note">${esc(POSTER_NOTE)}</p>
+      ${posterCountdown(always)}${extra}
+    </div>
+  </div></div>`;
 // setHtml-style, but the countdown's numbers are left to the ticker so the poster isn't redrawn every second
 function drawPoster(el, html) {
   const key = html.replace(/data-show-cd>[^<]*/, '');
   if (el._poster !== key) { el._poster = key; el.innerHTML = html; }
 }
-function drawWelcomeCountdown() { drawPoster($('welcomePoster'), posterHtml()); }
+// The sign-in button (wired up once, at load) moves into the poster's details; it steps out while the poster redraws
+function drawWelcomeCountdown() {
+  const el = $('welcomePoster'), btn = $('signIn'), html = posterHtml(false, '<div class="poster-slot"></div>');
+  if (el._poster === html.replace(/data-show-cd>[^<]*/, '')) return;
+  el.after(btn);
+  drawPoster(el, html);
+  el.querySelector('.poster-slot').append(btn);
+}
 // The audience's countdown to the show: shown until the show starts, above check-in once it's open
 const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
-const drawWaitRoom = () => drawPoster($('waitRoom'), `${posterHtml(true)}
-    <p class="muted wait-note">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`);
+const drawWaitRoom = () => drawPoster($('waitRoom'), posterHtml(true,
+  `<p class="muted wait-note">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`));
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
   // The host's control page is the Live Dashboard; voters keep "Live Voting"
