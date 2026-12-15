@@ -1219,6 +1219,7 @@ $('tab-audience').addEventListener('click', async (e) => {
   if (e.target.id === 'newCode') rotateCode(true);
   const { remove, block, unblock } = e.target.dataset || {};
   const uid = remove || block;
+  if (uid) audMenu = null; // the menu closes once used (a removed person who checks in again starts with it closed)
   const a = uid && audience.find((x) => x.id === uid);
   if (remove) {
     if (!confirm(`Remove ${a?.name || 'this person'}? They're checked out and their votes stop counting. They can check in again with the venue code, and their votes count again if they do.`)) return;
