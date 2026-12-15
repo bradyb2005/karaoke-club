@@ -4919,11 +4919,11 @@ function renderScreen() {
     if (el._join !== join) { box.outerHTML = join; el._join = join; }
     const vi = main.match(/<span class="votes-in">([^<]*)<\/span>/)?.[1];
     if (vi != null) for (const x of el.querySelectorAll('.votes-in')) if (x.textContent !== vi) x.textContent = vi;
-    el._html = full; fitCycle(); tick(); if (np) showNowPlaying(); return;
+    el._html = full; fitCycle(); tick(); if (np || inFinale()) showNowPlaying(); return;
   }
   el._rest = rest; el._join = join;
   setScene(el, full, sceneKey, after);
-  if (np) showNowPlaying();
+  if (np || inFinale()) showNowPlaying();
 }
 $('screen').addEventListener('click', (e) => { if (e.target.id === 'screenSignIn') signIn(); });
 
@@ -4979,6 +4979,14 @@ function fadeWinner() {
     if (f >= 1) { clearInterval(winnerFade); winnerFade = 0; winnerPlayer.pause(); }
   }, 50);
 }
+// What the Now playing card says for the celebration music: the built-in song, or the uploaded file's name
+function celebrationNp() {
+  const up = secret?.winnerSong?.url;
+  const title = up ? String(secret.winnerSong.name || 'Celebration').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ') : 'Celebration';
+  return { id: `celebration:${up || 'built-in'}`, title, artist: up ? '' : 'Kool & The Gang', art: '', artSrc: 'img/voice-ubco-2027-logo-480.webp' };
+}
+// The card on the thank-you slide follows the celebration music starting, fading and stopping
+for (const ev of ['play', 'pause', 'ended']) winnerPlayer.addEventListener(ev, () => { if (SCREEN) showNowPlaying(); });
 function maybeWinnerSong() {
   if (!SCREEN || !isOwner()) return;
   const url = winnerSrc();
@@ -5085,7 +5093,10 @@ function showNowPlaying() {
   const onThanks = !!steps && steps[Math.min(live.step || 0, steps.length - 1)] === 'thanks';
   const soon = finaleSoon(); // "Results coming shortly": the small strip, top left
   const singer = (!!live.current && !inFinale() && (live.phase === 'voting' || live.phase === 'closed')) || onTiebreak(); // the wide bar, also for a tiebreaker
-  const on = !!np?.playing && isOwner() && (singer || (!live.current && !onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon)));
+  // The finale's thank-you slide: the celebration music while it's still playing (it plays here, not in the Music app)
+  const cel = onThanks && isOwner() && !winnerPlayer.paused ? celebrationNp() : null;
+  const cur = cel || np;
+  const on = !!cel || (!!np?.playing && isOwner() && (singer || (!live.current && !onSingers() && !onPrizes() && !onJudges() && (!inFinale() || onThanks || soon))));
   el.classList.toggle('on', on);
   // The big card on the welcome slide and between singers; a small strip on the other pre-show slides;
   // a wide bar centred at the bottom of a singer's slide
@@ -5094,16 +5105,16 @@ function showNowPlaying() {
   el.classList.toggle('top', soon);
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
-  el.classList.toggle('fading', on && !!np?.fading && !fadingIn);
+  el.classList.toggle('fading', on && (cel ? !!winnerFade : !!np?.fading && !fadingIn));
   el.classList.toggle('fading-in', on && fadingIn);
   document.body.classList.toggle('np-on', on);
-  const id = np?.id ? `${np.id}|${np.title}|${np.art}` : '';
+  const id = cur?.id ? `${cur.id}|${cur.title}|${cur.art}` : '';
   if (id && el.dataset.id !== id) {
     el.dataset.id = id;
     if (!el.querySelector('.np-art-box')) el.innerHTML = '<div class="np-art-box"></div><div class="np-text"></div>';
     el.querySelector('.np-text').innerHTML = `<span class="np-k"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Now playing</span>
-      <b class="np-line"><span class="np-scroll">${esc(np.title)}</span></b>${np.artist ? `<span class="np-line np-artist"><span class="np-scroll">${esc(np.artist)}</span></span>` : ''}`;
-    npArt(el.querySelector('.np-art-box'), np.art ? `${HELPER}/art?id=${encodeURIComponent(np.id)}` : '');
+      <b class="np-line"><span class="np-scroll">${esc(cur.title)}</span></b>${cur.artist ? `<span class="np-line np-artist"><span class="np-scroll">${esc(cur.artist)}</span></span>` : ''}`;
+    npArt(el.querySelector('.np-art-box'), cur.artSrc || (cur.art ? `${HELPER}/art?id=${encodeURIComponent(cur.id)}` : ''));
   }
   npFit(el);
   npMarquee(el);
