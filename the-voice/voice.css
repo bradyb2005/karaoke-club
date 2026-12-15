@@ -535,6 +535,19 @@ body.screen-mode { overflow: hidden; }
 .vs-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--v) * 100%);
   background: color-mix(in oklab, var(--gold) calc(var(--v) * 100%), var(--red)); }
 .vs-tile.none { opacity: .45; border-style: dashed; }
+.vs-tile.off { opacity: .55; }
+.vs-tile.off .vs-score { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--muted); }
+.vs-tile.off .vs-bar { background: var(--muted); }
+/* ✕ / ↺ on a vote: shows on hover (always on touch screens, and on a left-out vote) */
+.vs-x { flex: none; width: 24px; height: 24px; margin: -4px -6px -4px 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: var(--text);
+  font: inherit; font-size: 12px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .15s, background .15s; }
+.vs-tile:hover .vs-x, .vs-x:focus-visible, .vs-tile.off .vs-x { opacity: 1; }
+.vs-x:hover { background: rgba(255, 31, 61, .35); }
+@media (hover: none) { .vs-x { opacity: 1; } }
+.vs-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.vs-head .vs-sum { margin: 0; }
+.vs-sum b { color: var(--gold); font-weight: 700; }
+.off-chip { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: middle; color: #ffb4c0; background: rgba(255, 31, 61, .18); }
 .vs-tile.none .vs-score { font-weight: 600; color: var(--muted); }
 .vs-comments { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .people .vs-comments li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .03); font-size: 14px; }

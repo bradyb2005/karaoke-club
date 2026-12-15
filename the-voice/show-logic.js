@@ -45,6 +45,12 @@ export function scoreFor(pid, { votes = [], jscores = [], judges = [], audienceW
   const complete = js.every((j) => j.score != null || j.weight === 0) && (audienceAvg != null || aw === 0);
   return { pid, audienceAvg, audienceVotes: vs.length, judges: js, final, complete };
 }
+// The votes that count: the host can leave out one vote (by its "<pid>_<uid>" id) or every vote from one person.
+// Left-out votes stay in the database, so the voter still sees what they voted.
+export function countedVotes(votes, { ignoredVotes = [], ignoredVoters = [] } = {}) {
+  const one = new Set(ignoredVotes), who = new Set(ignoredVoters);
+  return votes.filter((v) => !who.has(v.uid) && !one.has(`${v.pid}_${v.uid}`));
+}
 // How many people gave each score 0-10 (the host's bar chart)
 export function voteCounts(votes, pid, voters) {
   const counts = Array(11).fill(0);

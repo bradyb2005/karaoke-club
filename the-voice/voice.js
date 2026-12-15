@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=21';
+import * as L from './show-logic.js?v=22';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -380,8 +380,15 @@ const prizeTitle = () => (config.prizeTitle ?? '').trim() || 'Prize pool:';
 const prizeList = () => [1, 2, 3].map((n) => ({ n, name: (config.prizes?.[n - 1]?.name || '').trim(), pic: photo(`prize${n}`) })).filter((p) => p.name || p.pic);
 
 // ---------------------------------------------------------------- scoring (host)
+// The host can leave out one vote, or all of one person's votes (voice/secret ignoredVotes / ignoredVoters, Audience tab).
+// They stay in the database, so the voter still sees what they voted; they just don't count here.
+const ignoredVotes = () => secret?.ignoredVotes || [], ignoredVoters = () => secret?.ignoredVoters || [];
+const counted = () => L.countedVotes(votes, { ignoredVotes: ignoredVotes(), ignoredVoters: ignoredVoters() });
+const voteIgnored = (v) => ignoredVoters().includes(v.uid) || ignoredVotes().includes(`${v.pid}_${v.uid}`);
+// Everyone whose votes count (tiebreaker picks too)
+const countingVoters = () => { const s = voterIds(); for (const u of ignoredVoters()) s.delete(u); return s; };
 function scoreFor(pid) {
-  return L.scoreFor(pid, { votes, jscores, judges: judges(), audienceWeight: config.audienceWeight, voters: voterIds() });
+  return L.scoreFor(pid, { votes: counted(), jscores, judges: judges(), audienceWeight: config.audienceWeight, voters: voterIds() });
 }
 
 // ---------------------------------------------------------------- host actions
@@ -422,7 +429,7 @@ const PLACE = L.PLACE;
 const rawRanking = () => L.ranking(acts(), live.opened || [], scoreFor);
 // ---- tiebreaker: an exact tie that touches the top 10 is flagged; the host can open a "who was better?" audience vote
 // between the tied singers. Its votes reorder just that group (when the scores still tie exactly the same singers).
-const tbCounts = (tb) => L.tiebreakCounts(tvotes, tb, voterIds());
+const tbCounts = (tb) => L.tiebreakCounts(tvotes, tb, countingVoters());
 const ranking = () => L.applyTiebreaks(rawRanking(), secret?.tiebreaks || [], tbCounts);
 const tiesToSettle = () => L.unsettledTies(rawRanking(), secret?.tiebreaks || [], tbCounts);
 async function startTiebreak(pids) {
@@ -954,7 +961,7 @@ function renderLive() {
 
 function histogram(pid) {
   const members = voterIds();
-  const counts = L.voteCounts(votes, pid, members);
+  const counts = L.voteCounts(counted(), pid, members);
   const max = Math.max(1, ...counts);
   return `<div class="hist" aria-label="Audience votes by score">${counts.slice(1).map((c, i) =>
     `<div class="bar" title="${c} voted ${i + 1}"><span style="height:${(c / max) * 100}%"></span><em>${i + 1}</em></div>`).join('')}</div>`;
@@ -1152,7 +1159,7 @@ $('tab-results').addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'lockToggle') setConfig({ judgingLocked: t.checked });
 });
-const commentsFor = (pid) => votes.filter((v) => v.pid === pid && (v.comment || '').trim())
+const commentsFor = (pid) => counted().filter((v) => v.pid === pid && (v.comment || '').trim())
   .map((v) => ({ name: audience.find((a) => a.id === v.uid)?.name || 'Someone', score: v.score, comment: v.comment.trim() }));
 function openComments(pid) {
   const p = perfById(pid), list = commentsFor(pid);
@@ -1223,7 +1230,7 @@ function renderAudience() {
   const perf = performerVoters(voteCount);
   const audHtml = `${list.length ? `<ul class="people aud-people">${list.map((a) => `<li>
         <span class="join-no muted small">#${joinNo.get(a.id)}</span>
-        <span class="who-name"><b>${esc(a.name)}</b><span class="muted small aud-email">${esc(a.email)}</span></span>
+        <span class="who-name"><b>${esc(a.name)}${offChip(a.id)}</b><span class="muted small aud-email">${esc(a.email)}</span></span>
         <span class="aud-avg" title="Their average vote">${avgOf.get(a.id) == null ? '<span class="muted">–</span>' : L.fmt(avgOf.get(a.id))}</span>
         <button class="btn sm ghost" data-votes="${a.id}" aria-expanded="${audOpen.has(a.id)}">${voteCount(a.id)} vote${voteCount(a.id) === 1 ? '' : 's'} ${audOpen.has(a.id) ? '▴' : '▾'}</button>
         <span class="more-wrap">
@@ -1266,7 +1273,7 @@ function performerVoters(voteCount) {
   if (audSort === 'avg-desc') rows.sort(byAvg(-1)); else if (audSort === 'avg-asc') rows.sort(byAvg(1));
   return { total: all.length, html: `<ul class="people aud-people">${rows.map((r) => { const avg = audAvg(r.id), n = voteCount(r.id); return `<li>
       <span class="join-no muted small" title="Their place in the running order">${r.n}</span>
-      <span class="who-name"><b>${esc(r.name)}</b><span class="muted small aud-email">${esc(r.email)}</span></span>
+      <span class="who-name"><b>${esc(r.name)}${offChip(r.id)}</b><span class="muted small aud-email">${esc(r.email)}</span></span>
       <span class="aud-avg" title="Their average vote">${avg == null ? '<span class="muted">–</span>' : L.fmt(avg)}</span>
       <button class="btn sm ghost" data-votes="${esc(r.id)}" aria-expanded="${audOpen.has(r.id)}">${n} vote${n === 1 ? '' : 's'} ${audOpen.has(r.id) ? '▴' : '▾'}</button>
       ${audOpen.has(r.id) ? audVotes(r.id, r.p) : ''}</li>`; }).join('')}</ul>` };
@@ -1275,6 +1282,7 @@ function performerVoters(voteCount) {
 // with a dimmed "–" for anyone who has sung that they didn't vote on, then their comments.
 // A performer's own act isn't shown (they can't vote on it).
 const audOpen = new Set();
+const offChip = (uid) => (ignoredVoters().includes(uid) ? ' <span class="off-chip" title="None of their votes count">Not counted</span>' : '');
 function audVotes(uid, me = null) {
   const mine = new Map(votes.filter((v) => v.uid === uid).map((v) => [v.pid, v]));
   const ownAct = me ? (me.captain || me.id) : null;
@@ -1284,12 +1292,18 @@ function audVotes(uid, me = null) {
   if (!list.length && !gone.length) return '<div class="vote-sheet muted small">No votes yet.</div>';
   const scores = [...mine.values()].map((v) => v.score);
   const missed = list.filter((x) => !x.v).length;
-  const tile = (name, n, v) => `<div class="vs-tile${v ? '' : ' none'}"${v ? ` style="--v:${(v.score / 10).toFixed(2)}"` : ''} title="${esc(name)}${v ? `: ${v.score}` : ': no vote'}">
+  const allOff = ignoredVoters().includes(uid);
+  const offOne = [...mine.values()].filter((v) => !allOff && ignoredVotes().includes(`${v.pid}_${v.uid}`)).length;
+  // Each vote: ✕ leaves it out of the scores, ↺ counts it again (while the whole person is left out, only the row's button applies)
+  const tile = (name, n, v) => { const off = v && voteIgnored(v), id = v ? `${v.pid}_${v.uid}` : '';
+    return `<div class="vs-tile${v ? '' : ' none'}${off ? ' off' : ''}"${v ? ` style="--v:${(v.score / 10).toFixed(2)}"` : ''} title="${esc(name)}${v ? `: ${v.score}${off ? ' (not counted)' : ''}` : ': no vote'}">
       <span class="vs-n">${n}</span><span class="vs-name">${esc(name)}</span>${v?.comment ? '<span class="vs-c" aria-label="Left a comment">💬</span>' : ''}
-      <span class="vs-score">${v ? v.score : '–'}</span>${v ? '<i class="vs-bar"></i>' : ''}</div>`;
+      <span class="vs-score">${v ? v.score : '–'}</span>${v ? '<i class="vs-bar"></i>' : ''}
+      ${v && !allOff ? `<button class="vs-x" data-vote-off="${esc(id)}" title="${off ? 'Count this vote again' : "Don't count this vote"}" aria-label="${off ? 'Count' : "Don't count"} their vote for ${esc(name)}">${off ? '↺' : '✕'}</button>` : ''}</div>`; };
   const comments = [...list.filter((x) => x.v?.comment).map((x) => [actName(x.p), x.v.comment]), ...gone.filter((v) => v.comment).map((v) => ['Removed singer', v.comment])];
   return `<div class="vote-sheet">
-    <p class="vs-sum">${scores.length} vote${scores.length === 1 ? '' : 's'}${scores.length ? ` · highest ${Math.max(...scores)} · lowest ${Math.min(...scores)}` : ''}${missed ? ` · missed ${missed}` : ''}</p>
+    <div class="vs-head"><p class="vs-sum">${scores.length} vote${scores.length === 1 ? '' : 's'}${scores.length ? ` · highest ${Math.max(...scores)} · lowest ${Math.min(...scores)}` : ''}${missed ? ` · missed ${missed}` : ''}${allOff ? ' · <b>none of them count</b>' : offOne ? ` · <b>${offOne} not counted</b>` : ''}</p>
+      ${scores.length || allOff ? `<button class="btn sm ${allOff ? '' : 'ghost'}" data-voter-off="${esc(uid)}" title="${allOff ? 'Their votes count in the scores again' : "Their votes stay on their phone, but none of them count in the scores (tiebreaker picks too)"}">${allOff ? '↺ Count their votes again' : "Don't count any of their votes"}</button>` : ''}</div>
     <div class="vs-grid">${list.map((x) => tile(actName(x.p), x.n, x.v)).join('')}${gone.map((v) => tile('Removed singer', '', v)).join('')}</div>
     ${comments.length ? `<ul class="vs-comments">${comments.map(([who, c]) => `<li><b>${esc(who)}</b><span>${esc(c)}</span></li>`).join('')}</ul>` : ''}
   </div>`;
@@ -1308,6 +1322,13 @@ $('tab-audience').addEventListener('click', async (e) => {
   const mb = e.target.closest('[data-more]');
   if (mb) { audMenu = audMenu === mb.dataset.more ? null : mb.dataset.more; renderAudience(); return; }
   if (audMenu && !e.target.closest('.more-menu')) { audMenu = null; renderAudience(); }
+  const ob = e.target.closest('[data-vote-off], [data-voter-off]');
+  if (ob) {
+    const one = ob.dataset.voteOff, who = ob.dataset.voterOff;
+    const [key, id, list] = one ? ['ignoredVotes', one, ignoredVotes()] : ['ignoredVoters', who, ignoredVoters()];
+    fs.setDoc(fs.doc(db, 'voice', 'secret'), { [key]: list.includes(id) ? fs.arrayRemove(id) : fs.arrayUnion(id) }, { merge: true }).catch(fail("Couldn't change that"));
+    return;
+  }
   const wb = e.target.closest('[data-aud-who]');
   if (wb) { audWho = wb.dataset.audWho; segMove(wb); renderAudience(); return; }
   const vb = e.target.closest('[data-votes]');

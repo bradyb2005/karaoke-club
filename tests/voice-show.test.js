@@ -549,3 +549,16 @@ test('random running order: beginning, half the no-preference acts, middle, the 
   }
   assert.ok(seen.size > 10, 'random each time');
 });
+
+test('countedVotes leaves out single votes and whole voters', () => {
+  const votes = [{ pid: 'p1', uid: 'a', score: 9 }, { pid: 'p2', uid: 'a', score: 3 }, { pid: 'p1', uid: 'b', score: 7 }, { pid: 'p2', uid: 'c', score: 5 }];
+  assert.deepEqual(L.countedVotes(votes), votes);
+  assert.deepEqual(L.countedVotes(votes, { ignoredVotes: ['p2_a'] }).map((v) => `${v.pid}_${v.uid}`), ['p1_a', 'p1_b', 'p2_c']);
+  assert.deepEqual(L.countedVotes(votes, { ignoredVoters: ['a'] }).map((v) => `${v.pid}_${v.uid}`), ['p1_b', 'p2_c']);
+  assert.deepEqual(L.countedVotes(votes, { ignoredVotes: ['p1_b'], ignoredVoters: ['c'] }).map((v) => `${v.pid}_${v.uid}`), ['p1_a', 'p2_a']);
+  // left out of the score too
+  const voters = new Set(['a', 'b', 'c']);
+  const s = L.scoreFor('p1', { votes: L.countedVotes(votes, { ignoredVotes: ['p1_a'] }), judges: [], audienceWeight: 1, voters });
+  assert.equal(s.audienceAvg, 7);
+  assert.equal(s.audienceVotes, 1);
+});
