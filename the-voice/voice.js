@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=22';
+import * as L from './show-logic.js?v=23';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -427,11 +427,14 @@ const nextPerformer = () => L.nextPerformer(acts(), live.current, live.opened ||
 const inFinale = () => !live.current && live.phase === 'finale';
 const PLACE = L.PLACE;
 const rawRanking = () => L.ranking(acts(), live.opened || [], scoreFor);
-// ---- tiebreaker: an exact tie that touches the top 10 is flagged; the host can open a "who was better?" audience vote
+// ---- tiebreaker: an exact tie between any singers, at any place, is flagged once each of them is finished (their
+// audience voting is closed and every judge has scored them); the host can open a "who was better?" audience vote
 // between the tied singers. Its votes reorder just that group (when the scores still tie exactly the same singers).
 const tbCounts = (tb) => L.tiebreakCounts(tvotes, tb, countingVoters());
 const ranking = () => L.applyTiebreaks(rawRanking(), secret?.tiebreaks || [], tbCounts);
-const tiesToSettle = () => L.unsettledTies(rawRanking(), secret?.tiebreaks || [], tbCounts);
+const tieReady = (r) => r.s.complete && !(live.phase === 'voting' && live.current === r.p.id);
+const tiesNow = () => L.topTies(rawRanking(), Infinity, tieReady);
+const tiesToSettle = () => L.unsettledTies(rawRanking(), secret?.tiebreaks || [], tbCounts, Infinity, tieReady);
 async function startTiebreak(pids) {
   const secs = tbTimerOn ? tbSecs : 0;
   if (!confirm(`Open a tiebreaker vote between ${pids.map(finaleName).join(' and ')}?\n\nThe big screen and everyone's phones ask "Who was better?" ${secs ? `for ${secs} seconds.` : 'until you close it.'}`)) return;
@@ -448,7 +451,7 @@ async function addTestTiebreakPicks() {
     { tb: tb.id, uid: a.id, pid: tb.pids[Math.floor(Math.random() * tb.pids.length)], at: fs.serverTimestamp() }));
   await b.commit().catch(fail("Couldn't add the test picks"));
 }
-// The host's flag for ties in the top 10 (Results tab, and the Live tab between singers).
+// The host's flag for ties (Results tab, and the Live tab between singers).
 // On the Live tab a decided tiebreaker shows for 2 minutes after its voting closed, then goes (it stays on the Results tab).
 const TB_DONE_LIVE_MS = 120000;
 let tbDoneTimer = null;
@@ -462,7 +465,7 @@ function tbDoneOnLive(g) {
   return true;
 }
 function tieCard(onLive = false) {
-  const ties = L.topTies(rawRanking());
+  const ties = tiesNow();
   if (!ties.length) return '';
   const tbs = secret?.tiebreaks || [], busy = live.phase === 'voting' || onTiebreak();
   const open = new Set(tiesToSettle().map((g) => g.join('|')));
@@ -476,7 +479,7 @@ function tieCard(onLive = false) {
         <p class="tb-done-sub">They tied on ${final}. Tiebreaker votes: ${order.map((pid) => `${esc(finaleName(pid))} <b>${c[pid] || 0}</b>`).join(' · ')}</p></div>`;
     }
     const ran = tbs.some((t) => L.sameSet(t.pids, g));
-    return `<p>⚠️ Exact tie in the top 10 (${final}): ${names}.${ran ? ' The tiebreaker vote was tied too.' : ''}
+    return `<p>⚠️ Exact tie (${final}): ${names}.${ran ? ' The tiebreaker vote was tied too.' : ''}
       <button class="btn sm" data-tb-start="${esc(g.join(','))}"${busy ? ` disabled title="${onTiebreak() ? 'A tiebreaker is on now' : 'Close voting first'}"` : ''}>⚖️ ${ran ? 'Run another' : 'Open a'} tiebreaker vote</button>${busy ? '' : tbTimerPick()}</p>`;
   }).join('');
   return items ? `<div class="tie-card">${items}</div>` : '';
@@ -489,7 +492,7 @@ function tbResult(g) {
 // pid -> its settled tiebreaker (for the Results table's marker)
 function tbByPid() {
   const open = new Set(tiesToSettle().map((g) => g.join('|'))), out = {};
-  for (const g of L.topTies(rawRanking())) if (!open.has(g.join('|'))) { const r = tbResult(g); for (const pid of g) out[pid] = r; }
+  for (const g of tiesNow()) if (!open.has(g.join('|'))) { const r = tbResult(g); for (const pid of g) out[pid] = r; }
   return out;
 }
 // "Won tiebreaker 13–11" / "Lost tiebreaker 11–13" (three or more: "Tiebreaker: 2nd of 3 (11 votes)"); with vs, the others' names too
@@ -526,7 +529,7 @@ async function startFinale() {
   const ranked = ranking();
   const raw = rawRanking(), open = L.unsettledTies(raw, secret?.tiebreaks || [], tbCounts, raw.length);
   const warn = L.finaleWarnings(ranked, live.phase === 'voting', (x, y) => !open.some((g) => g.includes(x) && g.includes(y)));
-  for (const g of tiesToSettle()) warn.unshift(`Exact tie in the top 10 not settled yet: ${g.map(finaleName).join(' and ')}. You can open a tiebreaker vote from the Results tab first.`);
+  for (const g of tiesToSettle()) warn.unshift(`Exact tie not settled yet: ${g.map(finaleName).join(' and ')}. You can open a tiebreaker vote from the Results tab first.`);
   if (!confirm(`Start the results finale? This locks in the ranking as it is now.${warn.length ? `\n\n${warn.join('\n')}` : ''}`)) return;
   try {
     await fs.updateDoc(fs.doc(db, 'voice', 'secret'), { finale: { ...buildFinale(), thanks: finThanks() } });

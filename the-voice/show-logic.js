@@ -113,17 +113,19 @@ export function ranking(performers, opened, score) {
   return performers.filter((p) => opened.includes(p.id)).map((p) => ({ p, s: score(p.id) }))
     .sort((a, b) => (b.s.final ?? -1) - (a.s.final ?? -1) || (b.s.audienceAvg ?? -1) - (a.s.audienceAvg ?? -1));
 }
-// ---------------------------------------------------------------- tiebreaker (exact ties in the top 10)
+// ---------------------------------------------------------------- tiebreaker (exact ties, at any place)
 const TIE_EPS = 1e-9;
-// Groups of acts with exactly the same final score where at least one of them is in the top n (a tie at 10th/11th
-// counts: it decides who makes the top 10). Ties further down don't matter. ranked: from ranking(). Returns [[pid, ...], ...].
-export function topTies(ranked, n = 10) {
+// Groups of acts with exactly the same final score, at any place in the ranking (or only where one of them is in the
+// top n). done(r): only acts that are finished count, so a tie shows once every tied act has all its scores in.
+// ranked: from ranking(). Returns [[pid, ...], ...].
+export function topTies(ranked, n = Infinity, done = () => true) {
   const groups = [];
   for (let i = 0; i < ranked.length && i < n; ) {
     const f = ranked[i].s.final;
     let j = i + 1;
     if (f != null) while (j < ranked.length && ranked[j].s.final != null && Math.abs(ranked[j].s.final - f) < TIE_EPS) j++;
-    if (j - i > 1) groups.push(ranked.slice(i, j).map((r) => r.p.id));
+    const g = ranked.slice(i, j).filter(done);
+    if (g.length > 1) groups.push(g.map((r) => r.p.id));
     i = j;
   }
   return groups;
@@ -138,22 +140,23 @@ export function tiebreakCounts(tvotes, tb, voters) {
 // ranking() with the tiebreakers applied: a tied group is reordered by its tiebreaker's votes (most first) when a
 // tiebreaker was run for exactly those singers (the newest one counts). A tie the tiebreaker didn't settle keeps the
 // usual order (audience average, then running order). tbs: [{ id, pids }] oldest first. countsFor(tb) -> { pid: n }.
+// The newest round whose singers all still tie (it may be some of a bigger tie) reorders just those singers, in their own places
 export function applyTiebreaks(ranked, tbs = [], countsFor = () => ({})) {
   if (!tbs.length) return ranked;
   const out = [...ranked];
-  for (const group of topTies(ranked, ranked.length)) {
-    const tb = [...tbs].reverse().find((t) => sameSet(t.pids, group));
+  for (const group of topTies(ranked)) {
+    const tb = [...tbs].reverse().find((t) => t.pids.length > 1 && t.pids.every((pid) => group.includes(pid)));
     if (!tb) continue;
-    const c = countsFor(tb), start = out.findIndex((r) => r.p.id === group[0]);
-    const part = out.slice(start, start + group.length);
-    part.sort((a, b) => (c[b.p.id] || 0) - (c[a.p.id] || 0)); // stable: equal counts keep their order
-    out.splice(start, group.length, ...part);
+    const c = countsFor(tb);
+    const at = out.map((r, k) => (tb.pids.includes(r.p.id) ? k : -1)).filter((k) => k >= 0);
+    const part = at.map((k) => out[k]).sort((a, b) => (c[b.p.id] || 0) - (c[a.p.id] || 0)); // stable: equal counts keep their order
+    at.forEach((k, m) => { out[k] = part[m]; });
   }
   return out;
 }
-// Top-10 ties no tiebreaker has settled yet (none run for exactly that group, or its votes are tied too)
-export function unsettledTies(ranked, tbs = [], countsFor = () => ({}), n = 10) {
-  return topTies(ranked, n).filter((group) => {
+// Ties no tiebreaker has settled yet (none run for exactly that group, or its votes are tied too). done: as in topTies
+export function unsettledTies(ranked, tbs = [], countsFor = () => ({}), n = Infinity, done = () => true) {
+  return topTies(ranked, n, done).filter((group) => {
     const tb = [...tbs].reverse().find((t) => sameSet(t.pids, group));
     if (!tb) return true;
     const c = countsFor(tb);

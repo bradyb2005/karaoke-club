@@ -192,7 +192,7 @@ test('before locking the finale in, the host is warned about missing scores, tie
   assert.deepEqual(L.finaleWarnings(tied, false, () => true), [], 'a tie the tiebreaker settled is not warned about');
 });
 
-test('tiebreaker: only exact ties that touch the top 10 are flagged', () => {
+test('tiebreaker: exact ties at any place are flagged', () => {
   const r = (id, final) => ({ p: { id, name: id }, s: { final } });
   assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 7)]), []);
   assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 8), r('d', 7)]), [['b', 'c']]);
@@ -204,8 +204,23 @@ test('tiebreaker: only exact ties that touch the top 10 are flagged', () => {
   twelve[11].s.final = twelve[10].s.final;
   assert.deepEqual(L.topTies(twelve), [['s10', 's11', 's12']]);
   const late = Array.from({ length: 13 }, (_, i) => r(`s${i + 1}`, 20 - i));
-  late[12].s.final = late[11].s.final; // 12th and 13th: doesn't matter
-  assert.deepEqual(L.topTies(late), []);
+  late[12].s.final = late[11].s.final; // 12th and 13th: flagged too
+  assert.deepEqual(L.topTies(late), [['s12', 's13']]);
+  assert.deepEqual(L.topTies(late, 10), [], 'limited to the top 10 when asked');
+});
+
+test('tiebreaker: a tie only shows once the tied singers are finished', () => {
+  const r = (id, final, done = true) => ({ p: { id, name: id }, s: { final, done } });
+  const done = (x) => x.s.done;
+  assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 8, false)], Infinity, done), [], 'one still being scored');
+  assert.deepEqual(L.topTies([r('a', 9), r('b', 8), r('c', 8)], Infinity, done), [['b', 'c']]);
+  assert.deepEqual(L.topTies([r('a', 8), r('b', 8, false), r('c', 8)], Infinity, done), [['a', 'c']], 'the finished ones of a bigger tie');
+  assert.deepEqual(L.unsettledTies([r('a', 9), r('b', 8), r('c', 8, false)], [], () => ({}), Infinity, done), []);
+  // A round between two of a three-way tie still orders those two, in their own places
+  const ranked = [r('a', 8), r('b', 8), r('c', 8)];
+  const t = { id: 't', pids: ['a', 'c'] };
+  assert.deepEqual(L.applyTiebreaks(ranked, [t], () => ({ a: 1, c: 3 })).map((x) => x.p.id), ['c', 'b', 'a']);
+  assert.deepEqual(L.unsettledTies(ranked, [t], () => ({ a: 1, c: 3 })), [['a', 'b', 'c']], 'the bigger tie still needs settling');
 });
 
 test('tiebreaker: votes reorder exactly that tied group, newest round wins, a tied vote keeps the usual order', () => {
