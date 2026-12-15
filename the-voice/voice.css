@@ -1840,3 +1840,5 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 .wrap > nav .page-version { position: static; flex-basis: 100%; text-align: right; line-height: 1.2; margin-top: -6px; }
 .wrap > nav .brand .title-logo img { height: 92px; margin: -16px 0 -16px -6px; }
 @media (max-width: 600px) { .wrap > nav .brand .title-logo img { height: 70px; margin: -10px 0 -10px -6px; } }
+/* The logo never squishes: when the space beside the links is narrower than it, it shrinks evenly (keeps its shape) */
+.wrap > nav .brand .title-logo img { object-fit: contain; object-position: left center; }
