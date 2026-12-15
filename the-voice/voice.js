@@ -857,7 +857,12 @@ function renderLive() {
   } else if (onTiebreak()) {
     const tb = live.tiebreak, c = tbCounts(tb), total = Object.values(c).reduce((a, n) => a + n, 0);
     controls = `<p class="fin-now">Tiebreaker: <b>${tb.pids.map((pid) => esc(finaleName(pid))).join(' vs ')}</b> · ${tb.open ? 'voting open' : 'voting closed'}</p>
-      <ul class="tb-counts">${tb.pids.map((pid) => { const p = perfById(pid); return `<li>${p ? actAvatar(p, 'sm') : ''}<b>${esc(finaleName(pid))}</b><span class="num">${c[pid] || 0}</span></li>`; }).join('')}</ul>
+      <ul class="tb-counts">${(() => {
+        // Once voting closes, a green check by the one with the most votes (none while it's still tied)
+        const top = Math.max(...tb.pids.map((pid) => c[pid] || 0)), lead = tb.pids.filter((pid) => (c[pid] || 0) === top);
+        const winner = !tb.open && top > 0 && lead.length === 1 ? lead[0] : null;
+        return tb.pids.map((pid) => { const p = perfById(pid); return `<li>${p ? actAvatar(p, 'sm') : ''}<b>${esc(finaleName(pid))}</b><span class="num">${c[pid] || 0}</span>${pid === winner ? '<span class="tb-win" title="Won the tiebreaker" aria-label="Winner">✓</span>' : ''}</li>`; }).join('');
+      })()}</ul>
       <p class="muted small">${total} vote${total === 1 ? '' : 's'} in. Only you see the counts.</p>
       ${tb.open ? `<button class="btn danger big-btn" data-act="tb-close">Close tiebreaker voting</button>
       ${live.endsAt ? '<span class="countdown big-count" data-countdown></span>' : ''}

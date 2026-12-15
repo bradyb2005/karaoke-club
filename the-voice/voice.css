@@ -1652,7 +1652,8 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .tb-pick.on:disabled { opacity: 1; }
 .tb-counts { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; width: 100%; }
 .tb-counts li { display: flex; align-items: center; gap: 10px; }
-.tb-counts .num { margin-left: auto; font-size: 22px; font-weight: 900; }
+.tb-counts .num { margin-left: 4px; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.tb-win { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #22c55e; color: #fff; font-size: 14px; font-weight: 900; }
 .tie-card { width: 100%; margin-top: 10px; }
 .tie-card p { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 211, 107, .08); border-left: 3px solid var(--gold); }
 .tie-card .btn { margin-left: 8px; }
