@@ -993,7 +993,7 @@ function renderLive() {
   const box = $('liveOrder').querySelector('ol.order'), wrapEl = $('liveOrder');
   if (box) {
     // (what it last jumped to and the space added at its end live on the card, which isn't redrawn)
-    box.style.maxHeight = wrapEl._pad || ''; if (wrapEl._pad) fitListOnScroll(box);
+    box._full = box.clientHeight; box.style.maxHeight = wrapEl._pad || ''; if (wrapEl._pad) fitListOnScroll(box);
     box.scrollTop = keepOrder;
     if (wrapEl._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
       wrapEl._focus = orderFocus;
@@ -4433,6 +4433,7 @@ const myCaptainOf = (pid) => performers().find((p) => p.id === pid)?.captain || 
 // gets shorter (ending at the last item, never showing empty space); scrolling back up grows it to its full height.
 function scrollListTo(box, at, gap = 0) {
   box.style.maxHeight = '';
+  box._full = box.clientHeight; // its full height
   if (!at) { box.scrollTop = 0; return; }
   const left = box.scrollHeight - at.offsetTop + gap; // the list from `at` to its end
   if (left < box.clientHeight) box.style.maxHeight = `${left}px`;
@@ -4443,10 +4444,11 @@ function fitListOnScroll(box) {
   if (box._fit) return;
   box._fit = true;
   box.addEventListener('scroll', () => {
-    if (!box.style.maxHeight) return;
-    box.style.maxHeight = '';
-    const full = box.clientHeight, need = box.scrollHeight - box.scrollTop; // what's left below where you are
-    if (need < full) box.style.maxHeight = `${need}px`;
+    // Never let it go back to full height in one go (the browser would pull the scroll up to fit): it grows by as
+    // much as you scroll up, until it's full height again
+    if (!box.style.maxHeight || !box._full) return;
+    const need = box.scrollHeight - box.scrollTop; // what's left below where you are
+    box.style.maxHeight = need < box._full ? `${need}px` : '';
     keepListFit(box);
   }, { passive: true });
 }
@@ -4515,7 +4517,7 @@ function drawShowOrder(open) {
     ${list.length ? `<ol class="po-list">${items}${fin}</ol>` : '<p class="muted">The singers will show up here soon.</p>'}`);
   const box = el.querySelector('.po-list');
   if (!box) return;
-  box.style.maxHeight = el._pad || ''; if (el._pad) fitListOnScroll(box); // a box shortened by scrollListTo stays so across a redraw
+  box._full = box.clientHeight; box.style.maxHeight = el._pad || ''; if (el._pad) fitListOnScroll(box); // a box shortened by scrollListTo stays so across a redraw
   box.scrollTop = keep;
   // Opening it during the show: straight to whoever's on stage (else the next one up)
   if (opening) {
