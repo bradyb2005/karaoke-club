@@ -1781,3 +1781,6 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
   .code-input { font-size: 22px !important; }
   .jscore-input { font-size: 28px !important; }
 }
+/* Audience and singers: the "Intermission time" picture as the heading */
+h2.break-img { margin: 0 0 10px; line-height: 0; }
+h2.break-img img { width: min(100%, 420px); height: auto; }

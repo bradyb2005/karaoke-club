@@ -3415,8 +3415,7 @@ function renderAudienceStage() {
       <h2>Eyes on the big screen!</h2>
       <p class="muted">The results are being revealed up front. Thanks for voting!</p>`;
   } else if (onBreak()) {
-    html = `<p class="eyebrow">Intermission ☕</p>
-      <h2>Intermission time</h2>
+    html = `<h2 class="break-img"><img src="img/intermission-time.png?v=2" alt="Intermission time"></h2>
       <p class="muted">We'll resume the show <b data-resume>${resumeText()}</b>. Keep this page open.</p>
       ${upNext ? `<p class="up-next">Up next: ${actAvatar(upNext, 'sm')} <b>${esc(actName(upNext))}</b></p>` : ''}`;
   } else if (onTiebreak()) {
