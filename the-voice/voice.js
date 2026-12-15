@@ -471,6 +471,13 @@ function tbByPid() {
   for (const g of L.topTies(rawRanking())) if (!open.has(g.join('|'))) { const r = tbResult(g); for (const pid of g) out[pid] = r; }
   return out;
 }
+// "Won tiebreaker 13–11" / "Lost tiebreaker 11–13" (three or more: "Tiebreaker: 2nd of 3 (11 votes)"); with vs, the others' names too
+function tbLabel(pid, r, vs = false) {
+  const i = r.order.indexOf(pid), n = r.c[pid] || 0, rest = r.order.filter((x) => x !== pid);
+  const against = vs ? ` vs ${rest.map(finaleName).join(', ')}` : '';
+  return r.order.length === 2 ? `${i === 0 ? 'Won' : 'Lost'} tiebreaker ${n}–${r.c[rest[0]] || 0}${against}`
+    : `Tiebreaker: ${PLACE[i + 1] || i + 1} of ${r.order.length} (${n} vote${n === 1 ? '' : 's'})${against}`;
+}
 const tbTimerPick = () => `<span class="break-group tb-timer"><span class="break-len">${timerLabel(tbTimerOn, 'tb-timer-toggle')} <input class="tb-secs" type="number" inputmode="numeric" min="0" max="600" step="5" value="${tbSecs}" aria-label="Tiebreaker timer in seconds"${tbTimerOn ? '' : ' disabled'}> sec</span></span>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tb-start]');
@@ -1094,9 +1101,7 @@ function renderResults() {
     .filter((r) => r.opened)
     .sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * resSort.dir || tbOrder(a, b) || perfNumber(a.p.id) - perfNumber(b.p.id); }); // no score yet: last
   const tbChip = (pid) => { const r = tbs[pid]; if (!r) return '';
-    const i = r.order.indexOf(pid), n = r.c[pid] || 0, others = r.order.filter((x) => x !== pid).map((x) => r.c[x] || 0).join('–');
-    const label = r.order.length === 2 ? `${i === 0 ? 'Won' : 'Lost'} tiebreaker ${n}–${others}` : `Tiebreaker: ${PLACE[i + 1] || i + 1} of ${r.order.length} (${n} vote${n === 1 ? '' : 's'})`;
-    return `<span class="tb-chip${i === 0 ? ' win' : ''}" title="Tied on the final score; the audience's tiebreaker vote decided the order">⚖️ ${label}</span>`; };
+    return `<span class="tb-chip${r.order[0] === pid ? ' win' : ''}" title="Tied on the final score; the audience's tiebreaker vote decided the order">⚖️ ${tbLabel(pid, r)}</span>`; };
   const th = (col, label) => `<th${resSort.col === col ? ` aria-sort="${resSort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button class="th-sort" data-sort="${col}">${label}${resSort.col === col ? (resSort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
   setHtml($('tab-results'), `
     <article class="card">
@@ -1152,10 +1157,11 @@ $('tab-results').addEventListener('click', (e) => {
   if (cb) return openComments(cb.dataset.comments);
   if (e.target.id !== 'csv') return;
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Singer', 'Song', 'Final', 'Audience average', 'Audience votes', ...judges().flatMap((j) => [j.name, `${j.name} note`]), 'Audience comments'];
+  const tbs = tbByPid(), place = Object.fromEntries(ranking().filter((r) => r.s.final != null).map((r, i) => [r.p.id, i + 1]));
+  const head = ['Place', 'Singer', 'Song', 'Final', 'Tiebreaker', 'Audience average', 'Audience votes', ...judges().flatMap((j) => [j.name, `${j.name} note`]), 'Audience comments'];
   const lines = acts().filter((p) => (live.opened || []).includes(p.id)).map((p) => {
     const s = scoreFor(p.id);
-    return [actName(p), p.song, r2(s.final), r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note]),
+    return [place[p.id] || '', actName(p), p.song, r2(s.final), tbs[p.id] ? tbLabel(p.id, tbs[p.id], true) : '', r2(s.audienceAvg), s.audienceVotes, ...s.judges.flatMap((j) => [j.score, j.note]),
       commentsFor(p.id).map((c) => `${c.name} (${c.score}): ${c.comment}`).join(' | ')].map(q).join(',');
   });
   const blob = new Blob([[head.map(q).join(','), ...lines].join('\n')], { type: 'text/csv' });
