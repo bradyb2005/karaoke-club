@@ -635,8 +635,8 @@ body.screen-mode { overflow: hidden; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
 /* Phones: the partner circles stay either side of the logo (two left, one right), just smaller */
 @media (max-width: 640px) {
-  .poster-art { align-items: center; gap: 8px; }
-  .partners { gap: 10px; padding-top: 0; }
+  .poster-art { align-items: start; gap: 8px; } /* circles line up with the top of the logo, like the poster */
+  .partners { gap: 10px; padding-top: 6px; }
   .partner { width: clamp(40px, 12vw, 64px); }
   .poster-when { margin-top: 12px; }
   .poster-facts li { padding: 8px 12px; font-size: 14px; }
