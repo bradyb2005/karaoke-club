@@ -1227,10 +1227,12 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .vt-cycle::view-transition-new(screen-main) { animation: cyc-in .8s cubic-bezier(.2, .8, .2, 1) .2s both; }
 .vt-cycle::view-transition-old(root), .vt-cycle::view-transition-new(root) { animation-duration: .5s; }
 /* Now playing stays live through a slide change (no still picture of it fading out), so it can reshape at the same time */
-.vt-cycle #nowPlaying.on { view-transition-name: now-playing; }
-.vt-cycle::view-transition-group(now-playing) { animation: none; }
-.vt-cycle::view-transition-old(now-playing) { display: none; }
-.vt-cycle::view-transition-new(now-playing) { animation: none; }
+/* Every slide change but the finale's: Now playing stays live (no still picture of it), so it reshapes along with the slide.
+   If it only shows on one side of the change, that side fades as usual. */
+:is(.vt-cycle, .vt-phase, .vt-swap, .vt-judges) #nowPlaying.on { view-transition-name: now-playing; }
+::view-transition-group(now-playing) { animation: none; }
+::view-transition-old(now-playing):not(:only-child) { display: none; }
+::view-transition-new(now-playing):not(:only-child) { animation: none; }
 @keyframes cyc-out { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
 @keyframes cyc-in { from { opacity: 0; transform: scale(1.015); filter: blur(4px); } }
 /* Each slide's own pop-ins wait for the crossfade, so they're seen rather than played behind it */

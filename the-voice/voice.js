@@ -129,7 +129,7 @@ function setHtml(el, html) {
 // Browsers without view transitions just swap, and so does anyone who asked their device for reduced motion.
 const canAnimate = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let sceneTurn = 0;
-let npHold = false; // a slide change is animating: the now-playing card keeps its size until the new slide is in, then reshapes (npSize)
+let npHold = false; // a finale slide change is animating (the card has no live layer then): it keeps its size until the new slide is in, then reshapes (npSize)
 function setScene(el, html, scene, after) {
   const prev = el._scene;
   el._scene = scene;
@@ -154,7 +154,7 @@ function setScene(el, html, scene, after) {
   const root = document.documentElement, turn = ++sceneTurn;
   root.classList.remove('vt-phase', 'vt-swap', 'vt-snap', 'vt-judges', 'vt-cycle');
   root.classList.add(kind);
-  if (el.id === 'screen') npHold = true;
+  if (el.id === 'screen' && kind === 'vt-snap') npHold = true;
   const vt = document.startViewTransition(run);
   vt.ready.catch(() => {}); // a newer scene cut this one short: not an error
   vt.finished.finally(() => {
@@ -5127,9 +5127,11 @@ function showNowPlaying() {
 // Changing between them: the words and cover fade out, the card resizes from its bottom-left corner, then the new layout fades in.
 function npSize() {
   const el = $('nowPlaying');
-  // Big → strip starts with the slide change (the card has its own live layer then); strip → big waits for the new slide
+  // It reshapes together with the slide change (the card has its own live layer then); in the finale, strip → big waits for the new slide
   const mode = () => (el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '');
   if (!el || (npHold && !el._compact) || mode() === el._compact) return;
+  if (el._morph && el._morphTo === el._compact) return; // already on its way there (the slide's redraw asks again)
+  el._morphTo = el._compact;
   const swap = () => { el.classList.toggle('compact', el._compact === 'compact'); el.classList.toggle('wide', el._compact === 'wide'); npMarquee(el); npFit(el); };
   el._morph?.forEach((a) => a.cancel());
   const parts = [...el.children];
