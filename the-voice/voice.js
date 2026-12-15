@@ -3258,10 +3258,35 @@ function drawFeedback(role, preview = false) {
     : fbExpanded ? fbFormHtml(role, preview)
     : `<div class="fb-invite"><div><b>How was the show?</b><span class="muted small">Tell us in about 2 minutes. It's anonymous.</span></div>
         <button class="btn primary" type="button" data-fb="open">Give feedback</button></div>`;
+  fbRestoreDraft(el.querySelector('form.fb-form'));
 }
+// Unsent feedback answers stay on this device (per person and role) as they're filled in, so "Later", a reload or
+// closing the tab doesn't lose them; they're cleared once sent
+const fbDraftKey = (form) => `voice-fb-draft-${user?.uid || ''}-${form.dataset.role}`;
+function fbSaveDraft(form) {
+  if (!form || form.dataset.preview) return;
+  const fd = new FormData(form), d = {};
+  for (const [k, v] of fd) if (v !== '') (d[k] ||= []).push(v);
+  try { if (Object.keys(d).length) localStorage.setItem(fbDraftKey(form), JSON.stringify(d)); else localStorage.removeItem(fbDraftKey(form)); } catch {}
+}
+function fbRestoreDraft(form) {
+  if (!form || form.dataset.preview) return;
+  let d;
+  try { d = JSON.parse(localStorage.getItem(fbDraftKey(form)) || 'null'); } catch {}
+  if (!d) return;
+  for (const el of form.elements) {
+    const vals = d[el.name];
+    if (!vals) continue;
+    if (el.type === 'radio' || el.type === 'checkbox') el.checked = vals.includes(el.value);
+    else if ('value' in el) el.value = vals[0];
+  }
+}
+$('feedback').addEventListener('input', (e) => fbSaveDraft(e.target.form));
+$('feedback').addEventListener('change', (e) => fbSaveDraft(e.target.form));
 $('feedback').addEventListener('click', (e) => {
   const b = e.target.closest('[data-fb]');
   if (!b) return;
+  fbSaveDraft($('feedback').querySelector('form.fb-form'));
   fbExpanded = b.dataset.fb === 'open';
   $('feedback')._key = '';
   render();
@@ -3286,6 +3311,7 @@ $('feedback').addEventListener('submit', async (e) => {
     b.set(fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers, at: fs.serverTimestamp() });
     b.set(fs.doc(db, 'voiceFeedbackDone', user.uid), { done: true });
     await b.commit();
+    try { localStorage.removeItem(fbDraftKey(form)); } catch {}
     fbDone = true; fbExpanded = false; notice('');
     render();
     scrollTo({ top: 0, behavior: 'smooth' });
