@@ -600,7 +600,7 @@ body.screen-mode { overflow: hidden; }
 /* the four facts: two rows of two, or all four in a row on computers */
 .poster-facts { list-style: none; padding: 0; margin: 24px auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 10px; }
 @container (min-width: 900px) { .poster-facts { grid-template-columns: repeat(4, max-content); } }
-.poster-c { container-type: inline-size; }
+.poster-c { container-type: inline-size; width: 100%; }
 .poster-slot { margin-top: 4px; }
 .poster-slot .big-btn { margin: 0; }
 /* Wide spaces: one grid, so it all fits in one window. "presents…" is centred over the logo; the partner circles
@@ -630,7 +630,8 @@ body.screen-mode { overflow: hidden; }
 .poster-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
 .welcome-cd { margin: 24px auto 24px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
-#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; }
+/* full width: the poster sizes itself from the space it's given, so a box that shrinks to its content would squeeze it to nothing */
+#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; width: 100%; align-self: stretch; box-sizing: border-box; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
 /* Phones: the partner circles stay either side of the logo (two left, one right), just smaller */
 @media (max-width: 640px) {
