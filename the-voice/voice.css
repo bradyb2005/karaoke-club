@@ -609,12 +609,15 @@ body.screen-mode { overflow: hidden; }
   .poster { display: grid; grid-template-columns: auto auto minmax(440px, 1fr); align-items: center; gap: 14px clamp(20px, 2.4vw, 48px); max-width: 1280px; }
   .poster-main, .poster-art, .poster-art .partners { display: contents; }
   .poster .presents-logo { grid-column: 2; grid-row: 1; justify-self: center; }
-  .poster-art .partner { grid-column: 1; width: 92px; }
+  /* bigger circles that still take only 92px of the row, so nothing else moves */
+  .poster-art .partner { grid-column: 1; width: 124px; margin-left: -32px; }
   .poster-art .pl .partner:nth-child(1) { grid-row: 2; }
   .poster-art .pl .partner:nth-child(2) { grid-row: 3; }
   .poster-art .pr .partner { grid-row: 4; }
   .poster-art .hero-logo { grid-column: 2; grid-row: 2 / span 3; }
-  .poster-side { grid-column: 3; grid-row: 2 / span 3; align-self: start; }
+  /* as wide as its widest line, so the countdown box is no wider than the text above it */
+  .poster-side { grid-column: 3; grid-row: 2 / span 3; align-self: start; justify-self: center; width: max-content; max-width: 100%; }
+  .poster-side .welcome-cd { max-width: none; width: 0; min-width: 100%; box-sizing: border-box; } /* fills the column without widening it */
   .poster-extra { grid-column: 1 / -1; grid-row: 5; justify-self: center; }
   .poster-side .poster-facts { grid-template-columns: repeat(2, max-content); }
   .poster-side .welcome-cd { margin: 18px auto 0; }
