@@ -4506,6 +4506,25 @@ if (SCREEN) {
   addEventListener('resize', fitSlide);
   document.fonts?.ready.then(fitSlide);
 }
+// The tiebreaker's "We have a tie!" shrinks until it's clear of the corner logo and the check-in code beside it
+function fitTiebreak() {
+  const t = document.querySelector('#screen .tb-title');
+  if (!t) return;
+  const blockers = [...document.querySelectorAll('#screen .screen-top, #screen .join-box.corner')].filter((b) => b.offsetWidth);
+  const range = document.createRange();
+  range.selectNodeContents(t);
+  const pad = innerWidth * 0.015;
+  const hits = () => { const r = range.getBoundingClientRect();
+    return blockers.some((b) => { const q = b.getBoundingClientRect();
+      return r.left < q.right + pad && r.right > q.left - pad && r.top < q.bottom && r.bottom > q.top; }); };
+  let fit = 1;
+  t.style.setProperty('--tb-fit', fit);
+  while (hits() && fit > 0.45) { fit -= 0.03; t.style.setProperty('--tb-fit', fit.toFixed(2)); }
+}
+if (SCREEN) {
+  addEventListener('resize', fitTiebreak);
+  document.fonts?.ready.then(fitTiebreak);
+}
 
 // "31 AMAZING SINGERS" with every singer's photo around it. layoutSingers() places the photos once it can measure the screen.
 function singersSlide(foot) {
@@ -4907,7 +4926,7 @@ function renderScreen() {
   const preshow = (!!cyc && cyc.id === 'welcome') || onBetween();
   const cycCls = cyc ? ` cycle-mode cyc-${cyc.id}${cyc.id === 'prizes' ? ' prizes-mode' : ''}` : '';
   const sceneKey = finale ? `finale-${live.step || 0}|` : cyc ? `pre-${cyc.id}|preshow` : `${onTiebreak() ? `tiebreak-${live.tiebreak.id}` : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? `judges-${live.step || 0}` : onBetween() ? `between-${nextPerformer()?.id || ''}` : cur?.id || 'pre'}|${phase}`;
-  const after = () => { fitCycle(); fitSlide(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
+  const after = () => { fitCycle(); fitSlide(); fitTiebreak(); layoutSingers(); fitPrizes(); fitJudge(); tick(); startConfetti(); };
   const fstep = finale ? finaleSteps()[Math.min(live.step || 0, finaleSteps().length - 1)] : '';
   const cornerLogo = cur || onBreak() || onTiebreak() || (!!cyc && cyc.id !== 'welcome') || (finale && fstep !== 'soon' && fstep !== 'thanks');
   const full = `${soundNote}<div class="screen-inner${cycCls}${slide ? ' slide-mode' : ''}${onBreak() ? ' break-mode' : ''}${preshow ? ' preshow-mode' : ''}${finale ? ' finale-mode' : ''}${onSingers() ? ' singers-mode' : ''}${onPrizes() ? ' prizes-mode' : ''}${onJudges() ? ' judges-mode' : ''}">${cornerLogo ? '<header class="screen-top"><img class="brandmark-logo" src="img/voice-ubco-2027-logo-text-no-slant.png" alt="The Voice UBCO 2027"></header>' : ''}
