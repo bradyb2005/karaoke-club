@@ -5165,13 +5165,16 @@ const POSTER_NOTE = 'Tickets go live on March 1st, 2027';
 const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
 const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
 const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+// The show's times in Kelowna's time zone, whatever time zone the phone or computer is set to
+const SHOW_TZ = 'America/Vancouver';
+const clock = (d) => d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: SHOW_TZ }).replace(/\s?[ap]\.?m\.?/i, '');
 function posterWhen() {
   const ms = showMs();
   const where = `<p class="pw-where"><a href="${POSTER_WHERE[1]}" target="_blank" rel="noopener">📍 @ ${esc(POSTER_WHERE[0])}</a></p>`;
   if (!ms) return `<p class="pw-date">April 2027</p>${where}`;
   const d = new Date(ms), doors = new Date(ms - 30 * 60000); // doors open half an hour before
-  return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short' })} ${d.toLocaleDateString('en-CA', { month: 'long' })} ${ordinal(d.getDate())}</p>
+  const day = Number(d.toLocaleDateString('en-CA', { day: 'numeric', timeZone: SHOW_TZ }));
+  return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short', timeZone: SHOW_TZ })} ${d.toLocaleDateString('en-CA', { month: 'long', timeZone: SHOW_TZ })} ${ordinal(day)}</p>
     <p class="pw-time">${clock(doors)} doors <span aria-hidden="true">·</span> ${clock(d)} show</p>${where}`;
 }
 // Counts down until the start time, then "starting shortly", then "on now"; with no start time set, only where asked
