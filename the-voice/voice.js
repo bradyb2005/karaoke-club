@@ -2580,22 +2580,33 @@ async function loadTestData(stage = 'during') {
     const jitter = (n) => (Math.random() + Math.random() + Math.random() - 1.5) * n;
     // Two singers tie exactly near the top (the same judge scores and the same audience votes), to practise the tiebreaker
     const tie = stage === 'during' ? [opened[1], opened[4]].filter(Boolean) : [], made = {};
+    // The test singers vote on the others too (from their own sign-in, never on their own act); singers in the tie
+    // skip both tied acts, so the tie stays exact. Nobody votes before the show.
+    const singerVoters = stage === 'before' ? [] : ps.map((p) => ({ uid: p.id === TEST_TEAM.id ? 'test-s15tm' : `test-s${p.id.slice(1, 3)}`, own: p.id === TEST_TEAM.id ? TEST_TEAM.captain : p.id }));
     for (const pid of opened) {
       const twin = tie.length === 2 && pid === tie[1] ? made[tie[0]] : null;
       const level = tie.includes(pid) ? 9.3 : 5.5 + Math.random() * 3.5;
       const jsc = twin ? twin.jsc : js.map(() => Math.min(10, Math.max(0, Math.round((level + jitter(1.6)) * 2) / 2)));
       const fv = twin ? twin.fv : fans.map(() => (Math.random() < 0.85 ? Math.min(10, Math.max(1, Math.round(level + 0.4 + jitter(2.4)))) : null));
-      made[pid] = { jsc, fv };
+      const sv = twin ? twin.sv : singerVoters.map((v) => (v.own !== pid && !(tie.includes(pid) && tie.includes(v.own)) && Math.random() < 0.7
+        ? Math.min(10, Math.max(1, Math.round(level + jitter(2.2)))) : null));
+      made[pid] = { jsc, fv, sv };
       js.forEach((j, i) => docs.push([fs.doc(db, 'voiceJudgeScores', `${pid}_test-j${i + 1}`),
         { pid, uid: `test-j${i + 1}`, email: j.email, score: jsc[i], note: '', at: fs.serverTimestamp() }]));
       fans.forEach((uid, i) => { if (fv[i] != null) docs.push([fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score: fv[i], at: fs.serverTimestamp() }]); });
+      singerVoters.forEach(({ uid }, i) => { if (sv[i] != null) docs.push([fs.doc(db, 'voiceVotes', `${pid}_${uid}`), { pid, uid, score: sv[i], at: fs.serverTimestamp() }]); });
     }
     // After the show: the finale's ranking locked in (as the host would have), and answers on the feedback form
     let finale = null, nSheets = 0;
     if (stage === 'after') {
       const tv = [], tj = [];
-      for (const pid of opened) { made[pid].fv.forEach((score, i) => score != null && tv.push({ pid, uid: fans[i], score })); made[pid].jsc.forEach((score, i) => tj.push({ pid, email: js[i].email, score })); }
-      const ranked = L.ranking(L.acts(ps), opened, (pid) => L.scoreFor(pid, { votes: tv, jscores: tj, judges: js, audienceWeight: 1, voters: new Set(fans) }));
+      for (const pid of opened) {
+        made[pid].fv.forEach((score, i) => score != null && tv.push({ pid, uid: fans[i], score }));
+        made[pid].sv.forEach((score, i) => score != null && tv.push({ pid, uid: singerVoters[i].uid, score }));
+        made[pid].jsc.forEach((score, i) => tj.push({ pid, email: js[i].email, score }));
+      }
+      const voters = new Set([...fans, ...singerVoters.map((v) => v.uid)]);
+      const ranked = L.ranking(L.acts(ps), opened, (pid) => L.scoreFor(pid, { votes: tv, jscores: tj, judges: js, audienceWeight: 1, voters }));
       finale = { ...L.buildFinale(actIds, ranked.map((r) => r.p.id)), thanks: finThanks.map((x) => ({ id: x.id, title: x.title, sub: x.sub || '' })) };
       const sheets = [...fans.filter(() => Math.random() < 0.75).map(() => 'audience'), ...actIds.filter(() => Math.random() < 0.5).map(() => 'singer'), ...js.map(() => 'judge')];
       nSheets = sheets.length;
