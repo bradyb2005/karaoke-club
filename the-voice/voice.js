@@ -54,6 +54,25 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
 const SCREEN = params.has('screen');
+// Phones: a text field you tap moves up into the part of the screen the keyboard leaves free, with room under it to
+// see what you type. The keyboard takes a moment to open, so this waits for the visible area to shrink (or 400 ms).
+if (matchMedia('(pointer: coarse)').matches) {
+  const TYPED = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea';
+  document.addEventListener('focusin', (e) => {
+    const f = e.target;
+    if (!f.matches?.(TYPED) || f.closest('.crop-modal')) return;
+    const vv = window.visualViewport;
+    const show = () => {
+      if (document.activeElement !== f) return;
+      const r = f.getBoundingClientRect(), top = vv ? vv.offsetTop : 0, h = vv ? vv.height : innerHeight;
+      // Already comfortably in view (not under the keyboard, not under the top edge): leave it
+      if (r.top >= top + 12 && r.bottom <= top + h - 24) return;
+      scrollBy({ top: r.top - top - h * 0.3, behavior: 'smooth' });
+    };
+    vv?.addEventListener('resize', () => setTimeout(show, 60), { once: true });
+    setTimeout(show, 400);
+  });
+}
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // letters only, no I/L/O (they look like 1 and 0)
 
 let fs, db, authApi, authObj, fbApp;
