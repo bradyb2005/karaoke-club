@@ -1199,6 +1199,8 @@ $('tab-results').addEventListener('click', (e) => {
 // ---------------------------------------------------------------- host: Audience tab
 let audFilter = '', audSort = 'joined-desc', audMenu = null; // audMenu: whose ⋮ menu is open
 let audWho = 'all'; // the switch over the list: all, audience or performers
+// A–Z by name, numbers in order ("Test fan 2" before "Test fan 10")
+const byName = (dir) => (a, b) => dir * String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
 const audAvg = (uid) => { const mine = votes.filter((v) => v.uid === uid); return mine.length ? mine.reduce((s, v) => s + v.score, 0) / mine.length : null; };
 function renderAudience() {
   $('audCount').textContent = audience.length || '';
@@ -1214,6 +1216,8 @@ function renderAudience() {
   else if (audSort === 'joined-desc') list.sort((a, b) => joinNo.get(b.id) - joinNo.get(a.id));
   else if (audSort === 'avg-desc') list.sort(byAvg(-1));
   else if (audSort === 'avg-asc') list.sort(byAvg(1));
+  else if (audSort === 'name-asc') list.sort(byName(1));
+  else if (audSort === 'name-desc') list.sort(byName(-1));
   const voteCount = (uid) => votes.filter((v) => v.uid === uid).length;
   const top = `<article class="card">
       <div class="code-row">
@@ -1257,6 +1261,7 @@ function renderAudience() {
         <select id="audSort" aria-label="Sort the audience">
           <option value="joined-desc">Join # (newest first)</option><option value="joined-asc">Join # (first to join first)</option>
           <option value="avg-desc">Average (highest first)</option><option value="avg-asc">Average (lowest first)</option>
+          <option value="name-asc">Name (A–Z)</option><option value="name-desc">Name (Z–A)</option>
         </select></div><div id="audBody"></div></article>`;
   }
   setHtml($('audTop'), top);
@@ -1274,6 +1279,7 @@ function performerVoters(voteCount) {
   if (!rows.length) return { html: '', total: all.length };
   const byAvg = (dir) => (a, b) => (audAvg(a.id) == null) - (audAvg(b.id) == null) || dir * ((audAvg(a.id) ?? 0) - (audAvg(b.id) ?? 0)); // no votes go last
   if (audSort === 'avg-desc') rows.sort(byAvg(-1)); else if (audSort === 'avg-asc') rows.sort(byAvg(1));
+  else if (audSort === 'name-asc') rows.sort(byName(1)); else if (audSort === 'name-desc') rows.sort(byName(-1));
   return { total: all.length, html: `<ul class="people aud-people">${rows.map((r) => { const avg = audAvg(r.id), n = voteCount(r.id); return `<li>
       <span class="join-no muted small" title="Their place in the running order">${r.n}</span>
       <span class="who-name"><b>${esc(r.name)}${offChip(r.id)}</b><span class="muted small aud-email">${esc(r.email)}</span></span>
