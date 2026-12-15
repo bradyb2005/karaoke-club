@@ -4400,7 +4400,7 @@ function drawShowOrder(open) {
     const tag = now ? `<span class="po-tag now">${live.phase === 'performing' ? 'On stage' : 'Voting'}</span>` : done ? '<span class="po-tag">Sung</span>'
       : upNext === p.id ? '<span class="po-tag next">Next up</span>' : ms ? `<span class="po-time" title="Estimated start">~${clockAt(r.start)}</span>` : '';
     const brkOn = r.brk && onBreak() && live.breakAfter === r.id, brkDone = r.brk && !brkOn && (r.brk.done || !!rows[i + 1] && (opened.includes(rows[i + 1].id) || live.current === rows[i + 1].id));
-    const brkTag = brkOn ? '<span class="po-tag now">On now</span>' : brkNext === r.id ? '<span class="po-tag next">Next up</span>'
+    const brkTag = !r.brk ? '' : brkOn ? '<span class="po-tag now">On now</span>' : brkNext === r.id ? '<span class="po-tag next">Next up</span>'
       : brkDone ? '<span class="po-tag">Done</span>' : ms ? `<span class="po-time">~${clockAt(r.brk.start)}</span>` : '';
     const brk = r.brk ? `<li class="po-break${brkDone ? ' done' : ''}"><span>☕ <b>Intermission</b> · ${r.brk.mins} min</span>${brkTag}</li>` : '';
     return `<li class="po-act${now ? ' now' : ''}${done ? ' done' : ''}">${actAvatar(p, 'po')}
