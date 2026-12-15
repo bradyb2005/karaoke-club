@@ -1757,3 +1757,6 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .np-on .tb-act .slide-photo { width: calc(30vh * var(--tb-ph, 1)); height: calc(30vh * var(--tb-ph, 1)); }
 .tb-act .slide-photo span { font-size: calc(16vh * var(--tb-ph, 1)); }
 .tiebreak .slide-vote { flex-direction: column; gap: 1.2vh; }
+/* "We have a tie!" sits up top between the corner logo and the check-in code; everything else starts below them */
+.screen-center.tiebreak { padding-top: 20vh; }
+.screen-center h1.tb-title { position: absolute; top: 7vh; left: 0; right: 0; margin: 0; text-align: center; z-index: 1; }
