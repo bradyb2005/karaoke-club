@@ -168,13 +168,9 @@ function setScene(el, html, scene, after) {
     return;
   }
   if (!canAnimate || prev === undefined || prev === scene || document.hidden) return run();
-  // Phones: the audience/singer card just fades in. (iPhone browsers draw a view transition's snapshot in the wrong
-  // place on a scrolled page, so the card jumped down and right for a moment, then snapped back.)
-  if (el.id === 'stage' && COARSE) {
-    run();
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
-    return;
-  }
+  // Phones: the audience/singer card just changes, no animation. (iPhone browsers draw a view transition's snapshot in
+  // the wrong place on a scrolled page, so the card jumped down and right for a moment, then snapped back.)
+  if (el.id === 'stage' && COARSE) return run();
   // Judge to judge: "Introducing your judges:" and the footer stay put; only the judge changes
   const kind = /^pre-/.test(prev) && /^pre-/.test(scene) ? 'vt-cycle' : /^finale-/.test(prev) || /^finale-/.test(scene) ? 'vt-snap' : /^judges-[1-9]/.test(prev) && /^judges-[1-9]/.test(scene) ? 'vt-judges'
     : prev.split('|')[0] === scene.split('|')[0] ? 'vt-phase' : 'vt-swap';
