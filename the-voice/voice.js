@@ -219,6 +219,7 @@ const isSinger = () => !!user && !isOwner() && !isJudge() && !!singerDoc?.pid &&
 let viewAs = ''; // '' = host, 'judge:<email>', 'singer:<pid>', 'audience'
 let previewVotes = {}; // audience votes the host tried in a preview, never saved
 let winnerUp = ''; // host: upload progress of the winner's song
+let liveDoorsAt = null; // the same for "Doors open"
 let liveShowAt = null; // host: the Live tab's "Show starts" while it's being changed (null = what's saved)
 const viewRole = () => (isOwner() && !SCREEN && viewAs ? viewAs.split(':')[0] : '');
 // Viewing as the audience or a singer: the host's votes and comments save as their own (they're checked in on their first vote)
@@ -942,7 +943,7 @@ function renderLive() {
         ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onTiebreak() || onSingers() || onPrizes() || onJudges() || onBetween() || onScan() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
         ${pre ? '' : schedPill()}
         ${pre ? `<label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
-        <label class="live-doors muted small"><input type="checkbox" data-doors${doorsOn() ? ' checked' : ''}> Doors open 30 min before</label>` : ''}
+        <label class="live-show-at muted small">Doors open <input type="datetime-local" id="liveDoorsAt" value="${esc(liveDoorsAt ?? localInputValue(doorsMs()))}"></label>` : ''}
       </div>
       ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onTiebreak() ? 'Tiebreaker vote' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
@@ -1121,6 +1122,7 @@ $('tab-live').addEventListener('click', (e) => {
 $('tab-live').addEventListener('keydown', (e) => { if (e.target.id === 'setLeft' && e.key === 'Enter') { e.preventDefault(); setTimeLeft(); } });
 $('tab-live').addEventListener('input', (e) => {
   if (e.target.id === 'liveShowAt') { liveShowAt = e.target.value; return; }
+  if (e.target.id === 'liveDoorsAt') { liveDoorsAt = e.target.value; return; }
   if (e.target.id === 'voteSeconds') {
     const n = cleanVoteSecs(e.target.value);
     if (n != null) voteSeconds = n;
@@ -1136,13 +1138,14 @@ $('tab-live').addEventListener('keydown', (e) => {
   if (e.target.id === 'breakMins' && e.key === 'Enter') document.querySelector('[data-act="intermission"]')?.click();
   if (e.target.id === 'voteSeconds' && e.key === 'Enter') { e.target.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('[data-act="open"]')?.click(); }
 });
-// The doors switch (Setup and the Live tab's pre-show): saved straight away
-document.addEventListener('change', (e) => {
-  if (!e.target.matches?.('input[data-doors]') || !isOwner()) return;
-  const on = e.target.checked;
-  setConfig({ doorsOff: !on }).then(() => notice(on ? '✓ Doors open 30 minutes before the show.' : 'No doors time: the countdowns go straight to the show.', 'ok', 3000));
-});
 $('tab-live').addEventListener('change', (e) => {
+  if (e.target.id === 'liveDoorsAt') { // saved straight away (Setup → The show has the same date)
+    const v = e.target.value;
+    fs.setDoc(fs.doc(db, 'voice', 'config'), { doorsAt: v ? fs.Timestamp.fromDate(new Date(v)) : null }, { merge: true })
+      .then(() => { liveDoorsAt = null; if (draft && !draftDirty) draft.doorsAt = v; notice(v ? (doorsMs() ? `Doors open ${esc(clockAt(doorsMs()))}.` : 'That\'s not before the show starts, so there\'s no doors time.') : 'No doors time.', '', 3000); })
+      .catch(fail("Couldn't save the doors time"));
+    return;
+  }
   if (e.target.id === 'liveShowAt') { // saved straight away (Setup → The show has the same date)
     const v = e.target.value;
     fs.setDoc(fs.doc(db, 'voice', 'config'), { showAt: v ? fs.Timestamp.fromDate(new Date(v)) : null }, { merge: true })
@@ -1441,6 +1444,7 @@ function draftFromConfig() {
     instagram: config.instagram ?? 'karaokeclub_suo',
     prizeTitle: config.prizeTitle ?? '',
     showAt: localInputValue(showMs()),
+    doorsAt: localInputValue(config.doorsAt?.toMillis?.() ?? null),
     prizes: [0, 1, 2].map((k) => ({ name: config.prizes?.[k]?.name || '' })),
     singerInfo: singerInfoText(),
     slideSecs: Object.fromEntries([['all', slideAll()], ...SLIDES.map(([id]) => [id, config.slideSecs?.[id] ?? ''])]),
@@ -1671,7 +1675,8 @@ function renderSetup() {
       <h3>The show</h3>
       <p class="hint">When the show starts. Before then, singers, judges and the audience see a countdown when they sign in, and so does the big screen.</p>
       <label class="w show-at">Show starts <input type="datetime-local" data-k="showAt" value="${esc(draft.showAt || '')}"></label>
-      <label class="w"><input type="checkbox" data-doors${doorsOn() ? ' checked' : ''}> Doors open 30 minutes before the show <span class="muted small">(the poster shows the doors time, and the countdowns say “Doors open in” until then)</span></label>
+      <label class="w show-at">Doors open <input type="datetime-local" data-k="doorsAt" value="${esc(draft.doorsAt || '')}"></label>
+      <p class="hint">The poster shows both times, and the countdowns say “Doors open in” until the doors open. Leave doors empty to count straight to the show.</p>
     </article>
     <article class="card">
       <h3>Pre-show slides</h3>
@@ -1790,6 +1795,7 @@ onSetup('input', (e) => {
   else if (t.dataset.k === 'instagram') draft.instagram = t.value;
   else if (t.dataset.k === 'prizeTitle') draft.prizeTitle = t.value;
   else if (t.dataset.k === 'showAt') draft.showAt = t.value;
+  else if (t.dataset.k === 'doorsAt') draft.doorsAt = t.value;
   else if (t.dataset.k === 'singerInfo') draft.singerInfo = t.value;
   else if (t.dataset.k === 'slideAll') draft.slideSecs.all = t.value;
   else if (t.dataset.k === 'slideSecs') draft.slideSecs[t.dataset.f] = t.value;
@@ -2380,7 +2386,7 @@ async function saveSetup() {
     }
     await fs.setDoc(fs.doc(db, 'voice', 'config'), {
       performers: ps.map(({ email, ...p }) => p), ...(await saveJudges(js)), singerInfo: draft.singerInfo === DEFAULT_SINGER_INFO ? null : String(draft.singerInfo ?? ''), instagram: String(draft.instagram || '').trim().replace(/^@/, ''),
-      ...slideSave(), prizeTitle: String(draft.prizeTitle || '').trim(), showAt: draft.showAt ? fs.Timestamp.fromDate(new Date(draft.showAt)) : null, prizes: draft.prizes.map((p) => ({ name: String(p.name || '').trim() })), audienceWeight: Math.max(0, Number(draft.audienceWeight) || 0),
+      ...slideSave(), prizeTitle: String(draft.prizeTitle || '').trim(), showAt: draft.showAt ? fs.Timestamp.fromDate(new Date(draft.showAt)) : null, doorsAt: draft.doorsAt ? fs.Timestamp.fromDate(new Date(draft.doorsAt)) : null, prizes: draft.prizes.map((p) => ({ name: String(p.name || '').trim() })), audienceWeight: Math.max(0, Number(draft.audienceWeight) || 0),
     }, { merge: true });
     if (clash) await fs.deleteDoc(fs.doc(db, 'voiceAudience', clash.id));
     draftDirty = false;
@@ -2590,7 +2596,7 @@ async function loadTestData(stage = 'during') {
       // Your own prize pictures are copied aside (they're too big for the backup), and put back with your setup
       await Promise.all([1, 2, 3].map((n) => photo(`prize${n}`) && fs.setDoc(fs.doc(db, 'voicePhotos', `bk-prize${n}`), { data: photo(`prize${n}`), updatedAt: fs.serverTimestamp() })));
       await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { showOrder: { gap: config.showOrder?.gap ?? null, gaps: config.showOrder?.gaps || {}, lens: config.showOrder?.lens || {}, breaks: config.showOrder?.breaks || {} } } }, { merge: true });
-      await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { performers: performers(), judges: judges(), audienceWeight: config.audienceWeight ?? 1, sponsors: config.sponsors || [], thanks: config.thanks || [], prizes: config.prizes || [], finThanks: config.finThanks || [], showAt: config.showAt ?? null, joinOpen: !!config.joinOpen } }, { merge: true });
+      await fs.setDoc(fs.doc(db, 'voice', 'secret'), { setupBackup: { performers: performers(), judges: judges(), audienceWeight: config.audienceWeight ?? 1, sponsors: config.sponsors || [], thanks: config.thanks || [], prizes: config.prizes || [], finThanks: config.finThanks || [], showAt: config.showAt ?? null, doorsAt: config.doorsAt ?? null, joinOpen: !!config.joinOpen } }, { merge: true });
     }
     const ps = TEST_SINGERS.map(([name, song, artist, hometown], i) => ({ id: `t${String(i + 1).padStart(2, '0')}`, name, song, artist, hometown }));
     const cap = ps.find((p) => p.id === TEST_TEAM.captain), mate = { id: TEST_TEAM.id, name: TEST_TEAM.name, song: cap.song, artist: cap.artist, hometown: 'Kelowna, BC', captain: cap.id };
@@ -2603,7 +2609,7 @@ async function loadTestData(stage = 'during') {
     const HOUR = 3600000, now = Date.now();
     const showAt = stage === 'before' ? nextApril2().getTime() : stage === 'preshow' ? now + HOUR / 2 : stage === 'during' ? now - HOUR : now - 3 * HOUR;
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: ps, ...(await saveJudges(js)), audienceWeight: 1, testData: stage, judgingLocked: stage === 'after', sponsors, thanks, prizes, finThanks,
-      showAt: fs.Timestamp.fromMillis(showAt), joinOpen: stage !== 'before', feedbackOpen: stage === 'after' }, { merge: true });
+      showAt: fs.Timestamp.fromMillis(showAt), doorsAt: fs.Timestamp.fromMillis(showAt - HOUR / 2), joinOpen: stage !== 'before', feedbackOpen: stage === 'after' }, { merge: true });
     const actIds = L.acts(ps).map((p) => p.id);
     await fs.updateDoc(fs.doc(db, 'voice', 'config'), { 'showOrder.breaks': Object.fromEntries(TEST_BREAKS.filter(([n]) => actIds[n - 1]).map(([n, mins]) => [actIds[n - 1], mins])) });
     await fs.setDoc(fs.doc(db, 'voice', 'secret'), { breakTaken: null, sched: null }, { merge: true });
@@ -2729,7 +2735,7 @@ async function restoreSetup() {
     await clearStage();
     const js = b.judges || [];
     await fs.setDoc(fs.doc(db, 'voice', 'config'), { performers: b.performers || [], ...(await saveJudges(js)), audienceWeight: b.audienceWeight ?? 1, testData: false,
-      sponsors: b.sponsors || [], thanks: b.thanks || [], ...('showAt' in b ? { showAt: b.showAt } : {}), joinOpen: !!b.joinOpen, feedbackOpen: false, judgingLocked: false, ...('prizes' in b ? { prizes: b.prizes, finThanks: b.finThanks || [] } : {}) }, { merge: true });
+      sponsors: b.sponsors || [], thanks: b.thanks || [], ...('showAt' in b ? { showAt: b.showAt, doorsAt: b.doorsAt ?? null } : {}), joinOpen: !!b.joinOpen, feedbackOpen: false, judgingLocked: false, ...('prizes' in b ? { prizes: b.prizes, finThanks: b.finThanks || [] } : {}) }, { merge: true });
     // The test singers' sign-ups and the test pictures go too
     await Promise.all([...TEST_SINGERS.flatMap((_, i) => [fs.doc(db, 'voiceSingerAccess', testSingerEmail(i)), fs.doc(db, 'voiceSingers', `t${String(i + 1).padStart(2, '0')}`)]),
       fs.doc(db, 'voiceSingerAccess', TEST_TEAM.email), fs.doc(db, 'voiceSingers', TEST_TEAM.id), fs.doc(db, 'voiceTeamSongs', TEST_TEAM.captain)]
@@ -5548,10 +5554,10 @@ const localInputValue = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffs
 const untilText = (ms) => L.untilText(ms, Date.now());
 // Doors open half an hour before the show. Before then the countdowns count to the doors ("Doors open in"),
 // then to the show. cdTo: the time a countdown counts to (data-to on its [data-show-cd])
-// The host can switch the doors time off (Setup → The show, or the Live tab in pre-show): then there's no doors time
-// on the poster and the countdowns go straight to the show
-const doorsOn = () => !config.doorsOff;
-const doorsMs = () => (showMs() && doorsOn() ? showMs() - 30 * 60000 : 0);
+// When the doors open (Setup → The show, or the Live tab in pre-show), its own date and time; only counts when it's
+// before the show. Without one, the poster has no doors time and the countdowns go straight to the show.
+const doorsMs = () => { const d = config.doorsAt?.toMillis?.() ?? null; return d && (!showMs() || d < showMs()) ? d : 0; };
+const doorsOn = () => !!doorsMs();
 const beforeDoors = () => !!doorsMs() && Date.now() < doorsMs();
 const cdTo = () => (beforeDoors() ? doorsMs() : showMs());
 const cdSpan = (cls) => `<span class="${cls}" data-show-cd data-to="${cdTo()}">${untilText(cdTo())}</span>`;
@@ -5600,7 +5606,7 @@ function posterWhen() {
   const ms = showMs();
   const where = `<p class="pw-where"><a href="${POSTER_WHERE[1]}" target="_blank" rel="noopener">📍 @ ${esc(POSTER_WHERE[0])}</a></p>`;
   if (!ms) return `<p class="pw-date">April 2027</p>${where}`;
-  const d = new Date(ms), doors = new Date(ms - 30 * 60000); // doors open half an hour before
+  const d = new Date(ms), doors = new Date(doorsMs());
   const day = Number(d.toLocaleDateString('en-CA', { day: 'numeric', timeZone: SHOW_TZ }));
   return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short', timeZone: SHOW_TZ })} ${d.toLocaleDateString('en-CA', { month: 'long', timeZone: SHOW_TZ })} ${ordinal(day)}</p>
     <p class="pw-time">${doorsOn() ? `${clock(doors)} doors <span aria-hidden="true">·</span> ` : ''}${clock(d)} show</p>${where}`;
