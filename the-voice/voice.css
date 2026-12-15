@@ -1479,6 +1479,7 @@ body > canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh;
 
 /* "Results coming shortly": the small Now playing strip sits top left, the check-in code top right */
 .np.compact.top { bottom: auto; top: 2.5vh; }
+.np.top { bottom: auto; top: 2.5vh; } /* the celebration card on the finale's thank-you slide */
 
 /* Pre-show slides after the welcome one: the corner logo from the singers' slides, so headings keep clear of it too */
 /* never narrower than 30vw: a measurement taken mid-load once squeezed "Brought to you by:" down to a sliver */

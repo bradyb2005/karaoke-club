@@ -4983,7 +4983,7 @@ function fadeWinner() {
 function celebrationNp() {
   const up = secret?.winnerSong?.url;
   const title = up ? String(secret.winnerSong.name || 'Celebration').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ') : 'Celebration';
-  return { id: `celebration:${up || 'built-in'}`, title, artist: up ? '' : 'Kool & The Gang', art: '', artSrc: 'img/voice-ubco-2027-logo-480.webp' };
+  return { id: `celebration:${up || 'built-in'}`, title, artist: up ? '' : 'Kool & The Gang', art: '', artSrc: up ? 'img/voice-ubco-2027-logo-480.webp' : 'img/celebration-cover.webp' };
 }
 // The card on the thank-you slide follows the celebration music starting, fading and stopping
 for (const ev of ['play', 'pause', 'ended']) winnerPlayer.addEventListener(ev, () => { if (SCREEN) showNowPlaying(); });
@@ -5102,7 +5102,7 @@ function showNowPlaying() {
   // a wide bar centred at the bottom of a singer's slide
   const cid = on && onCycle() ? cycleNow().id : '';
   el._compact = singer ? 'wide' : soon || (!!cid && cid !== 'welcome') ? 'compact' : '';
-  el.classList.toggle('top', soon);
+  el.classList.toggle('top', soon || !!cel); // the celebration card sits in the top left, clear of the thank-you
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
   el.classList.toggle('fading', on && (cel ? !!winnerFade : !!np?.fading && !fadingIn));
