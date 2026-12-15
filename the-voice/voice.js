@@ -2537,7 +2537,7 @@ async function restoreSetup() {
 }
 
 // Host tabs: the open tab is remembered, so a reload comes back to it
-const HOST_TABS = ['live', 'results', 'feedback', 'audience', 'singers', 'judges', 'audio', 'order', 'setup'];
+const HOST_TABS = ['live', 'results', 'audience', 'singers', 'judges', 'audio', 'order', 'setup', 'feedback'];
 function showTab(name) {
   tab = HOST_TABS.includes(name) ? name : 'live';
   localStorage.setItem('voice-host-tab', tab);
