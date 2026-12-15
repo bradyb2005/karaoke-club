@@ -3037,7 +3037,7 @@ function fbQuestion(q, preview) {
 function fbFormHtml(role, preview) {
   const parts = FB.SECTIONS.filter((sec) => sec.role === 'all' || sec.role === role || sec.role === 'last')
     .map((sec) => `${FB_SECTION_HEAD[sec.role] ? `<h3 class="fb-section">${FB_SECTION_HEAD[sec.role]}</h3>` : ''}${sec.questions.map((q) => fbQuestion(q, preview)).join('')}`);
-  return `<form class="fb-form" data-role="${role}"${preview ? ' data-preview="1"' : ''} novalidate>
+  return `<form class="fb-form" data-role="${esc(role)}"${preview ? ' data-preview="1"' : ''} novalidate>
     <p class="eyebrow">Feedback 📝</p><h2>Thanks for coming to The Voice UBCO 2027! 🎤</h2>
     <p class="muted">This takes about 2 minutes and helps us make next year's show even better.</p>
     <p class="fb-anon"><b>It's anonymous.</b> We know whether you were in the audience, singing or judging, so we can ask the right questions, but <b>your name and email are not saved with your answers</b>. Skip any question you like (only the first one is needed).</p>
@@ -3048,6 +3048,7 @@ function fbFormHtml(role, preview) {
 }
 // role: 'audience', 'singer', 'judge' or '' (none). preview: the host's "View as", which never saves.
 function drawFeedback(role, preview = false) {
+  if (!FB.FB_ROLES.includes(role)) role = ''; // only a known role reaches the page (the host's View as picker is page text)
   const el = $('feedback');
   const done = !preview && fbDone === true;
   const show = !!role && !!config.feedbackOpen && (preview || fbDone !== undefined);
