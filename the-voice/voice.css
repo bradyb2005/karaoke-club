@@ -1675,3 +1675,10 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 /* Setup → Performers: the Randomize order button and what it does */
 .shuffle-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
 .shuffle-row .muted { flex: 1 1 260px; }
+
+/* Sign-up form, duo teammate: their captain's song answers, locked like the judges' scores when judging is locked */
+.mate-locked { position: relative; }
+.mate-lock { font-size: .95em; }
+.mate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.mate-field span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.mate-field input { width: 100%; box-sizing: border-box; cursor: not-allowed; filter: saturate(.4) brightness(.7); opacity: 1; }

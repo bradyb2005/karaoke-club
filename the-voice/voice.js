@@ -2537,7 +2537,7 @@ async function restoreSetup() {
       sponsors: b.sponsors || [], thanks: b.thanks || [], ...('showAt' in b ? { showAt: b.showAt } : {}), joinOpen: !!b.joinOpen, feedbackOpen: false, judgingLocked: false, ...('prizes' in b ? { prizes: b.prizes, finThanks: b.finThanks || [] } : {}) }, { merge: true });
     // The test singers' sign-ups and the test pictures go too
     await Promise.all([...TEST_SINGERS.flatMap((_, i) => [fs.doc(db, 'voiceSingerAccess', testSingerEmail(i)), fs.doc(db, 'voiceSingers', `t${String(i + 1).padStart(2, '0')}`)]),
-      fs.doc(db, 'voiceSingerAccess', TEST_TEAM.email), fs.doc(db, 'voiceSingers', TEST_TEAM.id)]
+      fs.doc(db, 'voiceSingerAccess', TEST_TEAM.email), fs.doc(db, 'voiceSingers', TEST_TEAM.id), fs.doc(db, 'voiceTeamSongs', TEST_TEAM.captain)]
       .map((ref) => fs.deleteDoc(ref).catch(() => {})));
     await Promise.all([...TEST_SPONSORS.map(([id]) => `sp-${id}`), ...TEST_THANKS.flatMap(([id]) => [`th-${id}`, `th-${id}-logo`]), ...TEST_FIN_THANKS.map(([id]) => `ft-${id}`)]
       .map((id) => fs.deleteDoc(fs.doc(db, 'voicePhotos', id)).catch(() => {})));
@@ -3479,6 +3479,45 @@ const SQ = {
 };
 const SFIELDS = ['email', 'groupSize', 'first', 'last', 'pronouns', 'hometown', 'flag', 'studentNumber', 'captain', 'captainName', 'teammateEmail', 'prizeAgree', 'karafun', 'song', 'artist',
   'kfFound', 'key', 'tempo', 'trackLink', 'trackName', 'about', 'timing', 'instagram', 'consentShare', 'consentRules'];
+// Duos: the song questions are the captain's to answer. Their answers are copied to voiceTeamSongs/{captain's pid},
+// which their teammate can read (the captain's own sign-up, with their student number and email, stays private),
+// and the teammate's form shows them locked.
+const TEAM_SONG = ['karafun', 'song', 'artist', 'key', 'tempo', 'trackName', 'timing'];
+const teamSongOf = (d = {}) => Object.fromEntries(TEAM_SONG.map((k) => [k, String(d[k] ?? '')]));
+const saveTeamSong = (cap, d) => fs.setDoc(fs.doc(db, 'voiceTeamSongs', cap), { ...teamSongOf(d), updatedAt: fs.serverTimestamp() });
+// Hosts: keep each captain's copy up to date (it also fills in captains who signed up before this existed)
+const teamSongSent = new Map();
+function syncTeamSongs() {
+  if (!isOwner()) return;
+  for (const cap of new Set(performers().map((p) => p.captain).filter(Boolean))) {
+    const d = singerDetails[cap];
+    if (!d) continue;
+    const json = JSON.stringify(teamSongOf(d));
+    if (teamSongSent.get(cap) === json) continue;
+    teamSongSent.set(cap, json);
+    saveTeamSong(cap, d).catch(() => teamSongSent.delete(cap));
+  }
+}
+// The teammate's form: their captain's answers in locked boxes (a host's "View as" reads the captain's sign-up directly)
+function teamSongHtml(capName) {
+  const box = (label, id) => `<label class="mate-field"><span>${label}</span><input data-team="${id}" disabled value="…"></label>`;
+  return `<div class="q mate-locked" data-q="teamSong"><p class="q-label">Your song <span class="mate-lock" aria-hidden="true">🔒</span></p>
+    <p class="hint">Your team captain, <b>${esc(capName)}</b>, answers the song questions for your duo. Here's what they picked. If something needs changing, ask them.</p>
+    <div class="mate-grid">${box('Song', 'song')}${box('Original artist', 'artist')}${box('Through KaraFun?', 'karafun')}${box('Key', 'key')}${box('Tempo', 'tempo')}${box('Backing track', 'trackName')}${box('When you perform', 'timing')}</div></div>`;
+}
+async function fillTeamSong(cap) {
+  const f = $('sform');
+  let d = viewRole() === 'singer' ? singerDetails[cap] : null;
+  if (!d) try { const snap = await fs.getDoc(fs.doc(db, 'voiceTeamSongs', cap)); d = snap.exists() ? snap.data() : {}; } catch { d = {}; }
+  if (f._cap !== cap) return; // the form moved on
+  const kf = d.karafun === SQ.karafun[0], own = d.karafun === SQ.karafun[1];
+  const shown = { song: d.song, artist: d.artist, karafun: kf ? 'Yes' : own ? 'No, their own backing track' : '', key: kf ? d.key : '', tempo: kf ? d.tempo : '', trackName: own ? d.trackName : '', timing: d.timing };
+  for (const el of f.querySelectorAll('[data-team]')) {
+    const v = String(shown[el.dataset.team] || '');
+    el.value = v || 'Not answered yet';
+    el.closest('.mate-field').hidden = !v && ['key', 'tempo', 'trackName'].includes(el.dataset.team);
+  }
+}
 // Labels for the host's view, in form order
 const SLABELS = { email: 'Email', groupSize: 'How many people are singing?', first: 'First name', last: 'Last name', pronouns: 'Pronouns', hometown: 'Where are you from?',
   flag: 'Flag', studentNumber: 'UBC student number', captain: 'Team captain?', captainName: 'Their team captain', teammateEmail: "Their teammate's email", prizeAgree: 'Agreed their captain gets any prize', song: 'Song', artist: 'Original artist',
@@ -3620,7 +3659,7 @@ function renderSingerForm() {
       ${capName ? sq('prizeAgree', 'Prize Agreement', agreeBox('prizeAgree', 'I agree', v.prizeAgree, details?.prizeAgree),
         { req: true, hint: `By checking this box, you acknowledge that you have read the competition info and rules (see above) and agree to your team captain: <b>${esc(capName)}</b>, receiving any prize your team may win in THE VOICE UBCO 2027.` }) : ''}
     </div>
-    ${sq('karafun', 'Would you like to play your song through our service, KaraFun?', radios('karafun', SQ.karafun, v.karafun), { req: true })}
+    ${cap ? teamSongHtml(capName) : `${sq('karafun', 'Would you like to play your song through our service, KaraFun?', radios('karafun', SQ.karafun, v.karafun), { req: true })}
     ${sq('song', 'What song will you be singing?', `<div class="two song-pair"><div class="song-box">${text('song', { max: 80, ph: 'Song' })}<ul class="kf-suggest" id="kfSuggest" role="listbox" hidden></ul></div>${text('artist', { max: 60, ph: 'Original artist' })}</div>
       <input type="hidden" name="kfFound" value="${esc(v.kfFound ?? '')}"><div class="kf-status" id="kfStatus" role="status"></div><div class="kf-length" id="kfLength" role="status"></div>`,
       { req: true, hint: 'Reminder: It must not contain hateful language and be <b>less than 4 minutes</b>.' })}
@@ -3634,12 +3673,12 @@ function renderSingerForm() {
       ${sq('trackLink', 'Your backing track', `<div class="track-box"><input type="hidden" name="trackLink" value="${esc(v.trackLink || '')}"><input type="hidden" name="trackDb" value="${esc(v.trackDb ?? '')}"><input type="hidden" name="trackName" value="${esc(v.trackName || '')}">
         <button type="button" class="btn" id="sTrackPick"></button><div id="sTrackStatus" class="track-status" role="status"></div></div>`,
         { req: true, hint: `Upload the audio file of your song, without vocals: an MP3, M4A or WAV, up to ${TRACK_MAX_MB} MB.` })}
-    </div>
+    </div>`}
     ${sq('about', 'Please tell us something (or things) about yourself that we can use to introduce you.', `<textarea name="about" rows="5" maxlength="2000">${esc(v.about || '')}</textarea>`,
       { req: true, hint: 'We may pick only some of your response to use for your introduction. Some ideas: your singing experience, what you\'re studying, a random fun fact, why you want to win. Please also include why you chose your song!' })}
     ${sq('photos', 'Please upload a photo of yourself that we can use for your introduction.', '<div id="sPhotos" class="s-photos"></div>',
       { req: true, hint: 'Your face should be in frame, have your body from your head to your chest in frame, and have decent lighting. Please do not crop the image you submit. Also, the higher resolution the image is, the better. If we deem the photo not appropriate, we will email and ask for a different one. One photo; it saves as soon as you pick it. To change it, remove it and add a new one.' })}
-    ${sq('timing', "What's your preference on when you perform?", radios('timing', SQ.timing, v.timing, true), { req: true })}
+    ${cap ? '' : sq('timing', "What's your preference on when you perform?", radios('timing', SQ.timing, v.timing, true), { req: true })}
     ${sq('instagram', "What's your Instagram?", `<div class="ig-box"><span class="ig-at">@</span>${text('instagram', { max: 31, ph: 'yourname' })}</div><p class="ig-status" id="igStatus" role="status"></p>`,
       { hint: 'We will use this to <b>tag you in a post with our event order</b> before the event starts. This is not required if you don\'t want to share.' })}
     ${sq('consentShare', 'Sharing your info', agreeBox('consentShare', 'I agree', v.consentShare, details?.consentShare),
@@ -3652,6 +3691,7 @@ function renderSingerForm() {
     </div>`;
   // A teammate can't change how many are singing or say they're the captain
   if (cap) for (const el of f.querySelectorAll('input[name="groupSize"], input[name="captain"]')) el.disabled = true;
+  if (cap) fillTeamSong(cap);
   syncSingerForm();
   drawMyPhotos();
   drawFormFlag();
@@ -3799,8 +3839,8 @@ function syncSingerForm() {
   // "No" without a captain who entered them: say so straight away
   const err = $('sCaptainErr');
   if (err) { err.textContent = NO_CAPTAIN_MSG; err.hidden = !(val('captain') === 'No' && !f._cap && !previewing()); }
-  f.querySelector('.kf-yes').hidden = val('karafun') !== SQ.karafun[0];
-  f.querySelector('.kf-no').hidden = val('karafun') !== SQ.karafun[1];
+  if (f.querySelector('.kf-yes')) f.querySelector('.kf-yes').hidden = val('karafun') !== SQ.karafun[0];
+  if (f.querySelector('.kf-no')) f.querySelector('.kf-no').hidden = val('karafun') !== SQ.karafun[1];
 }
 
 function readSingerForm() {
@@ -3832,6 +3872,7 @@ function readSingerForm() {
   if (!f._cap) delete out.prizeAgree;
   if (out.karafun !== SQ.karafun[0]) { out.key = ''; out.tempo = ''; out.kfFound = ''; }
   if (out.karafun !== SQ.karafun[1]) { out.trackLink = ''; out.trackName = ''; }
+  if (f._cap) for (const k of [...TEAM_SONG, 'kfFound', 'trackLink', 'trackDb']) delete out[k]; // a teammate: the captain answers these
   return out;
 }
 
@@ -4008,9 +4049,10 @@ $('sform').addEventListener('submit', async (e) => {
   need('groupSize', a.groupSize); need('name', a.first && a.last); need('pronouns', a.pronouns); need('hometown', a.hometown);
   const team = previewing() ? {} : teamProblems(a, { me: formEmail(), captain: f._cap });
   for (const q of Object.keys(team)) need(q, false);
-  need('studentNumber', a.studentNumber); need('song', a.song); need('karafun', a.karafun);
-  if (a.karafun === SQ.karafun[1]) need('trackLink', !trackBusy && (/^https?:\/\/\S+$/.test(a.trackLink) || (previewing() && a.trackLink === 'preview')));
-  need('about', a.about); need('photos', SINGER_PHOTOS.some((n) => myPhotos[n])); need('timing', a.timing);
+  need('studentNumber', a.studentNumber);
+  if (!f._cap) { need('song', a.song); need('karafun', a.karafun); need('timing', a.timing); }
+  if (!f._cap && a.karafun === SQ.karafun[1]) need('trackLink', !trackBusy && (/^https?:\/\/\S+$/.test(a.trackLink) || (previewing() && a.trackLink === 'preview')));
+  need('about', a.about); need('photos', SINGER_PHOTOS.some((n) => myPhotos[n]));
   need('consentShare', a.consentShare); need('consentRules', a.consentRules);
   need('instagram', checkInstagram());
   if (missing.length) {
@@ -4024,7 +4066,7 @@ $('sform').addEventListener('submit', async (e) => {
   if (previewing()) { notice('Preview: every answer checks out, so a singer could submit this. Nothing was saved.'); return; }
   if (myDetails && singerLocked()) { notice('Changes are closed. Contact the SUO Karaoke Club if something needs fixing.', 'err'); return; }
   const was = f._initial || myDetails || {};
-  const changedKeys = myDetails ? SFIELDS.filter((k) => String(a[k] ?? '') !== String(was[k] ?? '') && k !== 'trackName') : [];
+  const changedKeys = myDetails ? SFIELDS.filter((k) => String(a[k] ?? '') !== String(was[k] ?? '') && k !== 'trackName' && !(f._cap && (TEAM_SONG.includes(k) || ['kfFound', 'trackLink'].includes(k)))) : [];
   $('sSubmit').disabled = true;
   try {
     // A captain's teammate gets their sign-in (and a spot on the team) before the answers are saved
@@ -4034,6 +4076,8 @@ $('sform').addEventListener('submit', async (e) => {
       ...a, pid: myPid(), uid: viewRole() === 'singer' ? myDetails?.uid || user.uid : user.uid, loginEmail: viewRole() === 'singer' ? myDetails?.loginEmail || formEmail() : myEmail(), photos: SINGER_PHOTOS.filter((n) => myPhotos[n]).length,
       submittedAt: myDetails?.submittedAt || fs.serverTimestamp(), updatedAt: fs.serverTimestamp(),
     });
+    // A captain: the copy of their song answers their teammate sees (a host's open page also keeps it up to date)
+    if (a.captain === CAPTAIN_YES) await saveTeamSong(myPid(), a).catch(() => {});
     localStorage.removeItem(formKey());
     singerChanged(changedKeys);
     formHighlight = new Set(); editingDetails = false; f._for = null;
@@ -5529,7 +5573,7 @@ function listenForRole() {
       const before = singerDetails;
       singerDetails = Object.fromEntries(s.docs.map((d) => [d.id, d.data()]));
       if (syncDraft(before)) draftDirty = true;
-      syncLineup(); maybeTrackCmd(); redrawSetup(); scheduleRender();
+      syncLineup(); maybeTrackCmd(); syncTeamSongs(); redrawSetup(); scheduleRender();
     }, () => {}));
     stops.push(fs.onSnapshot(fs.collection(db, 'voiceNotes'), (s) => {
       notes = s.docs.map((d) => ({ id: d.id, ...d.data() }));

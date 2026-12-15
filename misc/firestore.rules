@@ -237,6 +237,23 @@ service cloud.firestore {
     }
 
     // A singer's sign-up form answers, id = their performer id. Only hosts and that singer can see them.
+    // voiceTeamSongs/{captain's pid}: a duo captain's song answers (song, artist, karafun, key, tempo, trackName, timing),
+    // so their teammate sees them, locked, on their own form. Only the captain writes it; the captain and their
+    // teammate read it (hosts too, from the rule at the top).
+    match /voiceTeamSongs/{cap} {
+      allow read: if isVoiceSinger() && (singerPid() == cap || singerCaptain() == cap);
+      allow write: if isVoiceSinger() && singerPid() == cap
+        && request.resource.data.keys().hasOnly(['karafun', 'song', 'artist', 'key', 'tempo', 'trackName', 'timing', 'updatedAt'])
+        && request.resource.data.karafun is string && request.resource.data.karafun.size() <= 200
+        && request.resource.data.song is string && request.resource.data.song.size() <= 200
+        && request.resource.data.artist is string && request.resource.data.artist.size() <= 200
+        && request.resource.data.key is string && request.resource.data.key.size() <= 40
+        && request.resource.data.tempo is string && request.resource.data.tempo.size() <= 40
+        && request.resource.data.trackName is string && request.resource.data.trackName.size() <= 300
+        && request.resource.data.timing is string && request.resource.data.timing.size() <= 200
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /voiceSingers/{pid} {
       allow read: if isVoiceHost() || (isVoiceSinger() && singerPid() == pid);
       allow create, update: if isVoiceHost() || (isVoiceSinger() && singerPid() == pid
