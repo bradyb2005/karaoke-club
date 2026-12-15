@@ -199,11 +199,16 @@ await t('host marks a singer notice seen', assertSucceeds(updateDoc(doc(owner, '
 // Lock date
 await t('host sets a lock date in the past', assertSucceeds(setDoc(doc(owner, 'voice/config'), { singerLockAt: new Date(Date.now() - 60000) }, { merge: true })));
 await t('after the lock, a singer cannot change their details', assertFails(form({ song: 'Something else' })));
+await t('after the lock, a singer cannot change their profile picture', assertFails(setDoc(doc(singer, 'voicePhotos/p9'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
 await t('after the lock, a singer cannot add a photo', assertFails(setDoc(doc(singer, 'voiceSingerPhotos/p9-1'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
 await t('after the lock, the host still can', assertSucceeds(setDoc(doc(owner, 'voiceSingers/p9'), { song: 'Host fix' }, { merge: true })));
 await t('host sets a lock date in the future', assertSucceeds(setDoc(doc(owner, 'voice/config'), { singerLockAt: new Date(Date.now() + 86400000) }, { merge: true })));
 await t('before the lock, a singer can change their details', assertSucceeds(form({ song: 'Something else' })));
 await t('before the lock, a singer can add a photo', assertSucceeds(setDoc(doc(singer, 'voiceSingerPhotos/p9-1'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
+await t('before the lock, a singer sets their own profile picture', assertSucceeds(setDoc(doc(singer, 'voicePhotos/p9'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
+await t("a singer cannot set someone else's profile picture", assertFails(setDoc(doc(singer, 'voicePhotos/p8'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
+await t('a singer cannot change other pictures', assertFails(setDoc(doc(singer, 'voicePhotos/prize1'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
+await t('a singer cannot delete their profile picture', assertFails(deleteDoc(doc(singer, 'voicePhotos/p9'))));
 await t('a singer cannot add a second photo', assertFails(setDoc(doc(singer, 'voiceSingerPhotos/p9-2'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() })));
 await t('host clears the lock date', assertSucceeds(setDoc(doc(owner, 'voice/config'), { singerLockAt: null }, { merge: true })));
 await t('with no lock date, a singer can change their details', assertSucceeds(form({ song: 'Toes' })));

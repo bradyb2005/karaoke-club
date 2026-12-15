@@ -3731,7 +3731,7 @@ function renderSingerForm() {
     ${sq('about', 'Please tell us something (or things) about yourself that we can use to introduce you.', `<textarea name="about" rows="5" maxlength="2000">${esc(v.about || '')}</textarea>`,
       { req: true, hint: 'We may pick only some of your response to use for your introduction. Some ideas: your singing experience, what you\'re studying, a random fun fact, why you want to win. Please also include why you chose your song!' })}
     ${sq('photos', 'Please upload a photo of yourself that we can use for your introduction.', '<div id="sPhotos" class="s-photos"></div>',
-      { req: true, hint: 'Your face should be in frame, have your body from your head to your chest in frame, and have decent lighting. Please do not crop the image you submit. Also, the higher resolution the image is, the better. If we deem the photo not appropriate, we will email and ask for a different one. One photo; it saves as soon as you pick it. To change it, remove it and add a new one.' })}
+      { req: true, hint: 'Your face should be in frame, have your body from your head to your chest in frame, and have decent lighting. Please do not crop the image you submit. Also, the higher resolution the image is, the better. If we deem the photo not appropriate, we will email and ask for a different one. One photo: after you pick it, move and scale it so your face fills the circle. That’s your profile picture, and we keep the whole photo too. It saves as soon as you press Save. To change it, remove it and add a new one.' })}
     ${cap ? '' : sq('timing', "What's your preference on when you perform?", radios('timing', SQ.timing, v.timing, true), { req: true })}
     ${sq('instagram', "What's your Instagram?", `<div class="ig-box"><span class="ig-at">@</span>${text('instagram', { max: 31, ph: 'yourname' })}</div><p class="ig-status" id="igStatus" role="status"></p>`,
       { hint: 'We will use this to <b>tag you in a post with our event order</b> before the event starts. This is not required if you don\'t want to share.' })}
@@ -4036,11 +4036,16 @@ document.body.append(sPhotoInput);
 sPhotoInput.addEventListener('change', async () => {
   const file = sPhotoInput.files[0];
   if (!file || !sPhotoFor || !(myPid() || previewing())) return;
-  sPhotoBusy = true; drawMyPhotos();
   try {
+    // They frame their profile picture (the circle on the big screen and the voting page); the whole photo is kept too
+    const crop = await cropImage(file, { aspect: 1, round: true, title: 'Your profile picture' });
+    if (!crop) return;
+    sPhotoBusy = true; drawMyPhotos();
     const data = await shrinkPhoto(file);
     if (previewing()) { myPhotos[sPhotoFor] = data; sPhotoBusy = false; return drawMyPhotos(); }
     await fs.setDoc(fs.doc(db, 'voiceSingerPhotos', `${myPid()}-${sPhotoFor}`), { data, updatedAt: fs.serverTimestamp() });
+    // If this can't save (say, the rules that allow it aren't published yet), the host can still set it from the whole photo
+    await fs.setDoc(fs.doc(db, 'voicePhotos', myPid()), { data: crop, updatedAt: fs.serverTimestamp() }).catch((e) => console.warn("Couldn't set the profile picture", e));
     singerChanged(['photos']);
     $('sform').querySelector('[data-q="photos"]')?.classList.remove('bad');
   } catch (err) {
