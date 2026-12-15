@@ -5020,7 +5020,7 @@ const onCycle = () => SCREEN && !live.current && !onBreak() && !inFinale() && !o
 function cycleFoot() {
   const sm = showMs();
   if (!sm) return `<div class="slide-foot">${followFoot()}</div>`;
-  return `<div class="slide-foot cd-foot"><span class="cd-text">${sm > Date.now() ? 'Show starts in: <b class="cd-time" data-show-cd></b>' : 'Show is starting shortly!'}</span></div>`;
+  return `<div class="slide-foot cd-foot"><span class="cd-text">${sm > Date.now() ? `${beforeDoors() ? 'Doors open in' : 'Show starts in'}: <b class="cd-time" data-show-cd data-to="${cdTo()}"></b>` : 'Show is starting shortly!'}</span></div>`;
 }
 const circleGrid = L.circleGrid;
 function cycleSlide(id, footer) {
@@ -5029,7 +5029,7 @@ function cycleSlide(id, footer) {
     const sm = showMs();
     // The countdown looks just like the one along the bottom of the other slides, and like it turns into "Starting shortly!"
     const cd = !!sm;
-    const line = cd ? `<span class="cd-text">${sm > Date.now() ? 'Starts in: <b class="cd-time" data-show-cd></b>' : 'Starting shortly!'}</span>`
+    const line = cd ? `<span class="cd-text">${sm > Date.now() ? `${beforeDoors() ? 'Doors open in' : 'Starts in'}: <b class="cd-time" data-show-cd data-to="${cdTo()}"></b>` : 'Starting shortly!'}</span>`
       : config.joinOpen ? 'Scan to check in and vote for your favourite singers.' : upNextText();
     return `<div class="screen-center"><p class="presents presents-logo"><img src="img/kc-logo-wide-red.png" alt="SUO Karaoke Club"><span>presents…</span></p><h1 class="screen-logo"><img src="img/voice-ubco-2027-logo.png" alt="The Voice UBCO 2027"></h1>
       ${line ? `<p class="lede${cd ? ' cd-line' : ''}">${line}</p>` : ''}</div>`;
@@ -5538,6 +5538,12 @@ const showMs = () => config.showAt?.toMillis?.() ?? null;
 const showStarted = () => !!live.current || (live.opened || []).length > 0;
 const localInputValue = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
 const untilText = (ms) => L.untilText(ms, Date.now());
+// Doors open half an hour before the show. Before then the countdowns count to the doors ("Doors open in"),
+// then to the show. cdTo: the time a countdown counts to (data-to on its [data-show-cd])
+const doorsMs = () => (showMs() ? showMs() - 30 * 60000 : 0);
+const beforeDoors = () => !!showMs() && Date.now() < doorsMs();
+const cdTo = () => (beforeDoors() ? doorsMs() : showMs());
+const cdSpan = (cls) => `<span class="${cls}" data-show-cd data-to="${cdTo()}">${untilText(cdTo())}</span>`;
 // "tonight", "tomorrow night", or "on Fri, Dec 18"
 function showDayWord() {
   const ms = showMs();
@@ -5552,7 +5558,7 @@ const showWhenText = () => { const ms = showMs(); return ms ? new Date(ms).toLoc
 function waitingHeadline(voted) {
   if (voted || showStarted()) return 'Next singer coming up';
   const ms = showMs();
-  if (ms && ms > Date.now()) return `The show starts in <span class="show-cd" data-show-cd>${untilText(ms)}</span>`;
+  if (ms && ms > Date.now()) return `${beforeDoors() ? 'Doors open in' : 'The show starts in'} ${cdSpan('show-cd')}`;
   if (ms) return 'The show will be starting shortly!';
   return "The show hasn't started yet";
 }
@@ -5592,7 +5598,7 @@ function posterWhen() {
 function posterCountdown(always) {
   const ms = showMs();
   if (showStarted()) return '<div class="welcome-cd"><p class="wcd-head">The show is on now! 🎤</p></div>';
-  if (ms && ms > Date.now()) return `<div class="welcome-cd"><p class="wcd-head">The show starts in <span class="show-cd" data-show-cd>${untilText(ms)}</span></p></div>`;
+  if (ms && ms > Date.now()) return `<div class="welcome-cd"><p class="wcd-head">${beforeDoors() ? 'Doors open in' : 'The show starts in'} ${cdSpan('show-cd')}</p></div>`;
   if (ms) return '<div class="welcome-cd"><p class="wcd-head">The show will be starting shortly!</p></div>';
   return always ? `<div class="welcome-cd"><p class="wcd-head">${waitingHeadline(false)}</p></div>` : '';
 }
@@ -5619,13 +5625,13 @@ const posterHtml = (always = false, extra = '', artOnly = false) => `<div class=
   </div></div>`;
 // setHtml-style, but the countdown's numbers are left to the ticker so the poster isn't redrawn every second
 function drawPoster(el, html) {
-  const key = html.replace(/data-show-cd>[^<]*/, '');
+  const key = html.replace(/(data-show-cd[^>]*>)[^<]*/g, '$1');
   if (el._poster !== key) { el._poster = key; el.innerHTML = html; }
 }
 // The sign-in button (wired up once, at load) moves into the poster's details; it steps out while the poster redraws
 function drawWelcomeCountdown() {
   const el = $('welcomePoster'), btn = $('signIn'), html = posterHtml(false, '<div class="poster-slot"></div>', !!config.feedbackOpen); // after the show: the logos and Sign in
-  if (el._poster === html.replace(/data-show-cd>[^<]*/, '')) return;
+  if (el._poster === html.replace(/(data-show-cd[^>]*>)[^<]*/g, '$1')) return;
   el.after(btn);
   drawPoster(el, html);
   el.querySelector('.poster-slot').append(btn);
@@ -5868,8 +5874,12 @@ function tick() {
   const sm = showMs(), cds = document.querySelectorAll('[data-show-cd]');
   if (sm) for (const el of document.querySelectorAll('[data-show-words]')) { if (sm <= Date.now()) scheduleRender(); else el.textContent = L.untilWords(sm, Date.now()); }
   if (sm && cds.length) {
-    if (sm <= Date.now()) scheduleRender(); // "starting shortly"
-    else for (const el of cds) el.textContent = untilText(sm);
+    // Each counts to its own time (the doors, then the show); once it's reached, a redraw moves it on
+    for (const el of cds) {
+      const to = Number(el.dataset.to) || sm;
+      if (to <= Date.now()) { scheduleRender(); break; }
+      el.textContent = untilText(to);
+    }
   }
   if (live.phase === 'voting' && live.endsAt && secondsLeft() === 0) {
     // The host's control page closes voting when the timer runs out
