@@ -5929,11 +5929,14 @@ function signIn() {
   });
 }
 
+let usingCopy = false; // this device keeps a copy of the show data (see keepCopy)
 let role = null;
 function listenForRole() {
   const next = !user ? null : isOwner() ? 'owner' : isJudge() ? 'judge' : singerDoc === undefined || judgeDoc === undefined ? 'pending' : isSinger() ? `singer:${singerDoc.pid}` : 'audience';
   if (next === role) return;
   role = next;
+  // A host's device never uses the saved copy (see keepCopy): remember it, and start again without the copy
+  if (role === 'owner' && !SCREEN && !localStorage.getItem('voice-host')) { localStorage.setItem('voice-host', '1'); if (usingCopy) { location.reload(); return; } }
   stops.forEach((s) => s());
   stops = [];
   audience = []; votes = []; jscores = []; tvotes = []; feedback = []; fbDone = undefined; fbExpanded = false; myTb = {}; tbState = null; secret = null; myJoin = undefined; myVotes = {}; myScores = {};
@@ -6035,7 +6038,13 @@ function listenForRole() {
   authApi = auth;
   const app = initializeApp(firebaseConfig);
   fbApp = app;
-  db = fs.getFirestore(app);
+  // Phones keep a copy of the show data, so a reload draws straight away from it and updates a moment later. Not the
+  // big screen or a host's device (they act on what they see, e.g. closing voting when time's up, so never on an old
+  // copy), and not in local tests.
+  const keepCopy = usingCopy = !SCREEN && !params.has('emulator') && !localStorage.getItem('voice-host');
+  try {
+    db = keepCopy ? fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }) : fs.getFirestore(app);
+  } catch { db = fs.getFirestore(app); usingCopy = false; }
   authObj = auth.getAuth(app);
   // Local testing against the Firebase emulators: add ?emulator to the URL
   if (params.has('emulator')) {
