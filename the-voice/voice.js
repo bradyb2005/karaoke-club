@@ -996,7 +996,7 @@ function renderLive() {
     if (box._focus !== orderFocus && box.offsetParent) { // (only once it's on screen: a hidden tab has no positions)
       box._focus = orderFocus;
       const at = box.querySelector(':scope > li.now') || box.querySelector(':scope > li:not(.done)');
-      box.scrollTop = at && box.querySelector(':scope > li.done') ? at.offsetTop - 4 : 0;
+      scrollListTo(box, at && box.querySelector(':scope > li.done') ? at : null, 4);
     }
   }
 }
@@ -4426,6 +4426,16 @@ function drawSingerResult(pid, res) {
   el.hidden = false;
 }
 const myCaptainOf = (pid) => performers().find((p) => p.id === pid)?.captain || '';
+// Scroll a list so `at` sits at its top. Near the end of the list there isn't enough below it for that, so the list
+// gets just enough empty space at the bottom (and none otherwise).
+function scrollListTo(box, at, gap = 0) {
+  box.style.paddingBottom = '';
+  if (!at) { box.scrollTop = 0; return; }
+  const base = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+  const short = box.clientHeight - (box.scrollHeight - at.offsetTop + gap);
+  if (short > 0) box.style.paddingBottom = `${base + short}px`;
+  box.scrollTop = at.offsetTop - gap;
+}
 // ---- the published show order (Show order tab → Published): singers, the audience and judges see it any time
 const orderPublished = () => !!config.showOrder?.published;
 // Audience and judges: Live (Scoring for judges) / Show Order tabs, while it's published. True when Show Order is open.
@@ -4494,7 +4504,7 @@ function drawShowOrder(open) {
   // Opening it during the show: straight to whoever's on stage (else the next one up)
   if (opening) {
     const at = box.querySelector('.po-act.now') || box.querySelector('.po-act:not(.done)');
-    box.scrollTop = at && box.querySelector('.po-act.done') ? at.offsetTop - 8 : 0;
+    scrollListTo(box, at && box.querySelector('.po-act.done') ? at : null, 8);
   }
 }
 // The host's "View as" singer: that singer's photo, so their Details & Rules tab shows it
