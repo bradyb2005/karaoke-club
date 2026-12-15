@@ -571,7 +571,7 @@ body.screen-mode { overflow: hidden; }
 /* Welcome page fits in the window without scrolling: the big logo takes whatever height the rest leaves
    (the logo is about as tall as it is wide), and the rest tightens up on short windows */
 #welcome .hero { padding-top: 0; padding-bottom: 8px; margin-top: -18px; }
-#welcome .hero-logo img { width: min(460px, 62vw); margin: -2.2% auto -1%; }
+#welcome .hero-logo img, .poster .hero-logo img { width: min(460px, 62vw); margin: -2.2% auto -1%; } /* the poster logo is the same size signed in or out */
 #welcome .lede { max-width: 62ch; margin-bottom: 18px; }
 #welcome .eyebrow { margin-bottom: 6px; }
 #welcome .hero .hint { margin-bottom: 0; }
@@ -610,7 +610,7 @@ body.screen-mode { overflow: hidden; }
   .poster-main, .poster-art, .poster-art .partners { display: contents; }
   .poster .presents-logo { grid-column: 2; grid-row: 1; justify-self: center; }
   /* bigger circles that still take only 92px of the row, so nothing else moves */
-  .poster-art .partner { grid-column: 1; width: 124px; margin-left: -32px; }
+  .poster-art .partner { grid-column: 1; width: 124px; margin-right: -32px; } /* reaches into the gap toward the logo */
   .poster-art .pl .partner:nth-child(1) { grid-row: 2; }
   .poster-art .pl .partner:nth-child(2) { grid-row: 3; }
   .poster-art .pr .partner { grid-row: 4; }
@@ -630,7 +630,7 @@ body.screen-mode { overflow: hidden; }
 .poster-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
 .welcome-cd { margin: 24px auto 24px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
-#waitRoom:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; }
+#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
 /* Phones: the partner circles stay either side of the logo (two left, one right), just smaller */
 @media (max-width: 640px) {
