@@ -90,7 +90,7 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   await host.click('button[data-act=mode-show]'); await sleep(800);
   await host.click('button[data-act=finale]'); await sleep(1000);
   check(/Results finale/.test(await host.textContent('#liveNow')), 'the finale can be practised with test data');
-  await host.click('button[data-act=preshow]'); await sleep(600);
+  await host.click('button[data-act=mode-preshow]'); await sleep(600);
 
   await host.click('button[data-tab=setup]'); await sleep(500);
   await host.screenshot({ path: `${OUT}/td-02-setup.png`, fullPage: true });

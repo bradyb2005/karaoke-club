@@ -123,7 +123,7 @@ const ids = NAMES.map((_, i) => `p${String(i + 1).padStart(2, '0')}`);
   check(/thank you for attending/i.test(await txt()), 'ends on the thank-you slide');
   check(!(await host.$('button[data-act=fin-next]')), 'nothing left to reveal');
   check(!/\d\.\d|\b10\b/.test((await txt()).replace(/2027/g, '')), 'no scores on the big screen');
-  await host.click('button[data-act=preshow]'); await sleep(1200);
+  await host.click('button[data-act=mode-preshow]'); await sleep(1200);
   check(!(await screen.textContent('#screen')).includes('Thank you for attending'), 'ending the finale goes back to the title page');
   await env.cleanup();
   await browser.close();

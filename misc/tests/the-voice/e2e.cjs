@@ -273,8 +273,8 @@ async function checkSoon(cond, msg, ms = 4000) {
   await host.screenshot({ path: `${OUT}/19-host-intermission.png` });
   await host.click('button[data-act=sound]');
   await checkSoon(async () => (await screen.evaluate(() => window.__plays.length)) === 2, async () => '"Play sound again" plays it again', 4500);
-  await host.click('button[data-act=more-break]');
-  await checkSoon(async () => (await screen.textContent('#screen')).includes('about 11 minutes'), async () => '+1 minute adds a minute', 4000);
+  await host.fill('#setBreakLeft', '11:00'); await host.click('button[data-act=set-break-left]');
+  await checkSoon(async () => (await screen.textContent('#screen')).includes('about 11 minutes'), async () => 'setting the time left to 11:00 changes the break on the big screen', 4000);
   await host.click('button[data-act=start]');
   await checkSoon(async () => (await screen.textContent('#screen')).includes('Performance #3:'), async () => 'next singer ends the intermission', 4000);
   check((await screen.evaluate(() => window.__plays.length)) === 2, 'no sound when the show resumes');

@@ -128,7 +128,7 @@ const check = (cond, msg) => { console.log(cond ? 'PASS' : 'FAIL', msg); if (!co
   const [head, foot] = await screen.evaluate(() => window.__names.at(-1));
   check(head === 'jin-head' && foot === 'jin-foot', `heading and footer are held out of the fade (${head}, ${foot})`);
   await screen.screenshot({ path: `${OUT}/t-6c-judge2.png` });
-  t = await step('6d-judge-back', () => host.click('button[data-act=judges-back]'));
+  t = await step('6d-judge-back', () => host.click('button[data-act=intro-back]'));
   check(t.length === 1 && t[0].includes('vt-judges'), 'going back a judge is steady too');
   t = await step('7-finale', () => host.click('button[data-act=finale]'));
   check(t.length === 1 && t[0].includes('vt-snap'), 'the finale snaps in');
