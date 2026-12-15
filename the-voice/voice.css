@@ -1834,6 +1834,9 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
   border-bottom: 1px solid rgba(255, 255, 255, .06); }
 @media (max-width: 680px) { .wrap > nav { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; } }
 .wrap > nav + * { margin-top: 14px; }
-/* Room in the top bar for "Current Version" under the links, so it sits inside the bar instead of hanging below it */
-.wrap > nav { padding-bottom: 30px; }
-.wrap > nav .page-version { top: calc(100% + 2px); line-height: 1.2; }
+/* "Current Version" is its own line under the links (in the flow, not hanging below), so the bar is just as tall as
+   what's in it; the logo fills that height */
+.wrap > nav { padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: 10px; }
+.wrap > nav .page-version { position: static; flex-basis: 100%; text-align: right; line-height: 1.2; margin-top: -6px; }
+.wrap > nav .brand .title-logo img { height: 92px; margin: -16px 0 -16px -6px; }
+@media (max-width: 600px) { .wrap > nav .brand .title-logo img { height: 70px; margin: -10px 0 -10px -6px; } }
