@@ -547,8 +547,8 @@ body.screen-mode { overflow: hidden; }
 
 /* ---------- audience: remove / block */
 .row-actions { display: inline-flex; gap: 6px; }
-.blocked { margin-top: 18px; }
-.blocked h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.blocked, .perf-voters { margin-top: 18px; }
+.perf-voters h4, .blocked h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 .screen-center.signin .screen-logo img { height: 52vh; }
 .screen-center.signin .big-btn { margin-top: 2vh; }
 /* The browser lines text up with the bottom of the image, not the margin, so drop each logo by the glow under its letters

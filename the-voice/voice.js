@@ -1232,6 +1232,7 @@ function renderAudience() {
           </span>` : ''}
         </span>${audOpen.has(a.id) ? audVotes(a.id) : ''}
       </li>`).join('')}</ul>` : `<p class="hint">${audience.length ? 'Nobody matches.' : 'Nobody has checked in yet.'}</p>`}
+    ${performerVoters(voteCount)}
     ${blockedList()}`;
   if (!$('audTop')) {
     $('tab-audience').innerHTML = `<div id="audTop"></div><article class="card">
@@ -1245,6 +1246,22 @@ function renderAudience() {
   setHtml($('audBody'), body);
 }
 
+// Performers vote on the other singers from their own sign-in (and those votes count in the audience average):
+// listed like the audience, in running order (or by average), with the same vote list
+function performerVoters(voteCount) {
+  const rows = performers().map((p, i) => ({ p, n: i + 1, d: singerDetails[p.id] })).filter((r) => r.d?.uid)
+    .map((r) => ({ ...r, id: r.d.uid, name: r.p.name || `${r.d.first || ''} ${r.d.last || ''}`.trim() || 'A singer', email: r.d.loginEmail || r.d.email || '' }))
+    .filter((r) => !audFilter || `${r.name} ${r.email}`.toLowerCase().includes(audFilter));
+  if (!rows.length) return '';
+  const byAvg = (dir) => (a, b) => (audAvg(a.id) == null) - (audAvg(b.id) == null) || dir * ((audAvg(a.id) ?? 0) - (audAvg(b.id) ?? 0)); // no votes go last
+  if (audSort === 'avg-desc') rows.sort(byAvg(-1)); else if (audSort === 'avg-asc') rows.sort(byAvg(1));
+  return `<div class="perf-voters"><h4>Performers (${rows.length})</h4><ul class="people aud-people">${rows.map((r) => { const avg = audAvg(r.id), n = voteCount(r.id); return `<li>
+      <span class="join-no muted small" title="Their place in the running order">${r.n}</span>
+      <span class="who-name"><b>${esc(r.name)}</b><span class="muted small aud-email">${esc(r.email)}</span></span>
+      <span class="aud-avg" title="Their average vote">${avg == null ? '<span class="muted">–</span>' : L.fmt(avg)}</span>
+      <button class="btn sm ghost" data-votes="${esc(r.id)}" aria-expanded="${audOpen.has(r.id)}">${n} vote${n === 1 ? '' : 's'} ${audOpen.has(r.id) ? '▴' : '▾'}</button>
+      ${audOpen.has(r.id) ? audVotes(r.id) : ''}</li>`; }).join('')}</ul></div>`;
+}
 // Host: one audience member's votes and comments, in running order, with their average
 const audOpen = new Set();
 function audVotes(uid) {
