@@ -5615,6 +5615,7 @@ function posterWhen() {
 // Counts down until the start time, then "starting shortly", then "on now"; with no start time set, only where asked
 function posterCountdown(always) {
   const ms = showMs();
+  if (liveSection() === 'intro') return '<div class="welcome-cd"><p class="wcd-head">Show has started! 🎤</p></div>'; // the host's on the show intro
   if (showStarted()) return '<div class="welcome-cd"><p class="wcd-head">The show is on now! 🎤</p></div>';
   if (ms && ms > Date.now()) return `<div class="welcome-cd"><p class="wcd-head">${beforeDoors() ? 'Doors open in' : 'The show starts in'} ${cdSpan('show-cd')}</p></div>`;
   if (ms) return '<div class="welcome-cd"><p class="wcd-head">The show will be starting shortly!</p></div>';
