@@ -1661,7 +1661,7 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 /* fitTiebreak() shrinks it (--tb-fit) until it's clear of the corner logo and the check-in code */
 .tb-acts { display: flex; align-items: center; justify-content: center; gap: 5vh; flex-wrap: wrap; }
 .tb-act { display: flex; flex-direction: column; align-items: center; gap: 2vh; }
-.tb-act .slide-photo { width: 34vh; height: 34vh; }
+.tb-act .slide-photo { width: calc(34vh * var(--tb-ph, 1)); height: calc(34vh * var(--tb-ph, 1)); } /* --tb-ph: fitTiebreak() */
 .tb-act b { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 5vh; color: #fff; }
 .tb-vs { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 6vh; color: var(--gold); }
 
@@ -1754,5 +1754,6 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .screen-center.tiebreak { gap: 3vh; }
 .screen-center.tiebreak .slide-call { margin-bottom: 0; }
 .np-on .screen-center.tiebreak { padding-bottom: 14vh; }
-.np-on .tb-act .slide-photo { width: 30vh; height: 30vh; }
+.np-on .tb-act .slide-photo { width: calc(30vh * var(--tb-ph, 1)); height: calc(30vh * var(--tb-ph, 1)); }
+.tb-act .slide-photo span { font-size: calc(16vh * var(--tb-ph, 1)); }
 .tiebreak .slide-vote { flex-direction: column; gap: 1.2vh; }

@@ -4597,20 +4597,23 @@ if (SCREEN) {
   addEventListener('resize', fitSlide);
   document.fonts?.ready.then(fitSlide);
 }
-// The tiebreaker's "We have a tie!" shrinks until it's clear of the corner logo and the check-in code beside it
+// The tiebreaker slide, kept clear of the corner logo and the check-in code: if the "Who was better?" line (it runs the
+// width of the screen) would sit under them, the photos get smaller so everything moves down; then "We have a tie!"
+// shrinks until it fits between them
 function fitTiebreak() {
-  const t = document.querySelector('#screen .tb-title');
+  const box = document.querySelector('#screen .screen-center.tiebreak'), t = box?.querySelector('.tb-title');
   if (!t) return;
-  const blockers = [...document.querySelectorAll('#screen .screen-top, #screen .join-box.corner')].filter((b) => b.offsetWidth);
-  const range = document.createRange();
-  range.selectNodeContents(t);
+  const blockers = [...document.querySelectorAll('#screen .screen-top, #screen .join-box.corner')].filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect());
   const pad = innerWidth * 0.015;
-  const hits = () => { const r = range.getBoundingClientRect();
-    return blockers.some((b) => { const q = b.getBoundingClientRect();
-      return r.left < q.right + pad && r.right > q.left - pad && r.top < q.bottom && r.bottom > q.top; }); };
-  let fit = 1;
+  const rectOf = (node) => { const r = document.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect(); };
+  const hits = (node) => { const r = rectOf(node);
+    return blockers.some((q) => r.left < q.right + pad && r.right > q.left - pad && r.top < q.bottom && r.bottom > q.top); };
+  const call = box.querySelector('.slide-call');
+  let ph = 1, fit = 1;
+  box.style.setProperty('--tb-ph', ph);
   t.style.setProperty('--tb-fit', fit);
-  while (hits() && fit > 0.45) { fit -= 0.03; t.style.setProperty('--tb-fit', fit.toFixed(2)); }
+  while (call && hits(call) && ph > 0.6) { ph -= 0.04; box.style.setProperty('--tb-ph', ph.toFixed(2)); }
+  while (hits(t) && fit > 0.45) { fit -= 0.03; t.style.setProperty('--tb-fit', fit.toFixed(2)); }
 }
 if (SCREEN) {
   addEventListener('resize', fitTiebreak);
@@ -5221,7 +5224,7 @@ function showNowPlaying() {
   const skipping = !!np?.skipping || Date.now() < npSkipUntil;
   el.classList.toggle('fading', on && (cel ? !!winnerFade : !!np?.fading && !fadingIn && !skipping));
   el.classList.toggle('fading-in', on && fadingIn);
-  document.body.classList.toggle('np-on', on);
+  if (document.body.classList.contains('np-on') !== on) { document.body.classList.toggle('np-on', on); fitTiebreak(); }
   const id = cur?.id ? `${cur.id}|${cur.title}|${cur.art}` : '';
   if (id && el.dataset.id !== id) {
     el.dataset.id = id;
@@ -5240,7 +5243,9 @@ function npSize() {
   // It reshapes together with the slide change (the card has its own live layer then); in the finale, strip → big waits for the new slide
   const mode = () => (el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '');
   if (!el || (npHold && !el._compact) || mode() === el._compact) return;
-  if (el._morph && el._morphTo === el._compact) return; // already on its way there (the slide's redraw asks again)
+  // Already on its way there (the slide's redraw asks again). Only while that change is really still running: one that was
+  // cut short (say, the tab was hidden) mustn't leave the card stuck at its old size.
+  if (el._morphTo === el._compact && el._morph?.some((a) => a.playState === 'running' || a.playState === 'pending')) return;
   el._morphTo = el._compact;
   const swap = () => { el.classList.toggle('compact', el._compact === 'compact'); el.classList.toggle('wide', el._compact === 'wide'); npMarquee(el); npFit(el); };
   el._morph?.forEach((a) => a.cancel());
