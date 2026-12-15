@@ -715,7 +715,11 @@ body.screen-mode { overflow: hidden; }
 .vt-swap::view-transition-new(stage), .vt-phase::view-transition-new(stage) { animation: vt-in .45s .1s cubic-bezier(.22, .8, .24, 1) both; }
 ::view-transition-old(host-now) { animation-duration: .2s; }
 ::view-transition-new(host-now) { animation-duration: .3s; }
-::view-transition-group(host-now), ::view-transition-group(stage) { animation-duration: .4s; }
+::view-transition-group(host-now) { animation-duration: .4s; }
+/* The audience/singer card doesn't slide or stretch between cards of different sizes (e.g. the tiebreak to "Next up"):
+   it stays where it is, top-aligned, and the old card fades out as the new one fades in */
+::view-transition-group(stage) { animation: none; }
+::view-transition-old(stage), ::view-transition-new(stage) { height: auto; object-fit: none; object-position: top; }
 @keyframes vt-out { to { opacity: 0; transform: scale(.96); filter: blur(8px); } }
 @keyframes vt-in { from { opacity: 0; transform: scale(1.04); filter: blur(8px); } }
 /* Stretching old and new views to the same box keeps them from distorting when the layer changes size */
