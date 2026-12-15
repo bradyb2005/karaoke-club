@@ -3527,6 +3527,13 @@ $('stage').addEventListener('click', async (e) => {
   if (!b || !live.current || live.current === myActId()) return;
   const score = Number(b.dataset.vote);
   const pid = live.current;
+  // Down to "Leave a comment" (it shows once they've voted), unless it's already all on screen
+  setTimeout(() => {
+    const box = $('voteComment');
+    if (!box || box.hidden) return;
+    const r = box.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, 120);
   if (viewRole() && !viewUid()) { previewVotes[pid] = score; return renderAudienceStage(); } // just looking: nothing saved
   const uid = viewUid() || user.uid;
   pendingVote = { pid, score };
