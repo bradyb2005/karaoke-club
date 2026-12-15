@@ -78,12 +78,13 @@ class Music:
     def __init__(self):
         self.art_id, self.art, self.art_type = None, b'', 'image/jpeg'
         self.fading = False
+        self.skipping = False  # a skip's quick fade: the big screen keeps the Now playing card up
         self._lock = threading.Lock()
 
     def now(self):
         # While fading, don't interrupt Music with questions (it makes the fade stutter)
         if self.fading and getattr(self, 'last', None):
-            return {**self.last, 'fading': True}
+            return {**self.last, 'fading': True, 'skipping': self.skipping}
         with self._lock:
             self.last = self.read_now()
             return self.last
@@ -205,7 +206,7 @@ if (!(out && m.playerState() !== 'playing')) {{
         # A 1-second fade out, then the next song plays at the volume it was at before the fade
         if self.fading:
             return
-        self.fading = True
+        self.fading = self.skipping = True
         try:
             osa_js(f"""
 const m = Application('Music');
@@ -224,7 +225,7 @@ if (m.playerState() === 'playing') {{
   m.nextTrack();
 }}""")
         finally:
-            self.fading = False
+            self.fading = self.skipping = False
 
 
 class FakeMusic(Music):

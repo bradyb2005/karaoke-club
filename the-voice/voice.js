@@ -5084,6 +5084,7 @@ const HELPER = params.get('helper') || 'http://127.0.0.1:47613';
 const FADE_SECONDS = 3;
 let np = null, npSent = '', npSentAt = 0, lastMusicAt, npBusy = false;
 let npFadeInUntil = 0; // while a fade-in runs, the helper still reports the song as paused: show the card anyway
+let npSkipUntil = 0; // a skip's quick fade isn't a fade out: the card stays up and just changes song (older helpers don't say it's a skip)
 function showNowPlaying() {
   let el = $('nowPlaying');
   if (!el) {
@@ -5107,7 +5108,8 @@ function showNowPlaying() {
   el.classList.toggle('top', soon || !!cel); // the celebration card sits in the top left, clear of the thank-you
   npSize();
   const fadingIn = Date.now() < npFadeInUntil;
-  el.classList.toggle('fading', on && (cel ? !!winnerFade : !!np?.fading && !fadingIn));
+  const skipping = !!np?.skipping || Date.now() < npSkipUntil;
+  el.classList.toggle('fading', on && (cel ? !!winnerFade : !!np?.fading && !fadingIn && !skipping));
   el.classList.toggle('fading-in', on && fadingIn);
   document.body.classList.toggle('np-on', on);
   const id = cur?.id ? `${cur.id}|${cur.title}|${cur.art}` : '';
@@ -5241,6 +5243,7 @@ function maybeMusicCmd() {
     npFadeInUntil = Date.now() + (c.seconds || FADE_SECONDS) * 1000 + 4000;
     if (np?.title) { np = { ...np, playing: true }; showNowPlaying(); }
   }
+  if (c.cmd === 'next') npSkipUntil = Date.now() + 3000;
   fetch(`${HELPER}/${['fade-in', 'next'].includes(c.cmd) ? c.cmd : 'fade-out'}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ seconds: c.seconds || FADE_SECONDS }) })
     .then(() => setTimeout(pollNowPlaying, 250)).catch(() => {});
 }
