@@ -441,15 +441,28 @@ async function addTestTiebreakPicks() {
     { tb: tb.id, uid: a.id, pid: tb.pids[Math.floor(Math.random() * tb.pids.length)], at: fs.serverTimestamp() }));
   await b.commit().catch(fail("Couldn't add the test picks"));
 }
-// The host's flag for ties in the top 10 (Results tab, and the Live tab between singers)
-function tieCard() {
+// The host's flag for ties in the top 10 (Results tab, and the Live tab between singers).
+// On the Live tab a decided tiebreaker shows for 2 minutes after its voting closed, then goes (it stays on the Results tab).
+const TB_DONE_LIVE_MS = 120000;
+let tbDoneTimer = null;
+function tbDoneOnLive(g) {
+  const tb = live.tiebreak, at = tb?.closedAt?.toMillis?.();
+  if (!at || tb.open || !L.sameSet(tb.pids, g)) return false;
+  const left = at + TB_DONE_LIVE_MS - Date.now();
+  if (left <= 0) return false;
+  clearTimeout(tbDoneTimer);
+  tbDoneTimer = setTimeout(scheduleRender, left + 50);
+  return true;
+}
+function tieCard(onLive = false) {
   const ties = L.topTies(rawRanking());
   if (!ties.length) return '';
   const tbs = secret?.tiebreaks || [], busy = live.phase === 'voting' || onTiebreak();
   const open = new Set(tiesToSettle().map((g) => g.join('|')));
-  return `<div class="tie-card">${ties.map((g) => {
+  const items = ties.map((g) => {
     const names = g.map((pid) => `<b>${esc(finaleName(pid))}</b>`).join(' and '), final = fmt(scoreFor(g[0]).final);
     if (!open.has(g.join('|'))) {
+      if (onLive && !tbDoneOnLive(g)) return '';
       const { c, order } = tbResult(g), nm = (pid) => `<b>${esc(finaleName(pid))}</b>`;
       return `<div class="tb-done"><span class="tb-done-k">⚖️ Tiebreaker decided</span>
         <p class="tb-done-main">${order.length === 2 ? `${nm(order[0])} goes ahead of ${nm(order[1])}` : `${order.map(nm).join(', then ')}`}</p>
@@ -458,7 +471,8 @@ function tieCard() {
     const ran = tbs.some((t) => L.sameSet(t.pids, g));
     return `<p>⚠️ Exact tie in the top 10 (${final}): ${names}.${ran ? ' The tiebreaker vote was tied too.' : ''}
       <button class="btn sm" data-tb-start="${esc(g.join(','))}"${busy ? ` disabled title="${onTiebreak() ? 'A tiebreaker is on now' : 'Close voting first'}"` : ''}>⚖️ ${ran ? 'Run another' : 'Open a'} tiebreaker vote</button>${busy ? '' : tbTimerPick()}</p>`;
-  }).join('')}</div>`;
+  }).join('');
+  return items ? `<div class="tie-card">${items}</div>` : '';
 }
 // A settled tie: its newest tiebreaker's counts and the order it decided (most votes first)
 function tbResult(g) {
@@ -873,7 +887,7 @@ function renderLive() {
   } else if (phase === 'closed') {
     controls = `<button class="btn" data-act="open">Reopen voting</button>${timerPick()}<button class="btn ghost" data-act="performing" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
   }
-  if (showSec && !onTiebreak() && !onBreak() && (!cur || phase === 'closed')) controls += tieCard();
+  if (showSec && !onTiebreak() && !onBreak() && (!cur || phase === 'closed')) controls += tieCard(true);
   // An intermission from the Show order tab after this act (or the last one, once the stage is cleared)
   const dueId = cur ? cur.id : !onBreak() && !inFinale() ? (live.opened || []).at(-1) : null;
   const dueMins = showSec && dueId && secret?.breakTaken !== dueId ? Number(config.showOrder?.breaks?.[dueId]) || 0 : 0;
@@ -1019,7 +1033,7 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'fb-toggle') setConfig({ feedbackOpen: !config.feedbackOpen });
   else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
   else if (act === 'tb-close' || act === 'tb-open') {
-    if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open' }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
+    if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open', closedAt: act === 'tb-open' ? null : fs.Timestamp.now() }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
   }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in' || act === 'music-next') setLive({ musicCmd: { cmd: ({ 'music-out': 'fade-out', 'music-in': 'fade-in', 'music-next': 'next' })[act], seconds: act === 'music-next' ? 1 : FADE_SECONDS, at: fs.Timestamp.now() } });
@@ -5614,7 +5628,7 @@ function tick() {
     for (const b of document.querySelectorAll('button[data-vote]')) b.disabled = true;
   }
   if (onTiebreak() && live.tiebreak.open && live.endsAt && secondsLeft() === 0) { // the tiebreaker's timer ran out
-    if (isOwner() && !SCREEN && !closing) { closing = true; setLive({ tiebreak: { ...live.tiebreak, open: false }, endsAt: null }).finally(() => { closing = false; }); }
+    if (isOwner() && !SCREEN && !closing) { closing = true; setLive({ tiebreak: { ...live.tiebreak, open: false, closedAt: fs.Timestamp.now() }, endsAt: null }).finally(() => { closing = false; }); }
     for (const b of document.querySelectorAll('button[data-tb-pick]')) b.disabled = true;
   }
 }
