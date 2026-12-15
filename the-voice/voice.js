@@ -941,7 +941,8 @@ function renderLive() {
       <div class="now-head">${modeSeg}
         ${pre ? '' : `<span class="phase phase-${phase}">${cur || onBreak() || inFinale() || onTiebreak() || onSingers() || onPrizes() || onJudges() || onBetween() || onScan() ? PHASE_LABEL[phase] : 'Stage empty'}</span>`}${config.testData ? '<span class="phase test-pill">Test data</span>' : ''}
         ${pre ? '' : schedPill()}
-        <label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
+        ${pre ? `<label class="live-show-at muted small">Show starts <input type="datetime-local" id="liveShowAt" value="${esc(liveShowAt ?? localInputValue(showMs()))}"></label>
+        <label class="live-doors muted small"><input type="checkbox" data-doors${doorsOn() ? ' checked' : ''}> Doors open 30 min before</label>` : ''}
       </div>
       ${pre ? '' : `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? nowNameLinks(cur) : onBreak() ? 'Intermission time' : inFinale() ? 'The results' : onTiebreak() ? 'Tiebreaker vote' : onSingers() ? `${performers().length} amazing singer${performers().length === 1 ? '' : 's'}` : onPrizes() ? esc(prizeTitle().replace(/:$/, '')) : onJudges() ? 'Introducing your judges' : onScan() ? 'Voting instructions' : intro ? 'Show intro' : onBetween() && next ? `Next up: ${esc(actName(next))}` : '—'}</h2></div>`}
       ${cur && songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
@@ -1134,6 +1135,12 @@ $('tab-live').addEventListener('input', (e) => {
 $('tab-live').addEventListener('keydown', (e) => {
   if (e.target.id === 'breakMins' && e.key === 'Enter') document.querySelector('[data-act="intermission"]')?.click();
   if (e.target.id === 'voteSeconds' && e.key === 'Enter') { e.target.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('[data-act="open"]')?.click(); }
+});
+// The doors switch (Setup and the Live tab's pre-show): saved straight away
+document.addEventListener('change', (e) => {
+  if (!e.target.matches?.('input[data-doors]') || !isOwner()) return;
+  const on = e.target.checked;
+  setConfig({ doorsOff: !on }).then(() => notice(on ? '✓ Doors open 30 minutes before the show.' : 'No doors time: the countdowns go straight to the show.', 'ok', 3000));
 });
 $('tab-live').addEventListener('change', (e) => {
   if (e.target.id === 'liveShowAt') { // saved straight away (Setup → The show has the same date)
@@ -1664,6 +1671,7 @@ function renderSetup() {
       <h3>The show</h3>
       <p class="hint">When the show starts. Before then, singers, judges and the audience see a countdown when they sign in, and so does the big screen.</p>
       <label class="w show-at">Show starts <input type="datetime-local" data-k="showAt" value="${esc(draft.showAt || '')}"></label>
+      <label class="w"><input type="checkbox" data-doors${doorsOn() ? ' checked' : ''}> Doors open 30 minutes before the show <span class="muted small">(the poster shows the doors time, and the countdowns say “Doors open in” until then)</span></label>
     </article>
     <article class="card">
       <h3>Pre-show slides</h3>
@@ -5540,8 +5548,11 @@ const localInputValue = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffs
 const untilText = (ms) => L.untilText(ms, Date.now());
 // Doors open half an hour before the show. Before then the countdowns count to the doors ("Doors open in"),
 // then to the show. cdTo: the time a countdown counts to (data-to on its [data-show-cd])
-const doorsMs = () => (showMs() ? showMs() - 30 * 60000 : 0);
-const beforeDoors = () => !!showMs() && Date.now() < doorsMs();
+// The host can switch the doors time off (Setup → The show, or the Live tab in pre-show): then there's no doors time
+// on the poster and the countdowns go straight to the show
+const doorsOn = () => !config.doorsOff;
+const doorsMs = () => (showMs() && doorsOn() ? showMs() - 30 * 60000 : 0);
+const beforeDoors = () => !!doorsMs() && Date.now() < doorsMs();
 const cdTo = () => (beforeDoors() ? doorsMs() : showMs());
 const cdSpan = (cls) => `<span class="${cls}" data-show-cd data-to="${cdTo()}">${untilText(cdTo())}</span>`;
 // "tonight", "tomorrow night", or "on Fri, Dec 18"
@@ -5592,7 +5603,7 @@ function posterWhen() {
   const d = new Date(ms), doors = new Date(ms - 30 * 60000); // doors open half an hour before
   const day = Number(d.toLocaleDateString('en-CA', { day: 'numeric', timeZone: SHOW_TZ }));
   return `<p class="pw-date">${d.toLocaleDateString('en-CA', { weekday: 'short', timeZone: SHOW_TZ })} ${d.toLocaleDateString('en-CA', { month: 'long', timeZone: SHOW_TZ })} ${ordinal(day)}</p>
-    <p class="pw-time">${clock(doors)} doors <span aria-hidden="true">·</span> ${clock(d)} show</p>${where}`;
+    <p class="pw-time">${doorsOn() ? `${clock(doors)} doors <span aria-hidden="true">·</span> ` : ''}${clock(d)} show</p>${where}`;
 }
 // Counts down until the start time, then "starting shortly", then "on now"; with no start time set, only where asked
 function posterCountdown(always) {

@@ -1852,3 +1852,4 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 .wrap:has(#welcome:not([hidden])) > nav { display: none; }
 #welcome:not([hidden]) { margin-top: 48px; } /* room above the poster where the top bar was */
 @media (max-width: 680px) { #welcome:not([hidden]) { margin-top: 28px; } }
+.live-doors { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
