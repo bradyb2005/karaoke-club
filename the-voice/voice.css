@@ -1850,4 +1850,5 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
   position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 0; }
 /* Signed out: no top bar at all (the poster already has the logo) */
 .wrap:has(#welcome:not([hidden])) > nav { display: none; }
-.wrap:has(#welcome:not([hidden])) > nav + * { margin-top: 0; }
+#welcome:not([hidden]) { margin-top: 48px; } /* room above the poster where the top bar was */
+@media (max-width: 680px) { #welcome:not([hidden]) { margin-top: 28px; } }
