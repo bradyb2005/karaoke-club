@@ -338,35 +338,30 @@
   </footer>
 </div>
 <script>
-  // Bokeh dots down both edges: long and short strips in a random mix, flipped at random, end to end so each edge is
-  // one continuous trail (they all bob together so no gaps open up)
+  // Bokeh dots down both edges: long and short strips in a set pattern (the same every visit), end to end so each edge
+  // is one continuous trail (they all bob together so no gaps open up)
   (function () {
     var box = document.querySelector('.doodles');
-    var PIECES = [['bokeh-long', 1014 / 180], ['bokeh-small', 382 / 180]]; // name, height ÷ width
-    var plan = null;
-    function make(h) {
-      var out = [];
-      ['l', 'r'].forEach(function (side, si) {
-        var y = si ? -Math.round(Math.random() * 120) : 0, x = Math.round(Math.random() * 20);
-        while (y < h) {
-          var p = PIECES[Math.random() < .45 ? 0 : 1];
-          out.push({ side: side, name: p[0], ratio: p[1], y: y, x: x,
-            fx: Math.random() < .5 ? -1 : 1, fy: Math.random() < .5 ? -1 : 1, d: 0 });
-          y += Math.round(64 * p[1]) - 6; // measured at the 64px size, stretches with it; a slight overlap hides the seam
-        }
-      });
-      return out;
-    }
+    var LONG = ['bokeh-long', 1014 / 180], SMALL = ['bokeh-small', 382 / 180]; // name, height ÷ width
+    // piece, flip across, flip down: repeats down the page; the right edge starts partway through so the two sides differ
+    var PATTERN = [[LONG, 1, 1], [SMALL, -1, 1], [SMALL, 1, -1], [LONG, -1, -1], [SMALL, 1, 1], [LONG, 1, -1], [SMALL, -1, -1]];
+    // The strips' width, as the CSS sets it (phones are narrower, big screens wider)
+    function size() { return matchMedia('(max-width: 680px)').matches ? 34 : matchMedia('(min-width: 1440px)').matches ? 84 : 64; }
     function draw() {
       box.style.height = '0px';
       var h = document.documentElement.scrollHeight;
       box.style.height = h + 'px';
-      if (!plan || plan.h < h) plan = { h: h, items: make(h) };
-      var w = document.querySelector('.doodle') ? document.querySelector('.doodle').offsetWidth : 64, k = (w || 64) / 64;
-      box.innerHTML = plan.items.filter(function (it) { return it.y * k < h; }).map(function (it) {
-        return '<img class="doodle ' + it.side + '" src="img/' + it.name + '.png" alt="" style="top:' + Math.round(it.y * k) +
-          'px; --x:' + it.x + 'px; --fx:' + it.fx + '; --fy:' + it.fy + '; --d:' + it.d + 's">';
-      }).join('');
+      var w = size(), html = '';
+      ['l', 'r'].forEach(function (side, si) {
+        var y = si ? -Math.round(w * 1.2) : 0, x = si ? 12 : 4, i = si ? 3 : 0;
+        while (y < h) { // all the way to the bottom, whatever the strips' size
+          var p = PATTERN[i++ % PATTERN.length];
+          html += '<img class="doodle ' + side + '" src="img/' + p[0][0] + '.png" alt="" style="top:' + y +
+            'px; --x:' + x + 'px; --fx:' + p[1] + '; --fy:' + p[2] + '">';
+          y += Math.round(w * p[0][1]) - Math.round(w * 6 / 64); // a slight overlap hides the seam
+        }
+      });
+      box.innerHTML = html;
     }
     draw();
     var t;

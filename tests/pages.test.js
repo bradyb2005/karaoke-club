@@ -30,7 +30,7 @@ for (const page of ['index.html', 'privacy/index.html']) {
 
 test("the home page's background bokeh dots and header logo all exist", () => {
   const html = readFileSync(new URL('index.html', repo), 'utf8');
-  const list = [...html.match(/var PIECES = \[([\s\S]*?)\];/)[1].matchAll(/\['([^']+)'/g)].map((m) => m[1]);
+  const list = [...html.matchAll(/\['(bokeh-[^']+)'/g)].map((m) => m[1]);
   assert.ok(list.length >= 2);
   assert.ok(existsSync(new URL('img/kc-line.png', repo)), 'img/kc-line.png is missing');
   for (const n of list) assert.ok(existsSync(new URL(`img/${n}.png`, repo)), `img/${n}.png is missing`);
