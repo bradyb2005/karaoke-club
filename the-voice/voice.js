@@ -451,19 +451,7 @@ async function addTestTiebreakPicks() {
     { tb: tb.id, uid: a.id, pid: tb.pids[Math.floor(Math.random() * tb.pids.length)], at: fs.serverTimestamp() }));
   await b.commit().catch(fail("Couldn't add the test picks"));
 }
-// The host's flag for ties (Results tab, and the Live tab between singers).
-// On the Live tab a decided tiebreaker shows for 2 minutes after its voting closed, then goes (it stays on the Results tab).
-const TB_DONE_LIVE_MS = 120000;
-let tbDoneTimer = null;
-function tbDoneOnLive(g) {
-  const tb = live.tiebreak, at = tb?.closedAt?.toMillis?.();
-  if (!at || tb.open || !L.sameSet(tb.pids, g)) return false;
-  const left = at + TB_DONE_LIVE_MS - Date.now();
-  if (left <= 0) return false;
-  clearTimeout(tbDoneTimer);
-  tbDoneTimer = setTimeout(scheduleRender, left + 50);
-  return true;
-}
+// The host's flag for ties (Results tab, and the Live tab between singers). "Tiebreaker decided" shows only on the Results tab.
 function tieCard(onLive = false) {
   const ties = tiesNow();
   if (!ties.length) return '';
@@ -472,7 +460,7 @@ function tieCard(onLive = false) {
   const items = ties.map((g) => {
     const names = g.map((pid) => `<b>${esc(finaleName(pid))}</b>`).join(' and '), final = fmt(scoreFor(g[0]).final);
     if (!open.has(g.join('|'))) {
-      if (onLive && !tbDoneOnLive(g)) return '';
+      if (onLive) return '';
       const { c, order } = tbResult(g), nm = (pid) => `<b>${esc(finaleName(pid))}</b>`;
       return `<div class="tb-done"><span class="tb-done-k">⚖️ Tiebreaker decided</span>
         <p class="tb-done-main">${order.length === 2 ? `${nm(order[0])} goes ahead of ${nm(order[1])}` : `${order.map(nm).join(', then ')}`}</p>
