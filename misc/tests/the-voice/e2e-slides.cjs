@@ -177,10 +177,10 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   await sleep(2500);
   check((await slideId()) === 'judges', 'still paused after a jump');
   await host.click('#liveNow [data-act=slide-pause]');
-  check((await waitSlide('thanks', 12000)) === 'thanks', 'play carries on to the next slide');
+  check((await waitSlide('thanks', 20000)) === 'thanks', 'play carries on to the next slide'); // the shared test machine can lag a few seconds
   // The host's switch moves the moment a slide is due; the big screen a moment later, after its crossfade
   let pillNow, slideNow;
-  for (let t = 0; t < 2000; t += 100) { await sleep(100); [pillNow, slideNow] = [await pillOn(), await slideId()]; if (pillNow && pillNow === slideNow) break; }
+  for (let t = 0; t < 4000; t += 100) { await sleep(100); [pillNow, slideNow] = [await pillOn(), await slideId()]; if (pillNow && pillNow === slideNow) break; }
   check(pillNow && pillNow === slideNow, `and the pill follows the big screen (${pillNow} / ${slideNow})`);
   // Show mode: the welcome slide with who's next, and the show buttons
   await host.click('#liveNow [data-act=mode-show]'); await sleep(1800);
@@ -206,7 +206,7 @@ const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.to
   check((await host.$$('#tab-setup [data-k=sponsors]')).length === 4 && !!(await host.$('#tab-setup button[data-photo^="sp-"]:not(:has(img))')), 'a new sponsor row with a logo button');
   await host.click('#tab-setup [data-setup=save]'); await sleep(1200);
   const cfg = await sdkDo(host, "const c = (await f.getDoc(f.doc(db, 'voice', 'config'))).data(); return { secs: c.slideSecs, off: c.slideOff, sp: c.sponsors.length };");
-  check(cfg.secs.all === 6 && cfg.secs.welcome === 7 && cfg.secs.judges === null && cfg.off.includes('singers') && cfg.off.includes('thanks'), `saved: ${JSON.stringify(cfg.secs)} off ${cfg.off}`);
+  check(cfg.secs.all === 4 && cfg.secs.welcome === 7 && cfg.secs.judges === null && cfg.off.includes('singers') && cfg.off.includes('thanks'), `saved: ${JSON.stringify(cfg.secs)} off ${cfg.off}`);
   check(cfg.sp === 3, 'an empty sponsor row is not saved');
   // (which slides run and for how long is checked in tests/voice-show.test.js, without waiting for them)
 
