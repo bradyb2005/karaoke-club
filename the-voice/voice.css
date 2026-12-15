@@ -1772,3 +1772,12 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 /* "We have a tie!" sits up top between the corner logo and the check-in code; everything else starts below them */
 .screen-center.tiebreak { padding-top: 20vh; }
 .screen-center h1.tb-title { position: absolute; top: 7vh; left: 0; right: 0; margin: 0; text-align: center; z-index: 1; }
+
+/* Phones zoom the page in when you tap a text box with text under 16px: on touch screens every box is at least 16px
+   (bigger ones, like the check-in code, keep their size). Pinch-to-zoom still works. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),
+  textarea, select { font-size: max(16px, 1em) !important; }
+  .code-input { font-size: 22px !important; }
+  .jscore-input { font-size: 28px !important; }
+}
