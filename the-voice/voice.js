@@ -3269,7 +3269,7 @@ function renderAudienceStage() {
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
   } else if (!cur && !showStarted()) { // checked in before the show: the poster and its countdown
-    html = posterHtml(true, `<p class="eyebrow checked-in-line">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
+    html = (config.joinOpen ? cdOnly : (x) => posterHtml(true, x))(`<p class="eyebrow checked-in-line">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
       <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`);
   } else if (!cur) {
     html = `<p class="eyebrow">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
@@ -5278,8 +5278,10 @@ function drawWelcomeCountdown() {
 }
 // The audience's countdown to the show: shown until the show starts, above check-in once it's open
 const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
-const drawWaitRoom = () => drawPoster($('waitRoom'), posterHtml(true,
-  `<p class="muted wait-note">${config.joinOpen ? 'Check in below with the code on the big screen, then vote on every singer.' : "Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer."}</p>`));
+// Once check-in opens it's just the countdown above the check-in box (the poster is for before the night)
+const cdOnly = (extra = '') => `<div class="poster-c cd-only">${posterCountdown(true)}${extra}</div>`;
+const drawWaitRoom = () => drawPoster($('waitRoom'), config.joinOpen ? cdOnly() : posterHtml(true,
+  `<p class="muted wait-note">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`));
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
   // The host's control page is the Live Dashboard; voters keep "Live Voting"

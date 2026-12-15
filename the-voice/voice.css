@@ -633,7 +633,7 @@ body.screen-mode { overflow: hidden; }
 .welcome-cd { margin: 24px auto 24px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
 /* full width: the poster sizes itself from the space it's given, so a box that shrinks to its content would squeeze it to nothing */
-#waitRoom:has(.poster), #stage:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; width: 100%; align-self: stretch; box-sizing: border-box; margin-top: 0; }
+#waitRoom:has(.poster-c), #stage:has(.poster-c) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; width: 100%; align-self: stretch; box-sizing: border-box; margin-top: 0; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
 /* Phones: the partner circles stay either side of the logo (two left, one right), just smaller */
 @media (max-width: 640px) {
@@ -1109,7 +1109,7 @@ pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius
 .show-when { margin: 4px 0 10px; color: var(--muted); }
 /* Computers: the audience's pre-show countdown card fills the page width, with bigger text */
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
-  #waitRoom:not(:has(.poster)) { max-width: none; padding: 48px 56px; }
+  #waitRoom:not(:has(.poster-c)) { max-width: none; padding: 48px 56px; }
   #waitRoom .eyebrow { font-size: clamp(15px, 1.2vw, 20px); margin-bottom: 14px; }
   #waitRoom h2 { font-size: clamp(32px, 3.6vw, 60px); margin-bottom: 14px; }
   #waitRoom .show-when { font-size: clamp(18px, 1.6vw, 26px); margin: 6px 0 18px; }
@@ -1682,3 +1682,7 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .mate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
 .mate-field span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .mate-field input { width: 100%; box-sizing: border-box; cursor: not-allowed; filter: saturate(.4) brightness(.7); opacity: 1; }
+
+/* Check-in open: only the countdown above the check-in box */
+.cd-only { text-align: center; }
+.cd-only .welcome-cd { margin: 8px auto 18px; }
