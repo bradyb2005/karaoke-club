@@ -1666,3 +1666,12 @@ li .kt-chip { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 
 .test-stages { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
 .test-stages li span { display: block; }
+
+/* Singer, before the show: their photo with "Hello, Name!" beside it */
+.singer-hi { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 26px auto 10px; text-align: left; }
+.singer-hi .avatar, .singer-hi .duo-av { margin: 0; flex: none; }
+.singer-hi h2 { margin: 0 0 4px; font-size: clamp(22px, 6vw, 32px); line-height: 1.15; }
+.singer-hi .eyebrow { margin: 0; }
+/* Setup → Performers: the Randomize order button and what it does */
+.shuffle-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
+.shuffle-row .muted { flex: 1 1 260px; }

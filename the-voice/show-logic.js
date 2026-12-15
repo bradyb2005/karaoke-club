@@ -499,3 +499,41 @@ export function singerRings(n, W, H, spacing = 0.9) {
   }
   return null;
 }
+
+// ---------------------------------------------------------------- random running order by preference
+// The sign-up form's "when do you want to perform?" answer as a group: 1 near the beginning, 2 in the middle,
+// 3 near the end, 0 no preference (also no answer, or an "Other" answer)
+export function timingGroup(answer) {
+  const a = String(answer || '').trim().toLowerCase();
+  return a.startsWith('near the beginning') ? 1 : a.startsWith('in the middle') ? 2 : a.startsWith('near the end') ? 3 : 0;
+}
+// A fair (Fisher–Yates) shuffle
+export function shuffled(arr, rand = Math.random) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+// Two random halves of [{ secs }] with about the same total time: many random splits (each act goes to whichever half
+// is shorter so far), keeping the closest
+export function splitByTime(items, rand = Math.random, tries = 200) {
+  let best = null;
+  for (let t = 0; t < tries && items.length; t++) {
+    const a = [], b = [];
+    let sa = 0, sb = 0;
+    for (const x of shuffled(items, rand)) {
+      if (sa < sb || (sa === sb && rand() < 0.5)) { a.push(x); sa += x.secs; } else { b.push(x); sb += x.secs; }
+    }
+    const d = Math.abs(sa - sb);
+    if (!best || d < best.d) best = { a, b, d };
+    if (!d) break;
+  }
+  return best ? [best.a, best.b] : [[], []];
+}
+// acts: [{ id, timing, secs }] → ids in a new running order: the "near the beginning" acts, half the no-preference
+// acts, the "in the middle" acts, the other no-preference half, then the "near the end" acts; random within each group
+export function preferenceOrder(acts, rand = Math.random) {
+  const g = [[], [], [], []];
+  for (const x of acts) g[timingGroup(x.timing)].push(x);
+  const [n1, n2] = splitByTime(g[0], rand);
+  return [g[1], n1, g[2], n2, g[3]].flatMap((grp) => shuffled(grp, rand).map((x) => x.id));
+}

@@ -521,3 +521,30 @@ test('ahead or behind schedule, to the nearest minute', () => {
   assert.equal(L.clock(185), '3:05');
   assert.equal(L.clock(3725), '1:02:05');
 });
+
+test('random running order: beginning, half the no-preference acts, middle, the other half, end', () => {
+  assert.equal(L.timingGroup('Near the beginning of the event'), 1);
+  assert.equal(L.timingGroup('In the middle of the event'), 2);
+  assert.equal(L.timingGroup('Near the end of the event'), 3);
+  for (const x of ["I don't care", '', undefined, 'After my friend']) assert.equal(L.timingGroup(x), 0); // no answer or "Other": no preference
+  const acts = [
+    ...['b1', 'b2', 'b3'].map((id) => ({ id, timing: 'Near the beginning of the event', secs: 200 })),
+    ...['m1', 'm2'].map((id) => ({ id, timing: 'In the middle of the event', secs: 200 })),
+    ...['e1', 'e2'].map((id) => ({ id, timing: 'Near the end of the event', secs: 200 })),
+    { id: 'n1', timing: "I don't care", secs: 300 }, { id: 'n2', timing: '', secs: 100 }, { id: 'n3', secs: 200 }, { id: 'n4', timing: 'Other thing', secs: 200 },
+  ];
+  const seen = new Set();
+  for (let k = 0; k < 50; k++) {
+    const order = L.preferenceOrder(acts);
+    assert.deepEqual([...order].sort(), acts.map((a) => a.id).sort(), 'every act once');
+    const pos = (p) => order.map((id, i) => (id.startsWith(p) ? i : -1)).filter((i) => i >= 0);
+    const [b, m, e] = [pos('b'), pos('m'), pos('e')];
+    assert.ok(Math.max(...b) < Math.min(...m) && Math.max(...m) < Math.min(...e), 'groups in order');
+    const before = order.slice(Math.max(...b) + 1, Math.min(...m)), after = order.slice(Math.max(...m) + 1, Math.min(...e));
+    const secs = (list) => list.reduce((s, id) => s + acts.find((a) => a.id === id).secs, 0);
+    assert.equal(before.length + after.length, 4, 'the no-preference acts sit between the groups');
+    assert.equal(secs(before), secs(after), 'split evenly by song time (400 each)');
+    seen.add(order.join());
+  }
+  assert.ok(seen.size > 10, 'random each time');
+});

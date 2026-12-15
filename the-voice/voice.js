@@ -34,7 +34,7 @@
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
-import * as L from './show-logic.js?v=19';
+import * as L from './show-logic.js?v=20';
 import * as FB from './feedback-logic.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
 
@@ -1376,6 +1376,22 @@ function flagButton(p, i) {
   const tip = p.flag === 'none' ? 'No flag' : p.flag ? countries().find((c) => c.code === p.flag)?.name || p.flag : f ? 'Flag guessed from the hometown' : 'Pick a flag';
   return `<button class="flag-btn${p.flag ? '' : ' auto'}" data-flag-pick="${i}" title="${esc(tip)}" aria-label="Flag: ${esc(tip)}">${f || '<span>Flag</span>'}</button>`;
 }
+// Setup → Performers: a random running order grouped by each singer's "when do you want to perform?" answer (show-logic.js).
+// A duo goes by its captain's answer and its teammate stays right after them. Song times come from the Show order tab.
+function shuffleByPreference() {
+  const capOf = (p) => (p.captain ? draft.performers.find((x) => x.id === p.captain && !x.captain) : null);
+  const heads = draft.performers.filter((p) => !capOf(p));
+  if ((live.opened || []).length && !confirm('The show has started. Shuffle the running order anyway?')) return;
+  const order = L.preferenceOrder(heads.map((p) => ({ id: p.id, timing: singerDetails[p.id]?.timing, secs: L.songSecs(showOrder(), p.id).secs })));
+  const byId = new Map(draft.performers.map((p) => [p.id, p]));
+  const next = order.flatMap((id) => [byId.get(id), ...draft.performers.filter((x) => capOf(x)?.id === id)]);
+  draft.performers = [...next, ...draft.performers.filter((p) => !next.includes(p))];
+  const n = [0, 0, 0, 0];
+  for (const p of heads) n[L.timingGroup(singerDetails[p.id]?.timing)]++;
+  draftDirty = true;
+  setupStatus = `🔀 Shuffled: ${n[1]} near the beginning, ${n[2]} in the middle, ${n[3]} near the end, ${n[0]} no preference. Save setup to keep it.`;
+  redrawSetup();
+}
 function renderSetup() {
   if (!draft || !draftDirty) draft = draftFromConfig();
   const totalW = draft.judges.reduce((s, j) => s + (Number(j.weight) || 0), 0) + (Number(draft.audienceWeight) || 0);
@@ -1412,6 +1428,8 @@ function renderSetup() {
       <p class="hint">Tap <b>+ Photo</b> to add a picture. Photos save right away and show on the big screen, on phones and for the judges.
         Add a singer's Google email and they can sign in, fill in the sign-up form and vote on the other singers. <b>✓ Details</b> shows what they filled in.
         A duo's team captain enters their teammate's email on their form, which adds the teammate here (🤝) right after them: they count as a singer, but only the captain's act is voted on and scored.</p>
+      ${draft.performers.filter((x) => !teamOf(x)).length > 1 ? `<div class="shuffle-row"><button class="btn sm" data-setup="shuffle">🔀 Randomize order</button>
+        <span class="muted small">Shuffles by when each singer asked to perform: near the beginning, then half the "don't care" singers, the middle, the other half (about the same total song time), then near the end. No answer counts as "don't care". Duos stay together. Save setup to keep it.</span></div>` : ''}
       ${singerAccessErr ? `<p class="notice">Singer emails can't load (${esc(singerAccessErr)}). Have the new Firestore rules been published?</p>` : ''}
       <ol class="edit-list perf-list">${draft.performers.map((p, i) => `<li data-row="${i}"${perfOpen.has(p.id) ? ' class="open"' : ''}>
         <button class="drag-handle" data-drag="${i}" data-kind="performers" title="Drag to reorder (or use the arrow keys)" aria-label="Move ${esc(p.name || 'performer')}: drag, or press the up and down arrow keys">${GRIP}</button>
@@ -1635,6 +1653,7 @@ onSetup('click', async (e) => {
     draft[t.dataset.del].splice(Number(t.dataset.i), 1); draftDirty = true; renderSetup();
   } else if (t.dataset.setup === 'discard') { draftDirty = false; setupStatus = ''; renderSetup(); }
   else if (t.dataset.setup === 'save') saveSetup();
+  else if (t.dataset.setup === 'shuffle') shuffleByPreference();
   else if (t.dataset.setup === 'info-reset') { if (confirm('Put back the original sign-up form text?')) { draft.singerInfo = DEFAULT_SINGER_INFO; draftDirty = true; renderSetup(); } }
   else if (t.dataset.details) openDetails(t.dataset.details, (t.dataset.hl || '').split(',').filter(Boolean));
   else if (t.dataset.noteDismiss) {
@@ -3237,10 +3256,13 @@ function renderAudienceStage() {
     const sung = (live.opened || []).includes(me.id), mine = perfById(myPid());
     const full = `${myDetails?.first || ''} ${myDetails?.last || ''}`.trim() || mine?.name || '';
     const pre = !showStarted(); // before the show: the poster (with its countdown) on top
-    html = `${pre ? posterHtml(true) : ''}${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
-      ${pre ? '' : `<h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>`}
-      <p class="muted">${sung ? 'Nice job! Your scores are revealed at the end of the show. Keep this page open: you can vote on every other singer as soon as their song ends.'
-        : `You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.`}</p>`;
+    const numLine = `You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.`;
+    html = pre // before the show: the poster (with its countdown), then "Hello, Name!" beside their photo
+      ? `${posterHtml(true)}<div class="singer-hi">${actAvatar(me, 'lg')}<div class="singer-hi-text"><h2>Hello${full ? `, ${esc(full)}` : ''}!</h2>
+          <p class="eyebrow">You're singing ${esc(showDayWord())} 🎤</p></div></div><p class="muted">${numLine}</p>`
+      : `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
+      <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
+      <p class="muted">${sung ? 'Nice job! Your scores are revealed at the end of the show. Keep this page open: you can vote on every other singer as soon as their song ends.' : numLine}</p>`;
   } else if (cur && cur.id === myActId()) {
     html = `${actAvatar(cur, 'xl')}<p class="eyebrow">${phase === 'performing' ? "You're on!" : phase === 'voting' ? 'Voting is open for you' : 'Voting closed'}</p>
       <h2 class="stage-name">${esc(actName(cur))}</h2>
