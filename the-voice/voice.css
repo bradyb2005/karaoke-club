@@ -576,7 +576,7 @@ body.screen-mode { overflow: hidden; }
 #welcome .eyebrow { margin-bottom: 6px; }
 #welcome .hero .hint { margin-bottom: 0; }
 /* The show's poster: signed out (above Sign in) and the audience's pre-show screen */
-.poster { text-align: center; }
+.poster { text-align: center; max-width: 1040px; margin: 0 auto; }
 .poster-art { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: clamp(8px, 2vw, 28px); }
 .poster-art .hero-logo { grid-column: 2; }
 .partners { display: flex; flex-direction: column; gap: 14px; padding-top: clamp(6px, 3vw, 40px); }
@@ -589,18 +589,22 @@ body.screen-mode { overflow: hidden; }
 /* Three levels: the date glows big and white, the times are gold, the place is a plain link; then the facts as chips */
 .pw-date { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; color: #fff;
   letter-spacing: .08em; text-shadow: 0 0 18px rgba(255, 31, 61, .9), 0 0 4px rgba(255, 31, 61, .8); font-size: clamp(32px, 5.4vw, 58px); }
-.pw-time { font-family: 'Oswald', system-ui, sans-serif; font-weight: 400; text-transform: uppercase; color: var(--gold); letter-spacing: .14em;
-  font-size: clamp(20px, 2.8vw, 32px); margin-top: 6px !important; }
-.pw-where { margin-top: 8px !important; font-size: clamp(16px, 1.9vw, 21px); font-weight: 600; }
+.pw-time { font-family: 'Oswald', system-ui, sans-serif; font-weight: 400; text-transform: uppercase; color: var(--gold); letter-spacing: .07em;
+  font-size: clamp(20px, 2.8vw, 32px); margin-top: 10px !important; }
+.pw-where { margin-top: 12px !important; font-size: clamp(16px, 1.9vw, 21px); font-weight: 600; }
 .pw-where a { color: var(--text); text-decoration: underline; text-decoration-color: rgba(255, 31, 61, .8); text-underline-offset: 4px; }
 .pw-where a:hover { color: var(--gold); }
 .poster-when { margin-top: 4px; }
-.poster-facts { list-style: none; padding: 0; margin: 18px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; max-width: 720px; }
-.poster-facts li { padding: 7px 14px; border: 1px solid rgba(255, 31, 61, .55); border-radius: 999px; background: rgba(255, 31, 61, .12);
+.poster-prize { margin: 22px 0 0; font-family: 'Montserrat', system-ui, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase;
+  color: var(--gold); letter-spacing: .06em; font-size: clamp(24px, 3.6vw, 40px); line-height: 1.1; text-shadow: 0 0 16px rgba(255, 211, 107, .55); }
+/* the four facts: two rows of two, or all four in a row on computers */
+.poster-facts { list-style: none; padding: 0; margin: 24px auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 10px; }
+@media (min-width: 900px) { .poster-facts { grid-template-columns: repeat(4, max-content); } }
+.poster-facts li { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25; padding: 8px 16px; border: 1px solid rgba(255, 31, 61, .55); border-radius: 999px; background: rgba(255, 31, 61, .12);
   color: var(--text); font-weight: 600; font-size: clamp(14px, 1.6vw, 17px); }
 .poster-facts li:last-child { border-color: rgba(255, 211, 107, .6); background: rgba(255, 211, 107, .1); color: var(--gold); }
-.poster-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
-.welcome-cd { margin: 18px auto 22px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
+.poster-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.welcome-cd { margin: 24px auto 24px; padding: 14px 28px; max-width: 640px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0, 0, 0, .28); text-align: center; }
 .welcome-cd .wcd-head { margin: 0; font-size: clamp(20px, 2.4vw, 30px); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .02em; }
 #waitRoom:has(.poster) { background: none; border: 0; box-shadow: none; padding: 0; max-width: none; }
 #waitRoom .wait-note { margin: 0 auto; max-width: 60ch; }
@@ -610,6 +614,7 @@ body.screen-mode { overflow: hidden; }
   .poster-art .hero-logo { grid-column: 1 / -1; grid-row: 1; }
   .partners { display: contents; }
   .partner { width: 64px; grid-row: 2; }
+  .poster-facts li { padding: 8px 12px; font-size: 14px; }
   .poster-when { margin-top: 12px; }
 }
 @media (max-height: 700px) {

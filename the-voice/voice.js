@@ -3236,9 +3236,9 @@ function renderAudienceStage() {
     // Once they've sung: just "Hello, Full Name"
     const sung = (live.opened || []).includes(me.id), mine = perfById(myPid());
     const full = `${myDetails?.first || ''} ${myDetails?.last || ''}`.trim() || mine?.name || '';
-    html = `${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
-      <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
-      ${showMs() && !showStarted() ? `<p class="show-when">📅 ${esc(showWhenText())}</p>` : ''}
+    const pre = !showStarted(); // before the show: the poster (with its countdown) on top
+    html = `${pre ? posterHtml(true) : ''}${avatar(me.id, me.name, 'lg')}<p class="eyebrow">${sung ? `Hello${full ? `, ${esc(full)}` : ''}` : `You're singing ${esc(showDayWord())}${first ? `, ${esc(first)}` : ''}`} 🎤</p>
+      ${pre ? '' : `<h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>`}
       <p class="muted">${sung ? 'Nice job! Your scores are revealed at the end of the show. Keep this page open: you can vote on every other singer as soon as their song ends.'
         : `You're number <b>${perfNumber(me.id)}</b> of ${acts().length} in the running order${myCaptain() ? ` (with ${esc(me.name)}, your team captain)` : ''}. Keep this page open: you can vote on every other singer as soon as their song ends.`}</p>`;
   } else if (cur && cur.id === myActId()) {
@@ -3246,6 +3246,9 @@ function renderAudienceStage() {
       <h2 class="stage-name">${esc(actName(cur))}</h2>
       ${songLine(cur) ? `<p class="now-song">${songLine(cur)}</p>` : ''}
       <p class="muted">${phase === 'performing' ? 'Break a leg! 🎤' : phase === 'voting' ? "You can't vote on your own song. The audience and judges are scoring you now." : 'Nice job! Your scores are revealed at the end of the show.'}</p>`;
+  } else if (!cur && !showStarted()) { // checked in before the show: the poster and its countdown
+    html = `${posterHtml(true)}<p class="eyebrow checked-in-line">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
+      <p class="muted">Keep this page open. Voting shows up here as soon as each song ends.</p>`;
   } else if (!cur) {
     html = `<p class="eyebrow">You're checked in${myJoin?.name ? `, ${esc(myJoin.name.split(' ')[0])}` : ''} 🎤</p>
       <h2>${waitingHeadline(Object.keys(votesMine()).length)}</h2>
@@ -5157,6 +5160,7 @@ addEventListener('resize', () => requestAnimationFrame(fitStatLabels));
 // The show's poster (like the Instagram one): presents…, the partners' logos either side of the big logo, when, what,
 // and a countdown. Signed out it sits above the sign-in button; signed in, the audience sees it until the show starts.
 const POSTER_FACTS = ['Free entry for the audience', 'Live audience voting', 'Free food and drinks', 'Singer tickets $10'];
+const POSTER_PRIZE = '$1,000+ prize pool';
 const POSTER_NOTE = 'Singer tickets go on sale March 1st, 2027';
 const POSTER_WHERE = ['The Well Student Pub', 'https://maps.app.goo.gl/eBt1bWvgqRsk7mFg6'];
 const PARTNER = (src, alt, cls = '') => `<span class="partner${cls}"><img src="img/partners/${src}" alt="${alt}"></span>`;
@@ -5186,6 +5190,7 @@ const posterHtml = (always = false) => `<div class="poster">
       <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub')}</div>
     </div>
     <div class="poster-when">${posterWhen()}</div>
+    <p class="poster-prize"><span aria-hidden="true">🏆</span> ${esc(POSTER_PRIZE)}</p>
     <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
     <p class="poster-note">${esc(POSTER_NOTE)}</p>
     ${posterCountdown(always)}
