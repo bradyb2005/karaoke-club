@@ -1844,3 +1844,7 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 .wrap > nav .brand .title-logo img { object-fit: contain; object-position: left center; }
 /* Host's running order (Live tab): scrolls inside its card, opening at what's happening now */
 #liveOrder ol.order { position: relative; max-height: min(70vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+/* While the event poster is on the page (signed out, the waiting room, a singer's or checked-in person's poster),
+   the top bar is plain: no dark band, and it scrolls away with the page */
+.wrap:has(#welcome:not([hidden]) .poster-c, #waitRoom:not([hidden]) .poster-c, #audience:not([hidden]) #stage .poster-c) > nav {
+  position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 0; }
