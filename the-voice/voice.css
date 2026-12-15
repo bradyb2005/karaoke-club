@@ -626,6 +626,16 @@ body.screen-mode { overflow: hidden; }
   .poster-side .poster-prize { margin-top: 16px; }
   .poster-side .poster-facts { margin-top: 18px; }
 }
+/* After the show: just "presents…", the logo and the circles (no details), so the one-grid layout steps aside */
+@container (min-width: 1080px) {
+  .art-only .poster { display: block; max-width: 1040px; }
+  .art-only .poster-main { display: block; }
+  .art-only .poster-art { display: grid; }
+  .art-only .poster-art .partners { display: flex; }
+  .art-only .poster-art .hero-logo { grid-row: auto; }
+  .art-only .poster-art .partners .partner { margin-right: 0; }
+}
+.art-only .poster-extra { margin-top: 18px; }
 .poster-facts li { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25; padding: 8px 16px; border: 1px solid rgba(255, 31, 61, .55); border-radius: 999px; background: rgba(255, 31, 61, .12);
   color: var(--text); font-weight: 600; font-size: clamp(14px, 1.6vw, 17px); }
 .poster-facts li:last-child { border-color: rgba(255, 211, 107, .6); background: rgba(255, 211, 107, .1); color: var(--gold); }

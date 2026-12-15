@@ -5302,8 +5302,9 @@ function posterCountdown(always) {
   return always ? `<div class="welcome-cd"><p class="wcd-head">${waitingHeadline(false)}</p></div>` : '';
 }
 // Wide spaces (computers): the logos on the left, the details beside them, so it all fits without scrolling.
-// extra: what goes at the end of the details (the sign-in button's slot, or the check-in note)
-const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div class="poster">
+// extra: what goes at the end of the details (the sign-in button's slot, or the check-in note).
+// artOnly: just "presents…", the logo and the partner circles (after the show, once the feedback form is open)
+const posterHtml = (always = false, extra = '', artOnly = false) => `<div class="poster-c${artOnly ? ' art-only' : ''}"><div class="poster">
     <div class="poster-main">
       <p class="presents presents-logo"><img src="img/kc-logo-wide-red-720.webp" alt="SUO Karaoke Club"><span>presents…</span></p>
       <div class="poster-art">
@@ -5312,13 +5313,13 @@ const posterHtml = (always = false, extra = '') => `<div class="poster-c"><div c
         <div class="partners pr">${PARTNER('the-well.png', 'The Well student pub', 'wellstudentpub')}</div>
       </div>
     </div>
-    <div class="poster-side">
+    ${artOnly ? '' : `<div class="poster-side">
       <div class="poster-when">${posterWhen()}</div>
       <p class="poster-prize"><span aria-hidden="true">🏆</span> ${esc(POSTER_PRIZE)}</p>
       <ul class="poster-facts">${POSTER_FACTS.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       <p class="poster-note">${esc(POSTER_NOTE)}</p>
       ${posterCountdown(always)}
-    </div>
+    </div>`}
     ${extra ? `<div class="poster-extra">${extra}</div>` : ''}
   </div></div>`;
 // setHtml-style, but the countdown's numbers are left to the ticker so the poster isn't redrawn every second
@@ -5328,7 +5329,7 @@ function drawPoster(el, html) {
 }
 // The sign-in button (wired up once, at load) moves into the poster's details; it steps out while the poster redraws
 function drawWelcomeCountdown() {
-  const el = $('welcomePoster'), btn = $('signIn'), html = posterHtml(false, '<div class="poster-slot"></div>');
+  const el = $('welcomePoster'), btn = $('signIn'), html = posterHtml(false, '<div class="poster-slot"></div>', !!config.feedbackOpen); // after the show: the logos and Sign in
   if (el._poster === html.replace(/data-show-cd>[^<]*/, '')) return;
   el.after(btn);
   drawPoster(el, html);
@@ -5338,7 +5339,7 @@ function drawWelcomeCountdown() {
 const waitRoomOn = (joined) => !joined && (!config.joinOpen || !showStarted());
 // Once check-in opens it's just the countdown above the check-in box (the poster is for before the night)
 const cdOnly = (extra = '') => `<div class="poster-c cd-only">${posterCountdown(true)}${extra}</div>`;
-const drawWaitRoom = () => drawPoster($('waitRoom'), config.joinOpen ? cdOnly() : posterHtml(true,
+const drawWaitRoom = () => drawPoster($('waitRoom'), config.feedbackOpen ? posterHtml(false, '', true) : config.joinOpen ? cdOnly() : posterHtml(true,
   `<p class="muted wait-note">Check-in opens at the show. Keep this page open: you'll check in here with the code on the big screen, then vote on every singer.</p>`));
 function render() {
   document.body.classList.toggle('screen-mode', SCREEN);
@@ -5375,18 +5376,20 @@ function render() {
   const singerRole = signedIn && isSinger();
   const audienceRole = signedIn && !isOwner() && !isJudge() && !singerRole && singerDoc !== undefined;
   const formOpen = singerRole && myDetails !== undefined && (!myDetails || editingDetails);
+  // After the show (feedback form open): someone who checked in sees only the feedback card; anyone else, just the logos
+  const fbAfter = audienceRole && !!config.feedbackOpen;
   // Before the host opens check-in, the audience just sees a countdown to the show
-  const waiting = audienceRole && myJoin === null && waitRoomOn(false);
-  $('join').hidden = !(audienceRole && myJoin === null) || !config.joinOpen;
+  const waiting = audienceRole && myJoin === null && (fbAfter || waitRoomOn(false));
+  $('join').hidden = !(audienceRole && myJoin === null) || !config.joinOpen || fbAfter;
   if (!$('join').hidden) drawPhoneNote();
   $('waitRoom').hidden = !waiting;
   if (waiting) drawWaitRoom();
   drawFeedback(isOwner() ? '' : isJudge() ? 'judge' : singerRole ? 'singer' : audienceRole && myJoin ? 'audience' : '');
   const tab = drawSingerChrome(singerRole && !!myDetails && !preview);
-  const roleOrder = drawRoleTabs(!preview && isJudge() ? 'judge' : audienceRole ? 'audience' : '');
+  const roleOrder = drawRoleTabs(!preview && isJudge() ? 'judge' : audienceRole && !fbAfter ? 'audience' : '');
   if (roleOrder) { $('join').hidden = true; $('waitRoom').hidden = true; $('judge').hidden = true; }
   drawShowOrder(roleOrder || (singerRole && !!myDetails && !preview && tab === 'order'));
-  $('audience').hidden = roleOrder || !((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote'));
+  $('audience').hidden = roleOrder || !((audienceRole && myJoin && !fbAfter) || (singerRole && myDetails && tab === 'vote'));
   $('singerForm').hidden = !(formOpen || preview);
   drawSingerNotes(singerRole && !!myDetails && !preview);
   if (preview) renderSingerForm();
@@ -5394,7 +5397,7 @@ function render() {
   else if (roleOrder) { /* the show order is drawn above */ }
   else if (isJudge()) renderJudge();
   else if (formOpen) renderSingerForm();
-  else if ((audienceRole && myJoin) || (singerRole && myDetails && tab === 'vote')) renderAudienceStage();
+  else if ((audienceRole && myJoin && !fbAfter) || (singerRole && myDetails && tab === 'vote')) renderAudienceStage();
   fitStatLabels();
 }
 
@@ -5450,6 +5453,7 @@ function renderPreview(vr) {
     if (joined) $('viewBanner').querySelector('span').insertAdjacentHTML('afterend', ' <button class="btn sm" type="button" id="viewCheckOut">Check out</button>');
     drawSingerChrome(false); drawSingerNotes(false);
     $('singerForm').hidden = true; $('judge').hidden = true;
+    if (config.feedbackOpen) { drawRoleTabs(''); drawShowOrder(false); $('audience').hidden = true; return; } // after the show: just the feedback card
     const order = drawRoleTabs('audience');
     drawShowOrder(order);
     if (order) { $('audience').hidden = true; return; }
