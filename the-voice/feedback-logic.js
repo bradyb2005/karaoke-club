@@ -17,10 +17,12 @@ export const SECTIONS = [
     { id: 'change', type: 'text', label: "What's one thing we should change or improve?" },
     { id: 'length', type: 'choice', label: 'The length of the show felt…', options: pickOf(['short', 'Too short'], ['right', 'Just right'], ['long', 'Too long']) },
     { id: 'lengthWhy', type: 'text', label: 'Why?', follow: true },
-    { id: 'comfort', type: 'scale', label: 'How were the food, drinks and other things to make you comfortable?', lo: 'Poor', hi: 'Excellent' },
+    { id: 'comfort', type: 'scale', label: 'How were the food, drinks, and other accommodations?', lo: 'Poor', hi: 'Excellent' },
     { id: 'comfortNote', type: 'text', label: 'Anything we should add or change?', follow: true },
     { id: 'heard', type: 'multi', label: 'How did you hear about the show?', hint: 'Pick any',
       options: pickOf(['instagram', 'Instagram'], ['friend', 'A friend'], ['posters', 'Posters'], ['member', 'Karaoke Club member'], ['events', 'UBCO / SUO events'], ['other', 'Other']) },
+    { id: 'weight', type: 'choice', label: 'The audience counted as one judge. That felt…',
+      options: pickOf(['less', 'Audience should count less'], ['right', 'Just right'], ['more', 'Audience should count more']) },
   ] },
   { role: 'audience', questions: [
     { id: 'voting', type: 'scale', label: 'The live voting experience was…', lo: 'Frustrating', hi: 'Easy' },
@@ -41,8 +43,6 @@ export const SECTIONS = [
     { id: 'scoringNote', type: 'text', label: 'Anything awkward?', follow: true },
     { id: 'judgeTime', type: 'choice', label: 'Did you have enough time to score each singer?', options: ENOUGH },
     { id: 'briefed', type: 'scale', label: 'How well briefed did you feel before the show?', hint: 'Criteria, schedule, how scoring works', lo: 'Not at all', hi: 'Fully' },
-    { id: 'weight', type: 'choice', label: 'The audience counted as one judge. That felt…',
-      options: pickOf(['less', 'Audience should count less'], ['right', 'Just right'], ['more', 'Audience should count more']) },
     { id: 'format', type: 'text', label: 'What should we change about the judging criteria or format?' },
     { id: 'again', type: 'choice', label: 'Would you judge again?', options: pickOf(['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']) },
   ] },
@@ -84,7 +84,8 @@ export function cleanAnswers(role, raw = {}) {
 // scale: average and how many gave each 0-10; choice / multi: a count per option; text: every answer.
 export function summarize(list, role = '') {
   const rows = role ? list.filter((f) => f.role === role) : list;
-  const qs = role ? questionsFor(role) : ALL_QUESTIONS;
+  // Everyone ('') shows only the questions everyone was asked
+  const qs = role ? questionsFor(role) : SECTIONS.filter((s) => s.role === 'all' || s.role === 'last').flatMap((s) => s.questions);
   return qs.map((q) => {
     const got = rows.map((f) => f.answers?.[q.id]).filter((v) => v != null && v !== '');
     const out = { q, n: got.length };

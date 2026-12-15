@@ -9,9 +9,9 @@ const RULES = readFileSync(new URL('../misc/firestore.rules', import.meta.url), 
 test('everyone gets the shared questions, then their role, then "Anything else?" last', () => {
   const ids = (role) => F.questionsFor(role).map((q) => q.id);
   assert.deepEqual(ids('audience').slice(0, 8), ['overall', 'best', 'change', 'length', 'lengthWhy', 'comfort', 'comfortNote', 'heard']);
-  assert.deepEqual(ids('audience').slice(8), ['voting', 'voteTime', 'breaks', 'other']);
+  assert.deepEqual(ids('audience').slice(8), ['weight', 'voting', 'voteTime', 'breaks', 'other']);
   assert.ok(ids('singer').includes('prizes') && !ids('singer').includes('voting'));
-  assert.ok(ids('judge').includes('weight') && !ids('judge').includes('prizes'));
+  assert.ok(ids('judge').includes('weight') && ids('audience').includes('weight') && ids('singer').includes('weight') && !ids('judge').includes('prizes'));
   for (const r of F.FB_ROLES) assert.equal(ids(r).at(-1), 'other');
   assert.equal(new Set(F.FB_KEYS).size, F.FB_KEYS.length, 'question ids are unique');
   for (const q of F.ALL_QUESTIONS.filter((x) => x.type === 'scale')) assert.ok(q.lo && q.hi, `${q.id} has words at both ends`);
@@ -47,8 +47,12 @@ test("the host's summary: averages and counts per question, text answers listed,
   assert.deepEqual(get(all, 'best').texts, ['Everything']);
   const aud = F.summarize(list, 'audience');
   assert.equal(get(aud, 'overall').avg, 8);
-  assert.equal(get(aud, 'weight'), undefined, 'judges-only questions are not in the audience summary');
+  assert.equal(get(aud, 'scoring'), undefined, 'judges-only questions are not in the audience summary');
+  assert.equal(get(aud, 'weight').n, 0, 'everyone gets the audience-as-one-judge question');
   assert.equal(get(all, 'comfort').avg, null);
+  assert.equal(get(all, 'weight').n, 1, 'the audience-as-one-judge question is for everyone');
+  assert.equal(get(all, 'voting'), undefined, 'Everyone shows only the questions everyone was asked');
+  assert.equal(get(all, 'scoring'), undefined);
   const rows = F.feedbackRows(list);
   assert.equal(rows[0][0], 'Role');
   assert.equal(rows.length, 4);
