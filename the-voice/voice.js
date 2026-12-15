@@ -966,6 +966,10 @@ function renderLive() {
     </article>`);
   } else setHtml($('liveStats'), '');
 
+  // The list scrolls inside its card; a redraw keeps where you'd scrolled to, and when what's happening changes it
+  // jumps to it (whoever's on stage, else what's next: a singer or the intermission), like the public show order
+  const keepOrder = $('liveOrder').querySelector('ol.order')?.scrollTop || 0;
+  const orderFocus = `${live.current || ''}|${(live.opened || []).length}|${live.phase}|${secret?.breakTaken || ''}`;
   setHtml($('liveOrder'), `<article class="card">
     <h3>Running order</h3>
     <ol class="order">${acts().map((p, i, all) => {
@@ -986,6 +990,15 @@ function renderLive() {
     }).join('')}</ol>
     <p class="hint">* still waiting on a judge or the audience.</p>
   </article>`);
+  const box = $('liveOrder').querySelector('ol.order');
+  if (box) {
+    box.scrollTop = keepOrder;
+    if (box._focus !== orderFocus) {
+      box._focus = orderFocus;
+      const at = box.querySelector(':scope > li.now') || box.querySelector(':scope > li:not(.done)');
+      box.scrollTop = at && box.querySelector(':scope > li.done') ? at.offsetTop - 4 : 0;
+    }
+  }
 }
 
 function histogram(pid) {
