@@ -3236,6 +3236,7 @@ function drawFeedback(role, preview = false) {
   const done = !preview && fbDone === true;
   const show = !!role && !!config.feedbackOpen && (preview || fbDone !== undefined);
   el.hidden = !show;
+  $('thanksCard').hidden = !(show && role === 'audience'); // the audience also gets the thank-you card under it
   if (!show) { el._key = ''; return; }
   const key = done ? 'done' : `${role}|${preview}|${fbExpanded}`;
   if (el._key === key) return;

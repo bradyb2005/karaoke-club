@@ -1796,3 +1796,11 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 
 .po-break.done { opacity: .6; }
 .po-break .po-tag.next { background: color-mix(in srgb, var(--gold) 25%, transparent); }
+/* After the show (audience): the logo and "Thank you for attending", in the big screen's style */
+.ty-card { text-align: center; padding: 22px 18px 26px; }
+.ty-logo { width: min(300px, 72vw); height: auto; margin: -8px auto -6px; display: block; filter: drop-shadow(0 0 28px rgba(255, 31, 61, .4)); }
+.ty-big { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .06em;
+  font-size: clamp(30px, 9vw, 48px); line-height: 1.08; margin: 0; padding: 0 .15em .1em 0;
+  background: linear-gradient(180deg, #ffffff 0%, #f6e4e6 30%, #c99aa1 52%, #8e5a62 58%, #e8c6cb 78%, #fff3f4 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 #6b1220) drop-shadow(0 2px 0 #2a050b) drop-shadow(0 0 10px rgba(255, 36, 64, .75)); }

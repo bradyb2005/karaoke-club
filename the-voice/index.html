@@ -35,7 +35,7 @@
 <link rel="icon" href="img/favicon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="../assets/layout.css">
-<link rel="stylesheet" href="voice.css?v=211">
+<link rel="stylesheet" href="voice.css?v=212">
 </head>
 <body>
 <div class="spot"></div>
@@ -59,6 +59,11 @@
 
   <!-- Audience, singers and judges, once the hosts open it after the show: the feedback form -->
   <section id="feedback" class="card narrow fb-card" hidden></section>
+  <!-- After the show (audience): the big screen's thank-you, under the feedback card -->
+  <section id="thanksCard" class="card narrow ty-card" hidden>
+    <img class="ty-logo" src="img/voice-ubco-2027-logo-480.webp" alt="The Voice UBCO 2027">
+    <h2 class="ty-big">Thank you for attending</h2>
+  </section>
 
   <!-- Not signed in -->
   <section id="welcome" hidden>
@@ -157,6 +162,6 @@
 <!-- Big screen for the projector (?screen), host only -->
 <div id="screen" class="screen" hidden></div>
 
-<script type="module" src="voice.js?v=295"></script>
+<script type="module" src="voice.js?v=296"></script>
 </body>
 </html>
