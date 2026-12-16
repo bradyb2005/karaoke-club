@@ -1868,3 +1868,9 @@ h2.break-img img { width: min(100%, 420px); height: auto; }
 @keyframes bootPulse { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
 .wrap:has(> section:not([hidden]), > .tabs:not([hidden]), > .card:not([hidden])) > .booting { display: none; }
 body.screen .booting { display: none; }
+/* A vote with a comment: the comment sits in its own tile, under the singer and score, and the tile is wider */
+.vs-tile.has-c { flex-wrap: wrap; grid-column: span 2; row-gap: 6px; padding-bottom: 13px; }
+.vs-cmt { flex-basis: 100%; margin: 0; padding: 7px 10px; border-left: 3px solid var(--red, #e11d2e); border-radius: 6px; background: rgba(255, 255, 255, .05);
+  font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vs-tile.off .vs-cmt { border-left-color: var(--muted); }
+@media (max-width: 420px) { .vs-tile.has-c { grid-column: 1 / -1; } }

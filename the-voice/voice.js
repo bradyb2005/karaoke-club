@@ -1358,16 +1358,14 @@ function audVotes(uid, me = null) {
   const offOne = [...mine.values()].filter((v) => !allOff && ignoredVotes().includes(`${v.pid}_${v.uid}`)).length;
   // Each vote: ✕ leaves it out of the scores, ↺ counts it again (while the whole person is left out, only the row's button applies)
   const tile = (name, n, v) => { const off = v && voteIgnored(v), id = v ? `${v.pid}_${v.uid}` : '';
-    return `<div class="vs-tile${v ? '' : ' none'}${off ? ' off' : ''}"${v ? ` style="--v:${(v.score / 10).toFixed(2)}"` : ''} title="${esc(name)}${v ? `: ${v.score}${off ? ' (not counted)' : ''}` : ': no vote'}">
-      <span class="vs-n">${n}</span><span class="vs-name">${esc(name)}</span>${v?.comment ? '<span class="vs-c" aria-label="Left a comment">💬</span>' : ''}
+    return `<div class="vs-tile${v ? '' : ' none'}${off ? ' off' : ''}${v?.comment ? ' has-c' : ''}"${v ? ` style="--v:${(v.score / 10).toFixed(2)}"` : ''} title="${esc(name)}${v ? `: ${v.score}${off ? ' (not counted)' : ''}` : ': no vote'}">
+      <span class="vs-n">${n}</span><span class="vs-name">${esc(name)}</span>
       <span class="vs-score">${v ? v.score : '–'}</span>${v ? '<i class="vs-bar"></i>' : ''}
-      ${v && !allOff ? `<button class="vs-x" data-vote-off="${esc(id)}" title="${off ? 'Count this vote again' : "Don't count this vote"}" aria-label="${off ? 'Count' : "Don't count"} their vote for ${esc(name)}">${off ? '↺' : '✕'}</button>` : ''}</div>`; };
-  const comments = [...list.filter((x) => x.v?.comment).map((x) => [actName(x.p), x.v.comment]), ...gone.filter((v) => v.comment).map((v) => ['Removed singer', v.comment])];
+      ${v && !allOff ? `<button class="vs-x" data-vote-off="${esc(id)}" title="${off ? 'Count this vote again' : "Don't count this vote"}" aria-label="${off ? 'Count' : "Don't count"} their vote for ${esc(name)}">${off ? '↺' : '✕'}</button>` : ''}${v?.comment ? `<p class="vs-cmt">${esc(v.comment)}</p>` : ''}</div>`; };
   return `<div class="vote-sheet">
     <div class="vs-head"><p class="vs-sum">${scores.length} vote${scores.length === 1 ? '' : 's'}${scores.length ? ` · highest ${Math.max(...scores)} · lowest ${Math.min(...scores)}` : ''}${missed ? ` · missed ${missed}` : ''}${allOff ? ' · <b>none of them count</b>' : offOne ? ` · <b>${offOne} not counted</b>` : ''}</p>
       ${scores.length || allOff ? `<button class="btn sm ${allOff ? '' : 'ghost'}" data-voter-off="${esc(uid)}" title="${allOff ? 'Their votes count in the scores again' : "Their votes stay on their phone, but none of them count in the scores (tiebreaker picks too)"}">${allOff ? '↺ Count their votes again' : "Don't count any of their votes"}</button>` : ''}</div>
     <div class="vs-grid">${list.map((x) => tile(actName(x.p), x.n, x.v)).join('')}${gone.map((v) => tile('Removed singer', '', v)).join('')}</div>
-    ${comments.length ? `<ul class="vs-comments">${comments.map(([who, c]) => `<li><b>${esc(who)}</b><span>${esc(c)}</span></li>`).join('')}</ul>` : ''}
   </div>`;
 }
 
