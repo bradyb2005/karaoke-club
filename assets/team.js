@@ -242,7 +242,7 @@ function drawMe() {
   if (!meSlot) return;
   if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
   const photo = memberPhoto || user.photoURL || '';
-  meSlot.innerHTML = `<a class="me" href="events/?me" title="Your profile (${esc(user.email)})" aria-label="Your profile">${photo
+  meSlot.innerHTML = `<a class="me" href="profile/" title="Your profile (${esc(user.email)})" aria-label="Your profile">${photo
     ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</a>`;
 }
 meSlot?.addEventListener('click', (e) => { if (e.target.closest('[data-o="in"]')) signInFromTop(); });
@@ -252,7 +252,7 @@ async function signInFromTop() {
     const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
     // No club profile yet: take them to make one (organizers stay here)
     const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
-    if (m && !m.exists() && u.uid !== OWNER_UID) location.href = 'events/?me';
+    if (m && !m.exists() && u.uid !== OWNER_UID) location.href = 'profile/';
   } catch (err) {
     if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') alert(`Sign-in didn't work: ${err.code || err.message}`);
   }

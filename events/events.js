@@ -2,19 +2,20 @@
 //   /events/              organizers (the owner and club admins) sign in: the events, Create event, Edit, Publish
 //   /events/#new, #edit/ID  the event form
 //   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
-//   /events/#checkin/ID, ?join=CODE, ?me   check-in desk, a new guest's sign-up, your profile (accounts.js)
+//   /events/#checkin/ID, ?join=CODE   check-in desk, a new guest's sign-up; /profile/ (this script too) your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
 import * as L from './events-logic.js?v=3';
-import { accounts } from './accounts.js?v=1';
+import { accounts } from './accounts.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('app'), who = $('who'), dlg = $('fontDialog');
 const params = new URLSearchParams(location.search);
-const publicId = params.get('e'), joinCode = params.get('join'), meView = params.has('me');
+if (params.has('me')) location.replace('/profile/'); // the profile's old address
+const publicId = params.get('e'), joinCode = params.get('join'), meView = document.body.dataset.view === 'me';
 let acc = null; // accounts.js: check-in desk, joining, profiles
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, authKnown = false;
@@ -475,7 +476,7 @@ async function showPublic(id) {
     <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
     ${map ? `<div class="map"><iframe src="${esc(map.embed)}" title="Map: ${esc(ev.location || ev.mapAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       <a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>` : ''}
-    <p style="margin-top:30px"><a href="../#events">← All upcoming events</a> · <a href="?me">Your profile</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
+    <p style="margin-top:30px"><a href="../#events">← All upcoming events</a> · <a href="/profile/">Your profile</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
   </article>`;
 }
 

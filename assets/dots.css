@@ -1,0 +1,22 @@
+/* The home page's bokeh dots down both edges, for the club's other pages (privacy, terms, profile, event player).
+   The home page has its own copy in index.html. Load with assets/dots.js. */
+body { position: relative; }
+.doodles { position: absolute; top: 0; left: 0; right: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.doodle {
+  position: absolute; width: 64px; height: auto; opacity: .3;
+  --gutter: clamp(6px, calc((100vw - 1280px) / 4 - 30px), 360px);
+  transform: scale(var(--fx, 1), var(--fy, 1));
+}
+.doodle.l { left: calc(var(--gutter) + var(--x, 0px)); }
+.doodle.r { right: calc(var(--gutter) + var(--x, 0px)); }
+@media (min-width: 1440px) { .doodle { opacity: .45; width: 84px; } }
+@media (max-width: 680px) {
+  .doodle { opacity: .18; width: 34px; }
+  .doodle.l { left: calc(-10px + var(--x, 0px) / 3); }
+  .doodle.r { right: calc(-10px + var(--x, 0px) / 3); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .doodle { animation: bob 7s ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+}
+@keyframes bob { from { transform: translateY(0) scale(var(--fx, 1), var(--fy, 1)); } to { transform: translateY(-10px) scale(var(--fx, 1), var(--fy, 1)); } }
+body.themed .doodles { display: none; } /* an event page in its own colours */

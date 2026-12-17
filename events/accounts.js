@@ -2,7 +2,7 @@
 //   #checkin/ID   the check-in desk: a tablet signed in as an organizer. Guests type their name and tap themselves;
 //                 new guests get a one-time QR code to sign up on their own phone (and are checked in when they finish).
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
-//   ?me           your profile: your details, the events you've been to, your Voice UBCO history
+//   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
 import * as L from './events-logic.js?v=3';
 import { cropImage } from '../assets/crop.js?v=1';
@@ -147,7 +147,7 @@ export function accounts(c) {
     }
   });
 
-  // ---------------------------------------------------------------- the profile form (joining and ?me)
+  // ---------------------------------------------------------------- the profile form (joining and /profile/)
   let form = null; // { photo }
   function memberForm(m, submit) {
     form = { photo: m.photo || '' };
@@ -222,7 +222,7 @@ export function accounts(c) {
       await batch.commit();
       main.innerHTML = `<div class="center-box"><div class="desk-big">🎉</div><h1>You're checked in, ${esc(data.first)}!</h1>
         <p class="muted">Welcome to ${esc(t.eventName || 'the show')}. Next time, just type your name at the check-in desk.</p>
-        <p><a class="btn" href="?me">See your profile</a></p></div>`;
+        <p><a class="btn" href="/profile/">See your profile</a></p></div>`;
     };
     if (L.memberComplete(member) && member.email === (u.email || '').toLowerCase()) {
       try { await finish(member, false); } catch (e) { main.innerHTML = `<p class="bad">Couldn't check you in: ${esc(e.code || e.message)}</p>`; }
@@ -245,7 +245,7 @@ export function accounts(c) {
     });
   }
 
-  // ---------------------------------------------------------------- your profile (?me)
+  // ---------------------------------------------------------------- your profile (/profile/)
   async function showProfile(editing = false) {
     const u = c.user();
     document.title = 'Your profile | SUO Karaoke Club';
