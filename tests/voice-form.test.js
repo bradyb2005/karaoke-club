@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 const RULES = readFileSync(new URL('../misc/firestore.rules', import.meta.url), 'utf8');
 import {
   splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText,
-  kfNorm, parseSongList, findSong, suggestFor, igClean, igCheck, parseImport,
+  kfNorm, parseSongList, findSong, suggestFor, igClean, igCheck, parseImport, kfQueueArgs,
 } from '../the-voice/form-logic.js';
+import { spawnSync } from 'node:child_process';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -206,4 +207,35 @@ test('Firestore rules: a captain can add their teammate, and a teammate can\'t v
   assert.match(access, /allow create: if isCaptainSinger\(\)/);
   assert.match(access, /pid\.matches\(singerPid\(\) \+ 'tm\[a-z0-9\]\{1,8\}'\)/);
   assert.match(RULES, /request\.resource\.data\.pid != singerCaptain\(\)/);
+});
+
+test('KaraFun queue: song, artist, singer, key and tempo from the form; nothing for their own backing track', () => {
+  const OWN = 'No, I will provide an audio file for my backing track below.';
+  assert.deepEqual(kfQueueArgs({ song: ' Creep ', artist: 'Radiohead', key: '−2', tempo: '+10%' }, { song: 'Old' }, 'Maya', OWN),
+    { song: 'Creep', artist: 'Radiohead', singer: 'Maya', key: -2, tempo: 10 });
+  assert.deepEqual(kfQueueArgs(undefined, { song: 'Hello', artist: 'Adele' }, ' Sam & Alex ', OWN),
+    { song: 'Hello', artist: 'Adele', singer: 'Sam & Alex', key: 0, tempo: 0 });
+  assert.equal(kfQueueArgs({ karafun: OWN, song: 'Mine' }, {}, 'Jo', OWN), null);
+  assert.equal(kfQueueArgs({}, {}, 'Jo', OWN), null);
+});
+
+test('KaraFun helper picks the search result whose title matches, preferring the artist and the plain version', (t) => {
+  const py = `
+import importlib.util, json, sys
+sys.argv = ['x']
+spec = importlib.util.spec_from_file_location('np', ${JSON.stringify(new URL('../the-voice/tools/now-playing.py', import.meta.url).pathname)})
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+c = [{'t': 'Bohemian Rhapsody (live)', 'sub': 'Karaoke · Queen'}, {'t': 'Bohemian Rhapsody', 'sub': 'Community · fan'},
+     {'t': 'Bohemian Rhapsody', 'sub': 'Karaoke · Queen'}, {'t': 'Radio Ga Ga', 'sub': 'Karaoke · Queen'}]
+print(json.dumps([m.kf_pick(c, 'bohemian rhapsody', 'Queen'), m.kf_pick(c, 'Bohemian Rhapsody (Remastered 2011)', ''),
+  m.kf_pick(c, 'Under Pressure', 'Queen'), m.kf_norm('Beyoncé & Jay-Z feat. X')]))
+`;
+  const r = spawnSync('python3', ['-I', '-c', py], { encoding: 'utf8' });
+  if (r.error) return t.skip('python3 not available');
+  assert.equal(r.status, 0, r.stderr);
+  const [a, b, none, norm] = JSON.parse(r.stdout);
+  assert.deepEqual(a, { t: 'Bohemian Rhapsody', sub: 'Karaoke · Queen' });
+  assert.equal(b.t, 'Bohemian Rhapsody');
+  assert.equal(none, null);
+  assert.equal(norm, kfNorm('Beyoncé & Jay-Z feat. X'));
 });

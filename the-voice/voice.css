@@ -843,6 +843,9 @@ body.screen-mode { overflow: hidden; }
 /* host */
 .music-row { width: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--line); }
 .np-mini { flex: 1; min-width: 0; }
+.kf-last { width: 100%; margin: 0; font-size: .9em; color: var(--muted); }
+.kf-last.ok { color: var(--green); }
+.kf-last.err { color: var(--red); }
 pre.cmd { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; font-size: 13px; user-select: all; }
 .music-status { font-weight: 600; }
 .phase.test-pill { margin-left: 8px; background: color-mix(in srgb, #4aa8ff 20%, transparent); color: #8cc8ff; }

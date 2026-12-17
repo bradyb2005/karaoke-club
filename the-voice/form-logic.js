@@ -9,6 +9,14 @@ export const isOldDefault = (t) => /tie-breaker: We will call up the tied compet
 export const keyNum = (k) => { const n = parseInt(String(k ?? '').replace('−', '-'), 10); return Number.isFinite(n) ? Math.max(-6, Math.min(6, n)) : 0; };
 export const tempoNum = (t) => { const n = parseInt(String(t ?? '').replace('−', '-'), 10); return Number.isFinite(n) ? Math.max(-50, Math.min(50, Math.round(n / 5) * 5)) : 0; };
 export const keyText = (n) => (n === 0 ? '0 (Original Key)' : n > 0 ? `+${n}` : String(n));
+// KaraFun's queue (tools/now-playing.py): an act's song, artist, who sings it, and the key and tempo from their form.
+// null when there's no song, or they bring their own backing track (ownTrack: that form answer)
+export const kfQueueArgs = (d, p, singer, ownTrack) => {
+  d = d || {};
+  if (ownTrack && d.karafun === ownTrack) return null;
+  const song = String(d.song || p?.song || '').trim(), artist = String(d.artist || p?.artist || '').trim();
+  return song ? { song, artist, singer: String(singer || '').trim(), key: keyNum(d.key), tempo: tempoNum(d.tempo) } : null;
+};
 export const tempoText = (n) => (n === 0 ? '0% (Original tempo)' : `${n > 0 ? '+' : ''}${n}%`);
 
 // KaraFun: karafun-songs.txt has one "Title<TAB>Artist" per line

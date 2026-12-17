@@ -36,7 +36,7 @@ import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
 import * as L from './show-logic.js?v=26';
 import * as FB from './feedback-logic.js?v=2';
-import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems } from './form-logic.js?v=4';
+import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems, kfQueueArgs } from './form-logic.js?v=5';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
 // "Current Version: V58" under Host / Sign out (Setup → Page version) to tell whether the browser has the latest change.
@@ -425,7 +425,9 @@ function startPerformer(pid) {
   return setLive({ current: pid, phase: 'performing', opened, endsAt: null, resumeAt: null, performAt: fs.Timestamp.now(), votingAt: null });
 }
 function openVoting() {
-  return setLive({ phase: 'voting', endsAt: timerOn && voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null, ...(live.votingAt ? {} : { votingAt: fs.Timestamp.now() }) });
+  // KaraFun on the big screen: back to the show so everyone sees the voting slide
+  const kfBack = musicStatus()?.kf?.front ? { karafunCmd: { cmd: 'back', at: fs.Timestamp.now() } } : {};
+  return setLive({ ...kfBack, phase: 'voting', endsAt: timerOn && voteSeconds ? fs.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null, ...(live.votingAt ? {} : { votingAt: fs.Timestamp.now() }) });
 }
 const closeVoting = () => setLive({ phase: 'closed', endsAt: null });
 // Host, while voting is open: the countdown restarts from any number of seconds (0 takes the timer away)
@@ -746,6 +748,27 @@ function musicRow() {
       <button class="btn" data-act="music-in">Fade music in</button></div>`;
 }
 
+// KaraFun on the big screen's Mac (the same helper works KaraFun's menus): switch the screen to KaraFun and back,
+// play, pause, next song, and queue the singer on stage's song with their name, key and tempo. Commands go through
+// voice/live.karafunCmd to the big screen, which passes them on; what KaraFun is doing comes back in live.music.kf.
+function kfRow(cur) {
+  const m = musicStatus();
+  if (!m?.helper) return ''; // the Music row already says how to start the helper
+  const k = m.kf, row = (inner) => `<div class="music-row kf-row">${inner}</div>`;
+  if (!k) return row('<span class="np-mini muted">🎤 KaraFun: stop the helper on the big-screen Mac (Ctrl+C) and paste the command again to get the KaraFun buttons.</span>');
+  if (!k.running) return row('<span class="np-mini muted">🎤 KaraFun isn\'t open on the big-screen Mac.</span><button class="btn sm" data-act="kf" data-cmd="show">Open KaraFun</button>');
+  const busy = k.busy ? ' disabled' : '';
+  const q = cur ? kfQueueArgs(singerDetails[cur.id], cur, actName(cur), SQ.karafun[1]) : null;
+  const last = k.last && Date.now() / 1000 - k.last.t < 90
+    ? `<p class="kf-last ${k.last.ok ? 'ok' : 'err'}">${k.last.ok ? '✓' : '⚠'} ${esc(k.last.msg)}</p>` : '';
+  return row(`<span class="np-mini">🎤 KaraFun${k.busy ? ' <span class="muted">· working…</span>' : k.playing ? ' · <b>playing</b>' : ''}${k.front ? ' · <b>on the big screen</b>' : ''}</span>
+    ${k.error ? `<span class="np-mini muted">${esc(k.error)}</span>` : ''}
+    ${q ? `<button class="btn" data-act="kf" data-cmd="queue"${busy} title="Finds the song in KaraFun and adds it to the queue with their name${q.key || q.tempo ? ', key and tempo' : ''}">＋ Queue “${esc(q.song)}”</button>` : ''}
+    ${k.front ? `<button class="btn" data-act="kf" data-cmd="back"${busy}>◀ Back to the show</button>` : `<button class="btn" data-act="kf" data-cmd="show"${busy}>Show KaraFun</button>`}
+    ${k.playing ? `<button class="btn" data-act="kf" data-cmd="pause"${busy}>⏸ Pause</button>` : `<button class="btn" data-act="kf" data-cmd="play"${busy} title="Shows KaraFun on the big screen and plays">▶ Play</button>`}
+    <button class="btn sm ghost" data-act="kf" data-cmd="next"${busy} title="KaraFun's Play Next Song">Next song ⏭</button>${last}`);
+}
+
 // ---------------------------------------------------------------- host: Live tab
 // Voting timer in seconds, typed like the intermission length; 0 = no timer, the host closes it
 const cleanVoteSecs = L.cleanVoteSecs;
@@ -951,7 +974,7 @@ function renderLive() {
       <div class="actions${pre ? ' ps-actions' : ''}">${controls}</div>
       ${cur ? trackRow() : ''}
       ${pre ? '' : `${showSec ? dueNote : ''}<div class="actions sub-actions">${intro ? '' : showSec ? `${dueBtn}${nextBtn}${breakBtn}${toPreshow}` : toPreshow}</div>`}
-      ${musicRow()}
+      ${musicRow()}${kfRow(cur)}
     </article>`, `${pre ? 'preshow' : inFinale() ? 'finale' : onTiebreak() ? 'tiebreak' : onBreak() ? 'break' : onSingers() ? 'singers' : onPrizes() ? 'prizes' : onJudges() ? 'judges' : onScan() ? 'scan' : cur?.id || (intro ? 'intro' : 'empty')}|${phase}`, placeSegs);
   placeSegs();
 
@@ -1088,6 +1111,12 @@ $('tab-live').addEventListener('click', (e) => {
   else if (act === 'tb-test') { if (onTiebreak()) addTestTiebreakPicks(); }
   else if (act === 'tb-close' || act === 'tb-open') {
     if (onTiebreak()) setLive({ tiebreak: { ...live.tiebreak, open: act === 'tb-open', closedAt: act === 'tb-open' ? null : fs.Timestamp.now() }, endsAt: act === 'tb-open' && tbTimerOn && tbSecs ? fs.Timestamp.fromMillis(Date.now() + tbSecs * 1000) : null });
+  }
+  else if (act === 'kf') {
+    const cmd = b.dataset.cmd, cur = perfById(live.current);
+    const q = cmd === 'queue' ? cur && kfQueueArgs(singerDetails[cur.id], cur, actName(cur), SQ.karafun[1]) : {};
+    if (!q) return notice('Nobody on stage has a KaraFun song to queue.', 'err', 4000);
+    setLive({ karafunCmd: { ...q, cmd, ...(cmd === 'play' ? { show: true } : {}), at: fs.Timestamp.now() } });
   }
   else if (act === 'track') setLive({ track: { pid: live.current, cmd: b.dataset.cmd, n: (live.track?.n || 0) + 1, at: fs.Timestamp.now() } });
   else if (act === 'music-out' || act === 'music-in' || act === 'music-next') setLive({ musicCmd: { cmd: ({ 'music-out': 'fade-out', 'music-in': 'fade-in', 'music-next': 'next' })[act], seconds: act === 'music-next' ? 1 : FADE_SECONDS, at: fs.Timestamp.now() } });
@@ -1747,6 +1776,7 @@ function renderSetup() {
       <p class="hint">Plays from the Music app on the Mac that runs the big screen. While a song is playing, the screen shows a "Now playing" card, and the Live tab gets <b>Skip song</b> and <b>Fade out music</b> buttons. If the helper was started before v261, stop it (Ctrl+C) and paste the command again to get Skip song. Before the show, open Terminal on that Mac and paste:</p>
       <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
       <p class="hint">Leave that window open during the show. The first time, macOS asks to let Terminal control Music (click OK), and the browser may ask to allow access to your local network or apps on this device (allow it). In Brave, if it never asks: click the lion icon in the address bar on the big screen and turn Shields off for this site, then reload.</p>
+      <p class="hint"><b>KaraFun</b>: the same helper gives the Live tab KaraFun buttons: <b>Show KaraFun</b> / <b>Back to the show</b> (swaps which app is in front on the big screen; opening voting swaps back by itself), <b>Play</b>, <b>Pause</b>, <b>Next song</b>, and <b>Queue</b> the singer's song with their name, key and tempo. It works KaraFun's menus the way you would, so once, switch on Terminal in System Settings → Privacy &amp; Security → Accessibility, and keep KaraFun's Playback → Ask Options ticked. Put KaraFun (or its second-screen window) fullscreen on the big screen next to the browser. To try it from Terminal: <code>python3 ~/Downloads/now-playing.py --karafun queue "Bohemian Rhapsody" "Queen" "Your name"</code></p>
       <p class="music-status">${(() => { const m = musicStatus(); return !m ? 'Status: open the big screen on that Mac to check.' : m.helper ? `Status: ✓ connected${m.playing ? `, playing “${esc(m.title)}”` : ''}` : "Status: the big screen is open, but the helper isn't running."; })()}</p>
     </article>
     <article class="card">
@@ -5516,7 +5546,9 @@ async function pollNowPlaying() {
   np = next;
   showNowPlaying();
   // Let the host panel know, on changes plus a heartbeat (so it can tell when the screen is closed)
-  const m = { helper: !!next, playing: !!next?.playing, fading: !!next?.fading, title: next?.title || '', artist: next?.artist || '', error: next?.error || '' };
+  const kf = next?.karafun;
+  const m = { helper: !!next, playing: !!next?.playing, fading: !!next?.fading, title: next?.title || '', artist: next?.artist || '', error: next?.error || '',
+    kf: kf ? { running: !!kf.running, front: !!kf.front, playing: !!kf.playing, busy: kf.busy || '', error: kf.error || '', last: kf.last || null } : null };
   const key = JSON.stringify(m);
   if (key !== npSent || Date.now() - npSentAt > 30000) {
     npSent = key; npSentAt = Date.now();
@@ -5538,6 +5570,19 @@ function maybeMusicCmd() {
   if (c.cmd === 'next') npSkipUntil = Date.now() + 3000;
   fetch(`${HELPER}/${['fade-in', 'next'].includes(c.cmd) ? c.cmd : 'fade-out'}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ seconds: c.seconds || FADE_SECONDS }) })
     .then(() => setTimeout(pollNowPlaying, 250)).catch(() => {});
+}
+// The host's KaraFun buttons: the big screen passes each one on to the helper once
+let lastKfAt;
+function maybeKarafunCmd() {
+  if (!SCREEN || !isOwner()) return;
+  const c = live.karafunCmd, at = c?.at?.toMillis?.() ?? null;
+  const first = lastKfAt === undefined;
+  if (at === lastKfAt) return;
+  lastKfAt = at;
+  if (first || !c || Date.now() - at > 15000) return; // an old button press doesn't fire when the screen opens
+  const { at: _, ...body } = c;
+  fetch(`${HELPER}/karafun`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+    .then(() => setTimeout(pollNowPlaying, 300)).catch(() => {});
 }
 // What the host panel knows about the music (null when the big screen isn't open or hasn't checked in lately)
 function musicStatus() {
@@ -6054,7 +6099,7 @@ function listenForRole() {
   }
 
   fs.onSnapshot(fs.doc(db, 'voice', 'config'), (s) => { config = s.data() || {}; listenForRole(); maybeMoveJudgeEmails(); maybeWalkon(); syncLineup(); applyVolumes(); scheduleRender(); }, fail("Couldn't load the show"));
-  fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeWinnerSong(); maybeMusicCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
+  fs.onSnapshot(fs.doc(db, 'voice', 'live'), (s) => { live = s.data() || {}; pendingVote = null; maybePlaySound(); maybeWalkon(); maybeWinnerSong(); maybeMusicCmd(); maybeKarafunCmd(); maybeTrackCmd(); scheduleRender(); }, fail("Couldn't load the stage"));
 
   // Only after a sign-in that went by redirect: asking otherwise loads Google's sign-in frame on every visit, which is
   // slow on phones
