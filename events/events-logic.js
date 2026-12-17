@@ -144,3 +144,94 @@ export const validEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '
 export function adminHosts(members = {}) {
   return [...new Set(Object.values(members).filter((m) => m?.host && validEmail(m.email)).map((m) => m.email.trim().toLowerCase()))].sort();
 }
+
+// ---- Members: club accounts (Firestore members/{uid}), made when someone first checks in ----
+export const TERMS_VERSION = '2026-12-17'; // the date on /terms/: bump it when the terms change, and members accept again
+export const MEMBER_PHOTO_MAX = 300000;
+export const digits = (s) => String(s || '').replace(/\D/g, '');
+// A phone number: 10 digits (North American) or 11 starting with 1, or an international number with + and 8-15 digits
+export function cleanPhone(s) {
+  const raw = String(s || '').trim(), d = digits(raw);
+  if (raw.startsWith('+') && !raw.startsWith('+1')) return d.length >= 8 && d.length <= 15 ? `+${d}` : '';
+  const n = d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+  return n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : '';
+}
+export const cleanInstagram = (s) => String(s || '').trim().replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').toLowerCase().slice(0, 30);
+const IG = /^(?!.*\.\.)(?!\.)(?!.*\.$)[a-z0-9._]{1,30}$/;
+const validMemberPhoto = (p) => !p || (typeof p === 'string' && p.length <= MEMBER_PHOTO_MAX && (/^data:image\/(jpeg|png|webp);base64,/.test(p) || /^https:\/\/lh\d\.googleusercontent\.com\//.test(p)));
+// What gets saved for a member, and what's wrong: { data, errors }
+export function cleanMember(m = {}) {
+  const errors = [];
+  const d = {
+    first: str(m.first, 40), last: str(m.last, 40), email: str(m.email, 120).toLowerCase(), phone: cleanPhone(m.phone),
+    instagram: cleanInstagram(m.instagram), photo: validMemberPhoto(m.photo) ? (m.photo || '') : '', promo: !!m.promo,
+    terms: m.terms ? TERMS_VERSION : '',
+  };
+  d.nameKey = nameKey(`${d.first} ${d.last}`);
+  if (!d.first) errors.push('Add your first name.');
+  if (!d.last) errors.push('Add your last name.');
+  if (!validEmail(d.email)) errors.push('Your email is missing.');
+  if (!d.phone) errors.push('Add your phone number (10 digits).');
+  if (d.instagram && !IG.test(d.instagram)) errors.push("That Instagram username doesn't look right.");
+  if (m.photo && !d.photo) errors.push("That photo couldn't be used. Try another.");
+  if (!d.terms) errors.push('Accept the terms of service to continue.');
+  return { data: d, errors };
+}
+// A member is ready to check in once they've given a phone number and accepted the current terms
+export const memberComplete = (m) => !!(m && m.first && m.last && m.phone && m.terms === TERMS_VERSION);
+// Google's name split into first and last ("Mary Jo Smith" → Mary Jo / Smith)
+export function splitName(full) {
+  const w = String(full || '').trim().split(/\s+/).filter(Boolean);
+  return w.length < 2 ? { first: w[0] || '', last: '' } : { first: w.slice(0, -1).join(' '), last: w[w.length - 1] };
+}
+export const nameKey = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim();
+// What the check-in screen shows: "Alex B."
+export const shortName = (m) => `${m.first || ''}${m.last ? ` ${m.last[0].toUpperCase()}.` : ''}`.trim();
+// Check-in search: members whose first name, last name or full name starts with what was typed (at least 2 letters)
+export function findMembers(list, typed, max = 12) {
+  const q = nameKey(typed);
+  if (q.length < 2) return [];
+  const score = (m) => {
+    const full = m.nameKey || nameKey(`${m.first} ${m.last}`), words = full.split(' ');
+    if (full.startsWith(q)) return 0;
+    if (words.some((w) => w.startsWith(q))) return 1;
+    return full.includes(q) ? 2 : -1;
+  };
+  return list.map((m) => [score(m), m]).filter(([s]) => s >= 0)
+    .sort((a, b) => a[0] - b[0] || String(a[1].first).localeCompare(String(b[1].first)) || String(a[1].last).localeCompare(String(b[1].last)))
+    .slice(0, max).map(([, m]) => m);
+}
+
+// ---- One-time check-in codes (checkinTokens/{code}): the QR code a new guest scans at the door ----
+export const TOKEN_MINUTES = 15;
+export function newToken(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  return [...rand(22)].map((b) => abc[b % abc.length]).join('');
+}
+export const joinUrl = (token, origin = 'https://karaokeclubsuo.ca') => `${origin}/events/?join=${encodeURIComponent(token)}`;
+// Why a code can't be used, or '' when it can
+export function tokenProblem(t, uid, now = Date.now()) {
+  if (!t) return "This code doesn't exist. Ask the check-in desk for a new one.";
+  if (t.usedBy && t.usedBy !== uid) return 'This code has already been used. Ask the check-in desk for a new one.';
+  const exp = t.expiresAt?.toMillis ? t.expiresAt.toMillis() : Number(t.expiresAt || 0);
+  if (!t.usedBy && exp && now > exp) return 'This code has expired. Ask the check-in desk for a new one.';
+  return '';
+}
+
+// ---- Past records from The Voice UBCO (pastRecords/{email} { records: { key: {...} } }), shown on a member's profile ----
+// One record per person for a Voice show: singers with their song and place, everyone else as audience
+export function voiceRecords({ event, date, singers = [], results = {}, audience = [] }) {
+  const out = {};
+  for (const s of singers) {
+    const email = String(s.email || '').trim().toLowerCase();
+    if (!validEmail(email)) continue;
+    const r = results[s.captain || s.pid] || {};
+    out[email] = { event, date, role: 'singer', song: str(s.song, 200), artist: str(s.artist, 200), ...(r.place ? { place: Number(r.place) } : {}) };
+  }
+  for (const a of audience) {
+    const email = String(a.email || '').trim().toLowerCase();
+    if (validEmail(email) && !out[email]) out[email] = { event, date, role: 'audience' };
+  }
+  return out;
+}
+export const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? 0 : n % 10]}`;

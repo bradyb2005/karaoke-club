@@ -2,16 +2,20 @@
 //   /events/              organizers (the owner and club admins) sign in: the events, Create event, Edit, Publish
 //   /events/#new, #edit/ID  the event form
 //   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
+//   /events/#checkin/ID, ?join=CODE, ?me   check-in desk, a new guest's sign-up, your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
-import * as L from './events-logic.js?v=2';
+import * as L from './events-logic.js?v=3';
+import { accounts } from './accounts.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('app'), who = $('who'), dlg = $('fontDialog');
-const publicId = new URLSearchParams(location.search).get('e');
+const params = new URLSearchParams(location.search);
+const publicId = params.get('e'), joinCode = params.get('join'), meView = params.has('me');
+let acc = null; // accounts.js: check-in desk, joining, profiles
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, authKnown = false;
 let events = [], draft = null, draftId = null, isNew = false, dirty = false;
@@ -45,7 +49,7 @@ const CAT = { s: 'Sans serif', r: 'Serif', d: 'Display', h: 'Handwriting', m: 'M
 function drawWho() {
   who.innerHTML = user
     ? `${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''} · <a href="#" data-a="signout">Sign out</a>`
-    : publicId ? '' : '<a href="#" data-a="signin">Organizer sign in</a>';
+    : publicId || joinCode || meView ? '' : '<a href="#" data-a="signin">Organizer sign in</a>';
 }
 async function signIn() {
   try { await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider()); } catch (e) {
@@ -62,6 +66,8 @@ document.addEventListener('click', (e) => {
 async function init() {
   ({ app, fs, db } = await fb());
   ({ authApi, auth } = await fbAuth());
+  acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner,
+    signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
     isAdmin = false;
@@ -82,6 +88,8 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 async function route() {
   if (!authKnown) return;
   if (publicId) return showPublic(publicId);
+  if (joinCode) return acc.showJoin(joinCode);
+  if (meView) return acc.showProfile();
   document.body.classList.remove('themed');
   if (!user) {
     main.innerHTML = `<div class="center-box"><h1>Event player</h1><p class="muted">For Karaoke Club organizers. Sign in with the Google account the club gave admin access to.</p>
@@ -96,6 +104,7 @@ async function route() {
   const h = location.hash;
   if (h === '#new') return openEditor(null);
   if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
+  if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
   dirty = false; draft = null; draftId = null;
   return showList();
 }
@@ -112,6 +121,7 @@ function evCard(e) {
       <div class="when">${esc(L.eventWhen(e) || 'No date yet')}${e.location ? ` · ${esc(e.location)}` : ''}</div>
       <div class="when">${e.format === 'voice' ? 'The Voice UBCO format' : 'Regular karaoke night'}</div></div>
     <div class="row">
+      <a class="btn sm launch" href="#checkin/${encodeURIComponent(e.id)}">Check-in desk</a>
       <a class="btn sm" href="#edit/${encodeURIComponent(e.id)}">Edit</a>
       <button class="btn sm" data-l="pub">${e.published ? 'Unpublish' : 'Publish'}</button>
       <a class="btn sm" href="?e=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">View page ↗</a>
@@ -127,11 +137,17 @@ async function showList(msg) {
     ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
     <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
     ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}
-    <p class="muted" style="margin-top:30px;font-size:14px">Running the night itself (check-in, the song queue, the big screen) comes next.</p>`;
+    <p class="muted" style="margin-top:30px;font-size:14px">Open <b>Check-in desk</b> on the tablet at the door. Running the night itself (the song queue, the big screen) comes next.</p>
+    ${isOwner() ? '<p><button class="btn sm" data-l="voice">Import The Voice UBCO history</button> <span class="muted" style="font-size:13px">After a Voice show: adds who sang (song, place) and who checked in to their profiles.</span></p>' : ''}`;
 }
 main.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-l]');
   if (!b) return;
+  if (b.dataset.l === 'voice') {
+    b.disabled = true;
+    try { const r = await acc.importVoice(); if (r) showList(r); else b.disabled = false; } catch (err) { showList({ text: `Couldn't import: ${err.code || err.message}`, bad: true }); }
+    return;
+  }
   const id = b.closest('[data-id]').dataset.id, ev = events.find((x) => x.id === id);
   if (!ev) return;
   try {
@@ -459,7 +475,7 @@ async function showPublic(id) {
     <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
     ${map ? `<div class="map"><iframe src="${esc(map.embed)}" title="Map: ${esc(ev.location || ev.mapAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       <a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>` : ''}
-    <p style="margin-top:30px"><a href="../#events">← All upcoming events</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
+    <p style="margin-top:30px"><a href="../#events">← All upcoming events</a> · <a href="?me">Your profile</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
   </article>`;
 }
 

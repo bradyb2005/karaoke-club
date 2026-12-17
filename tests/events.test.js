@@ -102,3 +102,78 @@ test('Google Maps: the map address, else the location at UBC Okanagan', () => {
   assert.equal(m.link, 'https://www.google.com/maps/search/?api=1&query=The%20Well%2C%20UBC%20Okanagan%2C%20Kelowna%2C%20BC');
   assert.match(m.embed, /^https:\/\/www\.google\.com\/maps\?q=.+&output=embed$/);
 });
+
+// ---- Phase 2: club accounts and check-in
+test('member profiles: required fields, phone and Instagram cleaned up, terms accepted', () => {
+  const ok = { first: ' Alex ', last: 'Bao', email: 'Alex@Gmail.com', phone: '250.555.1234', instagram: '@Alex.B', terms: true };
+  const { data, errors } = L.cleanMember(ok);
+  assert.deepEqual(errors, []);
+  assert.equal(data.first, 'Alex');
+  assert.equal(data.email, 'alex@gmail.com');
+  assert.equal(data.phone, '(250) 555-1234');
+  assert.equal(data.instagram, 'alex.b');
+  assert.equal(data.terms, L.TERMS_VERSION);
+  assert.equal(data.nameKey, 'alex bao');
+  assert.equal(data.promo, false);
+  assert.ok(L.memberComplete(data));
+  assert.deepEqual(L.cleanMember({ ...ok, phone: '555-1234', terms: false }).errors, ['Add your phone number (10 digits).', 'Accept the terms of service to continue.']);
+  assert.match(L.cleanMember({ ...ok, instagram: 'bad..name' }).errors[0], /Instagram/);
+  assert.equal(L.cleanMember({ ...ok, photo: 'https://lh3.googleusercontent.com/a/x' }).data.photo, 'https://lh3.googleusercontent.com/a/x');
+  assert.match(L.cleanMember({ ...ok, photo: 'https://evil.example/x.png' }).errors[0], /photo/);
+  assert.ok(!L.memberComplete({ ...data, terms: '2000-01-01' }), 'old terms: accept again');
+  assert.equal(L.cleanInstagram('https://www.instagram.com/karaokeclub_suo/?hl=en'), 'karaokeclub_suo');
+  assert.equal(L.cleanPhone('+1 250 555 1234'), '(250) 555-1234');
+  assert.equal(L.cleanPhone('+44 20 7946 0958'), '+442079460958');
+  assert.equal(L.cleanPhone('12'), '');
+});
+
+test('the rules allow every field a profile saves, and the desk\'s codes', () => {
+  const block = RULES.slice(RULES.indexOf('function okMember'), RULES.indexOf('function claimedCode'));
+  const allowed = [...block.matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const saved = [...Object.keys(L.cleanMember({}).data), 'createdAt', 'updatedAt'];
+  assert.deepEqual(saved.filter((k) => !allowed.includes(k)), []);
+  const members = RULES.slice(RULES.indexOf('match /members/{uid}'), RULES.indexOf('match /clubEvents/{eid}/checkins'));
+  assert.match(members, /allow create: if isSelf\(uid\) && okMember\(request\.resource\.data\) && request\.resource\.data\.email == request\.auth\.token\.email\.lower\(\);/);
+  assert.match(members, /allow read: if isSelf\(uid\) \|\| isClubOrganizer\(\);/);
+  const codes = RULES.slice(RULES.indexOf('match /checkinTokens/{code}'), RULES.indexOf('match /pastRecords'));
+  for (const k of ['eid', 'eventName', 'createdAt', 'createdBy', 'expiresAt', 'usedBy']) assert.ok(codes.includes(`'${k}'`), k);
+  assert.match(codes, /resource\.data\.usedBy == null && request\.time < resource\.data\.expiresAt/);
+  const desk = readFileSync(new URL('../events/accounts.js', import.meta.url), 'utf8');
+  assert.match(desk, /eid: desk\.id, eventName: desk\.ev\.name \|\| '', createdAt: fs\.serverTimestamp\(\), createdBy: c\.user\(\)\.email,\s+expiresAt: [^,]+\), usedBy: null,/);
+});
+
+test('check-in search: names starting with what was typed, best matches first', () => {
+  const ms = [{ first: 'Alex', last: 'Bao' }, { first: 'Sam', last: 'Alexander' }, { first: 'Zoë', last: 'Ng' }, { first: 'Kalex', last: 'Q' }]
+    .map((m) => ({ ...m, nameKey: L.nameKey(`${m.first} ${m.last}`) }));
+  assert.deepEqual(L.findMembers(ms, 'alex').map((m) => m.first), ['Alex', 'Sam', 'Kalex']);
+  assert.deepEqual(L.findMembers(ms, 'zoe').map((m) => m.first), ['Zoë']);
+  assert.deepEqual(L.findMembers(ms, 'alex b').map((m) => m.first), ['Alex']);
+  assert.deepEqual(L.findMembers(ms, 'a'), [], 'at least 2 letters');
+  assert.equal(L.shortName({ first: 'Alex', last: 'bao' }), 'Alex B.');
+  assert.deepEqual(L.splitName('Mary Jo Smith'), { first: 'Mary Jo', last: 'Smith' });
+  assert.deepEqual(L.splitName('Cher'), { first: 'Cher', last: '' });
+});
+
+test('one-time codes: random, used once, expire', () => {
+  const t = L.newToken();
+  assert.match(t, /^[A-Za-z2-9]{22}$/);
+  assert.notEqual(t, L.newToken());
+  assert.equal(L.joinUrl('abc'), 'https://karaokeclubsuo.ca/events/?join=abc');
+  const now = 1_000_000;
+  assert.equal(L.tokenProblem({ usedBy: null, expiresAt: now + 1 }, 'u1', now), '');
+  assert.match(L.tokenProblem({ usedBy: null, expiresAt: now - 1 }, 'u1', now), /expired/);
+  assert.match(L.tokenProblem({ usedBy: 'u2', expiresAt: now + 1 }, 'u1', now), /already been used/);
+  assert.equal(L.tokenProblem({ usedBy: 'u1', expiresAt: now - 1 }, 'u1', now), '', 'their own code again is fine');
+  assert.match(L.tokenProblem(null, 'u1', now), /doesn't exist/);
+});
+
+test('The Voice UBCO history: singers with song and place, then the audience', () => {
+  const r = L.voiceRecords({ event: 'The Voice UBCO 2027', date: '2027-04-01',
+    singers: [{ pid: 'p1', email: 'A@x.com', song: 'Hello', artist: 'Adele' }, { pid: 'p1tm1', captain: 'p1', email: 'b@x.com', song: 'Hello', artist: 'Adele' }, { pid: 'p2', email: 'bad' }],
+    results: { p1: { place: 2 } }, audience: [{ email: 'a@x.com' }, { email: 'c@x.com' }] });
+  assert.deepEqual(Object.keys(r).sort(), ['a@x.com', 'b@x.com', 'c@x.com']);
+  assert.deepEqual(r['a@x.com'], { event: 'The Voice UBCO 2027', date: '2027-04-01', role: 'singer', song: 'Hello', artist: 'Adele', place: 2 });
+  assert.equal(r['b@x.com'].place, 2, 'a teammate shares the duo\'s place');
+  assert.equal(r['c@x.com'].role, 'audience');
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22].map(L.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+});
