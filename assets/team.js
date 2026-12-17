@@ -235,6 +235,29 @@ const endDrag = async (e) => {
 grid.addEventListener('pointerup', endDrag);
 grid.addEventListener('pointercancel', endDrag);
 
+// ---- Your profile photo (or Sign in) at the top of the page: everyone can sign in to see their Karaoke Club profile
+const meSlot = document.getElementById('meSlot');
+let memberPhoto = '';
+function drawMe() {
+  if (!meSlot) return;
+  if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
+  const photo = memberPhoto || user.photoURL || '';
+  meSlot.innerHTML = `<a class="me" href="events/?me" title="Your profile (${esc(user.email)})" aria-label="Your profile">${photo
+    ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</a>`;
+}
+meSlot?.addEventListener('click', (e) => { if (e.target.closest('[data-o="in"]')) signInFromTop(); });
+async function signInFromTop() {
+  try {
+    await startAuth();
+    const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
+    // No club profile yet: take them to make one (organizers stay here)
+    const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
+    if (m && !m.exists() && u.uid !== OWNER_UID) location.href = 'events/?me';
+  } catch (err) {
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') alert(`Sign-in didn't work: ${err.code || err.message}`);
+  }
+}
+
 // ---- Organizer sign-in (footer) ----
 function drawOrganizer() {
   orgEl.innerHTML = user
@@ -247,7 +270,11 @@ async function startAuth() {
   ({ authApi, auth } = await fbAuth());
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
-    if (u) localStorage.setItem('kcOrganizer', '1'); else localStorage.removeItem('kcOrganizer');
+    memberPhoto = '';
+    if (u) { // their club profile's photo, if they made one
+      try { const m = await fs.getDoc(fs.doc(db, 'members', u.uid)); memberPhoto = m.exists() ? m.data().photo || '' : ''; } catch { /* no profile */ }
+    }
+    drawMe();
     if (!isOwner()) editing = false;
     admins = { members: {}, hosts: [] };
     isAdmin = false;
@@ -282,4 +309,4 @@ orgEl.addEventListener('click', async (e) => {
 
 drawOrganizer();
 load();
-if (localStorage.getItem('kcOrganizer') === '1') startAuth(); // only organizers who signed in before load the sign-in code
+startAuth(); // to show your profile photo, or Sign in, at the top
