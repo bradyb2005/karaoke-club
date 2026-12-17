@@ -20,7 +20,7 @@ singer's song with their name, key and tempo) work KaraFun's own menus and windo
 Terminal in System Settings > Privacy & Security > Accessibility. In KaraFun, keep Playback > Ask Options on
 so the singer's name, key and tempo can be filled in.
 Try it from Terminal: python3 now-playing.py --karafun queue "Bohemian Rhapsody" "Queen" "Singer name" 0 0
-(or --karafun show / back / play / pause / next).
+(or --karafun show / back / play / pause / next; --karafun dump lists what the helper sees in KaraFun).
 
 Testing without a Mac: python3 now-playing.py --fake
 """
@@ -329,172 +329,448 @@ def activate(bundle):
     subprocess.run(['open', '-b', bundle], capture_output=True, timeout=10)
 
 
-# The JavaScript run through osascript. Common parts: find KaraFun's main window (the one with the search box) and
-# read its text and controls with their screen positions.
-KF_JS_COMMON = r"""
-const se = Application('System Events');
-const p = se.processes.byName('KaraFun');
-function info(e) {
-  let role = '', name = '', value = '', pos = [0, 0], size = [0, 0], sub = '';
-  try { role = e.role(); } catch (_) {}
-  return { e, role, get name() { try { return e.name() || e.description() || ''; } catch (_) { return ''; } },
-    get value() { try { const v = e.value(); return v == null ? '' : String(v); } catch (_) { return ''; } },
-    get pos() { try { return e.position(); } catch (_) { return [0, 0]; } },
-    get size() { try { return e.size(); } catch (_) { return [0, 0]; } },
-    get subrole() { try { return e.subrole() || ''; } catch (_) { return ''; } } };
-}
-function mainWindow() {
-  for (const w of p.windows()) {
-    const all = w.entireContents().map(info);
-    const sf = all.find((x) => x.role === 'AXTextField' && x.subrole === 'AXSearchField');
-    if (sf) return { w, all, sf };
-  }
-  throw new Error("Couldn't find KaraFun's search box. Open KaraFun's main window and show its sidebar.");
-}
-const sleep = (s) => delay(s);
-// A real mouse click at a screen point (System Events' own "click at" fails from JavaScript with "Can't convert types")
-ObjC.import('CoreGraphics');
-function clickAt(x, y) {
-  const pt = $.CGPointMake(Math.round(x), Math.round(y));
-  $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, pt, 0)); // 0 = HID event tap, 5 = mouse moved, 0 = left button
-  sleep(0.05);
-  for (const t of [1, 2]) { // left button down, up
-    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, pt, 0));
-    sleep(0.05);
-  }
-}
-// Errors say which step they happened at, so a problem can be told apart from the others
-let step = '';
-function at(name, fn) { step = name; try { return fn(); } catch (e) { throw new Error(`${name}: ${e.message || e}`); } }
-function menuItem(menu, name) { return p.menuBars[0].menuBarItems.byName(menu).menus[0].menuItems.byName(name); }
-function menuClick(menu, names) {
-  for (const n of names) { const it = menuItem(menu, n); try { if (it.exists() && it.enabled()) { it.click(); return n; } } catch (_) {} }
-  return '';
-}
-"""
-
-# Search the catalog and list the results (title, the line under it, where it is on screen)
-KF_JS_SEARCH = KF_JS_COMMON + r"""
-function run(argv) {
-  const a = JSON.parse(argv[0]);
-  const { sf } = at('finding the search box', () => mainWindow());
-  at('clicking the search box', () => {
-    try { sf.e.focused = true; } catch (_) {}
-    const [x, y] = sf.pos, [w, h] = sf.size;
-    clickAt(x + w / 2, y + h / 2);
-    sleep(0.2);
-  });
-  at('typing the search', () => {
-    se.keystroke('a', { using: 'command down' });
-    se.keystroke(a.query);
-    sleep(0.1);
-    se.keyCode(36);
-  });
-  // The results page's title names the search; wait for it so results from an earlier search aren't used
-  const isHead = (v) => /^Results for /.test(v) && v.toLowerCase().includes(a.query.toLowerCase());
-  for (let i = 0; i < 40; i++) {
-    sleep(0.25);
-    const m = at('reading the search results', () => mainWindow());
-    const play = m.all.find((e) => e.role === 'AXButton' && /^(play|pause)$/i.test(e.name));
-    const left = m.sf.pos[0] + m.sf.size[0] + 10, right = play ? play.pos[0] - 5 : 1e9;
-    const texts = m.all.filter((e) => e.role === 'AXStaticText');
-    if (!texts.some((e) => isHead(e.value))) continue;
-    const inPane = texts.map((e) => ({ e, v: e.value, p: e.pos, s: e.size })).filter((t) => t.p[0] > left && t.p[0] < right && t.p[1] > m.sf.pos[1] + 20);
-    const out = [];
-    for (let k = 0; k < inPane.length; k++) {
-      const t = inPane[k];
-      if (!t.v || /^\d+:\d\d$/.test(t.v) || /^Results for /.test(t.v)) continue;
-      const next = inPane[k + 1];
-      out.push({ t: t.v, sub: next ? next.v : '', x: t.p[0] + t.s[0] / 2, y: t.p[1] + t.s[1] / 2 });
-    }
-    if (out.length && i >= 3) return JSON.stringify(out);
-  }
-  return JSON.stringify([]);
-}
-"""
-
-# Select the picked result, Song > Add to Queue, fill in who sings it, the key and tempo, then add it
-KF_JS_ADD = KF_JS_COMMON + r"""
-function queueCount(all) {
-  for (const e of all) if (e.role === 'AXStaticText') { const m = /^(\d+) songs?\b/i.exec(e.value); if (m) return +m[1]; }
-  return null;
-}
-function readout(sheet, re) {
-  for (const e of sheet.entireContents().map(info)) if (e.role === 'AXStaticText' && re.test(e.value)) return parseInt(e.value.replace('−', '-'), 10);
-  return null;
-}
-function nudge(sheet, title, re, target, max) {
-  // Step the slider until the number shown next to it is the one asked for (whatever size its steps are)
-  const sliders = sheet.entireContents().map(info).filter((e) => e.role === 'AXSlider');
-  const i = sliders.findIndex((e) => e.name === title);
-  if (i < 0) return false;
-  const cand = [sliders[i], sliders[i + 1]].filter(Boolean);
-  for (let n = 0; n < max; n++) {
-    const now = readout(sheet, re);
-    if (now === null) return false;
-    if (now === target) return true;
-    const act = now < target ? 'AXIncrement' : 'AXDecrement';
-    let done = false;
-    for (const s of cand) { try { s.e.actions.byName(act).perform(); done = true; break; } catch (_) {} }
-    if (!done) return false;
-    sleep(0.08);
-  }
-  return readout(sheet, re) === target;
-}
-function run(argv) {
-  const a = JSON.parse(argv[0]);
-  const before = at('reading the queue', () => queueCount(mainWindow().all));
-  at('selecting the song', () => { clickAt(a.x, a.y); sleep(0.4); });
-  if (!at('Song menu > Add to Queue', () => menuClick('Song', ['Add to Queue']))) throw new Error("KaraFun didn't let me add that song to the queue (nothing was selected).");
-  const { w } = at('finding the window', () => mainWindow());
-  let sheet = null;
-  for (let i = 0; i < 20 && !sheet; i++) { sleep(0.15); try { if (w.sheets.length) sheet = w.sheets[0]; } catch (_) {} }
-  const res = { options: !!sheet, singer: false, key: a.key === 0, tempo: a.tempo === 0 };
-  if (sheet) at('filling in the options', () => {
-    const all = sheet.entireContents().map(info);
-    const cb = all.find((e) => e.role === 'AXComboBox' || (e.role === 'AXTextField'));
-    if (cb && a.singer) {
-      try { cb.e.focused = true; } catch (_) {}
-      const [x, y] = cb.pos, [, h] = cb.size;
-      clickAt(x + 20, y + h / 2); // left part: the right end opens the list of past singers
-      sleep(0.15);
-      se.keystroke('a', { using: 'command down' });
-      se.keystroke(a.singer);
-      se.keyCode(48); // Tab, so the name sticks
-      res.singer = true;
-    }
-    if (a.key) res.key = nudge(sheet, 'Key', /^[+\-−]?\d+$/, a.key, 15);
-    if (a.tempo) res.tempo = nudge(sheet, 'Tempo', /^[+\-−]?\d+ ?%$/, a.tempo, 120);
-    const add = sheet.entireContents().map(info).find((e) => e.role === 'AXButton' && e.name === 'Add to Queue');
-    if (!add) throw new Error("Couldn't find the Add to Queue button in KaraFun's options box.");
-    add.e.click();
-  });
-  sleep(0.8);
-  const after = queueCount(mainWindow().all);
-  res.added = before === null || after === null ? null : after > before;
-  return JSON.stringify(res);
-}
-"""
-
-KF_JS_STATUS = KF_JS_COMMON + r"""
-function run() {
-  const names = p.menuBars[0].menuBarItems.byName('Playback').menus[0].menuItems.name();
-  return JSON.stringify({ pause: names.includes('Pause') });
-}
-"""
-
-KF_JS_MENU = KF_JS_COMMON + r"""
-function run(argv) { return menuClick(argv[0], JSON.parse(argv[1])); }
-"""
+# macOS accessibility straight from Python (ctypes), no osascript: reading KaraFun's whole window takes a fraction of
+# a second. Clicks and typing are real mouse and keyboard events. Both need Terminal in Privacy & Security > Accessibility.
+import ctypes
+from ctypes import POINTER, Structure, byref, c_bool, c_char_p, c_double, c_float, c_int, c_int32, c_long, c_uint16, c_uint32, c_uint64, c_ulong, c_void_p
 
 
-def jxa(script, *args, timeout=60):
-    r = subprocess.run(['osascript', '-l', 'JavaScript', '-e', script, *args], capture_output=True, text=True, timeout=timeout)
-    if r.returncode:
-        err = r.stderr.strip()
-        err = err.split('Error: ', 1)[-1] if 'Error: ' in err else err
-        raise RuntimeError(err)
-    return r.stdout.strip()
+class CGPoint(Structure):
+    _fields_ = [('x', c_double), ('y', c_double)]
+
+
+class CGSize(Structure):
+    _fields_ = [('w', c_double), ('h', c_double)]
+
+
+ATTRS = ['AXRole', 'AXSubrole', 'AXTitle', 'AXDescription', 'AXValue', 'AXPosition', 'AXSize', 'AXEnabled', 'AXChildren']
+KEY_RETURN, KEY_TAB, KEY_A, CMD = 36, 48, 0, 0x100000
+
+
+class Ax:
+    """One look at an app through accessibility. Everything it copies is released by close()."""
+    lib = None
+
+    @classmethod
+    def load(cls):
+        if cls.lib:
+            return cls.lib
+        CF = ctypes.cdll.LoadLibrary('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
+        AS = ctypes.cdll.LoadLibrary('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')
+        CG = ctypes.cdll.LoadLibrary('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+        for f, res, args in [
+            (CF.CFStringCreateWithCString, c_void_p, [c_void_p, c_char_p, c_uint32]),
+            (CF.CFStringGetLength, c_long, [c_void_p]),
+            (CF.CFStringGetCString, c_bool, [c_void_p, c_char_p, c_long, c_uint32]),
+            (CF.CFGetTypeID, c_ulong, [c_void_p]),
+            (CF.CFStringGetTypeID, c_ulong, []), (CF.CFArrayGetTypeID, c_ulong, []),
+            (CF.CFNumberGetTypeID, c_ulong, []), (CF.CFBooleanGetTypeID, c_ulong, []),
+            (CF.CFArrayGetCount, c_long, [c_void_p]),
+            (CF.CFArrayGetValueAtIndex, c_void_p, [c_void_p, c_long]),
+            (CF.CFArrayCreate, c_void_p, [c_void_p, POINTER(c_void_p), c_long, c_void_p]),
+            (CF.CFNumberGetValue, c_bool, [c_void_p, c_int, c_void_p]),
+            (CF.CFBooleanGetValue, c_bool, [c_void_p]),
+            (CF.CFRelease, None, [c_void_p]),
+            (AS.AXIsProcessTrusted, c_bool, []),
+            (AS.AXUIElementCreateApplication, c_void_p, [c_int]),
+            (AS.AXUIElementCopyAttributeValue, c_int32, [c_void_p, c_void_p, POINTER(c_void_p)]),
+            (AS.AXUIElementCopyMultipleAttributeValues, c_int32, [c_void_p, c_void_p, c_uint32, POINTER(c_void_p)]),
+            (AS.AXUIElementSetAttributeValue, c_int32, [c_void_p, c_void_p, c_void_p]),
+            (AS.AXUIElementPerformAction, c_int32, [c_void_p, c_void_p]),
+            (AS.AXUIElementSetMessagingTimeout, c_int32, [c_void_p, c_float]),
+            (AS.AXValueGetTypeID, c_ulong, []), (AS.AXUIElementGetTypeID, c_ulong, []),
+            (AS.AXValueGetType, c_uint32, [c_void_p]),
+            (AS.AXValueGetValue, c_bool, [c_void_p, c_uint32, c_void_p]),
+            (CG.CGEventCreateMouseEvent, c_void_p, [c_void_p, c_uint32, CGPoint, c_uint32]),
+            (CG.CGEventCreateKeyboardEvent, c_void_p, [c_void_p, c_uint16, c_bool]),
+            (CG.CGEventKeyboardSetUnicodeString, None, [c_void_p, c_ulong, POINTER(c_uint16)]),
+            (CG.CGEventSetFlags, None, [c_void_p, c_uint64]),
+            (CG.CGEventPost, None, [c_uint32, c_void_p]),
+            (CG.CGEventPostToPid, None, [c_int, c_void_p]),
+        ]:
+            f.restype, f.argtypes = res, args
+        t = {k: getattr(CF, f'CF{k}GetTypeID')() for k in ('String', 'Array', 'Number', 'Boolean')}
+        t['AXValue'], t['AXElement'] = AS.AXValueGetTypeID(), AS.AXUIElementGetTypeID()
+        cbs = ctypes.addressof(ctypes.c_char.in_dll(CF, 'kCFTypeArrayCallBacks'))
+        true = c_void_p.in_dll(CF, 'kCFBooleanTrue').value
+        cls.lib = (CF, AS, CG, t, cbs, true)
+        return cls.lib
+
+    def __init__(self, pid):
+        self.CF, self.AS, self.CG, self.t, self.cbs, self.true = self.load()
+        if not self.AS.AXIsProcessTrusted():
+            raise RuntimeError(KF_AX_HELP)
+        self.own = []
+        self.strs = {}
+        self.pid = pid
+        self.app = self.keep(self.AS.AXUIElementCreateApplication(pid))
+        self.AS.AXUIElementSetMessagingTimeout(self.app, 3.0)
+        names = [self.s(a) for a in ATTRS]
+        arr = (c_void_p * len(names))(*names)
+        self.attrs = self.keep(self.CF.CFArrayCreate(None, arr, len(names), self.cbs))
+
+    def keep(self, ref):
+        if ref:
+            self.own.append(ref)
+        return ref
+
+    def close(self):
+        for r in reversed(self.own):
+            self.CF.CFRelease(r)
+        self.own = []
+
+    def s(self, text):
+        if text not in self.strs:
+            self.strs[text] = self.keep(self.CF.CFStringCreateWithCString(None, text.encode(), 0x08000100))
+        return self.strs[text]
+
+    def py(self, v):
+        """A CoreFoundation value as Python (element references stay pointers)."""
+        if not v:
+            return None
+        tid, t, CF = self.CF.CFGetTypeID(v), self.t, self.CF
+        if tid == t['String']:
+            n = CF.CFStringGetLength(v) * 4 + 1
+            buf = ctypes.create_string_buffer(n)
+            return buf.value.decode('utf-8', 'replace') if CF.CFStringGetCString(v, buf, n, 0x08000100) else ''
+        if tid == t['Boolean']:
+            return bool(CF.CFBooleanGetValue(v))
+        if tid == t['Number']:
+            d = c_double()
+            CF.CFNumberGetValue(v, 13, byref(d))
+            return d.value
+        if tid == t['Array']:
+            return [self.py(CF.CFArrayGetValueAtIndex(v, i)) for i in range(CF.CFArrayGetCount(v))]
+        if tid == t['AXElement']:
+            return ('el', v)
+        if tid == t['AXValue']:
+            kind = self.AS.AXValueGetType(v)
+            if kind == 1:
+                pt = CGPoint()
+                self.AS.AXValueGetValue(v, 1, byref(pt))
+                return (pt.x, pt.y)
+            if kind == 2:
+                sz = CGSize()
+                self.AS.AXValueGetValue(v, 2, byref(sz))
+                return (sz.w, sz.h)
+        return None
+
+    def get(self, el, attr):
+        out = c_void_p()
+        err = self.AS.AXUIElementCopyAttributeValue(el, self.s(attr), byref(out))
+        if err == -25211:
+            raise RuntimeError(KF_AX_HELP)
+        return self.py(self.keep(out.value)) if not err else None
+
+    def node(self, el):
+        out = c_void_p()
+        err = self.AS.AXUIElementCopyMultipleAttributeValues(el, self.attrs, 0, byref(out))
+        if err == -25211:
+            raise RuntimeError(KF_AX_HELP)
+        if err:
+            return None
+        vals = self.py(self.keep(out.value)) or []
+        d = dict(zip(ATTRS, vals + [None] * len(ATTRS)))
+        pos, size = d['AXPosition'] or (0, 0), d['AXSize'] or (0, 0)
+        v = d['AXValue']
+        return {'el': el, 'role': d['AXRole'] or '', 'subrole': d['AXSubrole'] or '', 'title': d['AXTitle'] or '',
+                'desc': d['AXDescription'] or '', 'value': v if isinstance(v, (str, float, bool)) else None,
+                'x': pos[0], 'y': pos[1], 'w': size[0], 'h': size[1], 'enabled': d['AXEnabled'],
+                'kids': [k[1] for k in (d['AXChildren'] or []) if isinstance(k, tuple) and k and k[0] == 'el']}
+
+    def walk(self, el, limit=4000):
+        """Every element under el, in screen-reader order."""
+        out, stack = [], [el]
+        while stack and len(out) < limit:
+            n = self.node(stack.pop())
+            if not n:
+                continue
+            out.append(n)
+            stack.extend(reversed(n['kids']))
+        return out
+
+    def windows(self):
+        return [w[1] for w in (self.get(self.app, 'AXWindows') or []) if isinstance(w, tuple)]
+
+    def press(self, el):
+        return self.AS.AXUIElementPerformAction(el, self.s('AXPress')) == 0
+
+    def action(self, el, name):
+        return self.AS.AXUIElementPerformAction(el, self.s(name)) == 0
+
+    def focus(self, el):
+        return self.AS.AXUIElementSetAttributeValue(el, self.s('AXFocused'), self.true) == 0
+
+    def set_text(self, el, text):
+        return self.AS.AXUIElementSetAttributeValue(el, self.s('AXValue'), self.s(text)) == 0
+
+    def menu_items(self, menu):
+        bar = self.get(self.app, 'AXMenuBar')
+        if not bar:
+            return []
+        for top in self.node(bar[1])['kids']:
+            t = self.node(top)
+            if t and t['title'] == menu:
+                return [n for n in self.walk(top, 400) if n['role'] == 'AXMenuItem']
+        return []
+
+    # Real input (goes to the app in front)
+    def post(self, ev):
+        self.CG.CGEventPost(0, ev)
+        self.CF.CFRelease(ev)
+
+    def click(self, x, y):
+        pt = CGPoint(round(x), round(y))
+        for kind in (5, 1, 2):  # moved, left down, left up
+            self.post(self.CG.CGEventCreateMouseEvent(None, kind, pt, 0))
+            time.sleep(0.05)
+
+    def key(self, code, flags=0):
+        for down in (True, False):
+            ev = self.CG.CGEventCreateKeyboardEvent(None, code, down)
+            self.CG.CGEventSetFlags(ev, flags)
+            self.post(ev)
+            time.sleep(0.02)
+
+    def key_to_app(self, code):
+        # A key sent straight to the app, which can stay in the background
+        for down in (True, False):
+            ev = self.CG.CGEventCreateKeyboardEvent(None, code, down)
+            self.CG.CGEventSetFlags(ev, 0)
+            self.CG.CGEventPostToPid(self.pid, ev)
+            self.CF.CFRelease(ev)
+            time.sleep(0.02)
+
+    def type(self, text):
+        units = text.encode('utf-16-le')
+        codes = [int.from_bytes(units[i:i + 2], 'little') for i in range(0, len(units), 2)]
+        for i in range(0, len(codes), 16):
+            chunk = codes[i:i + 16]
+            arr = (c_uint16 * len(chunk))(*chunk)
+            for down in (True, False):
+                ev = self.CG.CGEventCreateKeyboardEvent(None, 0, down)
+                self.CG.CGEventSetFlags(ev, 0)
+                self.CG.CGEventKeyboardSetUnicodeString(ev, len(chunk), arr)
+                self.post(ev)
+            time.sleep(0.03)
+
+
+def kf_pid():
+    out = subprocess.run(['pgrep', '-x', 'KaraFun'], capture_output=True, text=True).stdout.split()
+    if not out:
+        raise RuntimeError("KaraFun isn't open on the big-screen Mac.")
+    return int(out[0])
+
+
+def text_of(n):
+    v = n['value']
+    return v if isinstance(v, str) and v else n['title'] or n['desc'] or ''
+
+
+def kf_main(ax):
+    """KaraFun's main window (the one with the search box) and everything in it."""
+    for w in ax.windows():
+        nodes = ax.walk(w)
+        sf = next((n for n in nodes if n['subrole'] == 'AXSearchField'), None)
+        if sf:
+            return w, nodes, sf
+    raise RuntimeError("Couldn't find KaraFun's search box. Open KaraFun's main window and show its sidebar.")
+
+
+def kf_results(nodes, sf, query):
+    """The search results on screen as [{t, sub, x, y}], or None while the results for this search aren't up yet."""
+    q = query.lower()
+    texts = [n for n in nodes if n['role'] == 'AXStaticText']
+    if not any(text_of(n).startswith('Results for ') and q in text_of(n).lower() for n in texts):
+        return None
+    play = next((n for n in nodes if n['role'] == 'AXButton' and (n['title'] or n['desc']).lower() in ('play', 'pause')), None)
+    left, right = sf['x'] + sf['w'] + 10, (play['x'] - 5) if play else 1e9
+    pane = [n for n in texts if left < n['x'] < right and n['y'] > sf['y'] + 20]
+    out = []
+    for i, n in enumerate(pane):
+        t = text_of(n)
+        if not t or t.startswith('Results for ') or (len(t) <= 6 and ':' in t and t.replace(':', '').isdigit()):
+            continue
+        sub = text_of(pane[i + 1]) if i + 1 < len(pane) else ''
+        out.append({'t': t, 'sub': sub, 'x': n['x'] + n['w'] / 2, 'y': n['y'] + n['h'] / 2})
+    return out
+
+
+def kf_queue_count(nodes):
+    import re
+    for n in nodes:
+        m = re.match(r'^(\d+) songs?\b', text_of(n), re.I) if n['role'] == 'AXStaticText' else None
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def kf_steps(step, fn):
+    try:
+        return fn()
+    except Exception as e:
+        msg = str(e)
+        raise RuntimeError(msg if msg == KF_AX_HELP or msg.startswith("KaraFun isn't") else f'{step}: {msg}')
+
+
+def kf_in_front():
+    """Clicks and typing go to the app in front: never send them unless that's KaraFun."""
+    for _ in range(15):
+        if front_app() == KF_BUNDLE:
+            return
+        activate(KF_BUNDLE)
+        time.sleep(0.2)
+    raise RuntimeError("KaraFun didn't come to the front, so I didn't click or type anything.")
+
+
+def kf_menu(menu, names):
+    ax = Ax(kf_pid())
+    try:
+        items = {text_of(n): n for n in ax.menu_items(menu)}
+        for name in names:
+            it = items.get(name)
+            if it and it['enabled'] is not False and ax.press(it['el']):
+                return name
+        return ''
+    finally:
+        ax.close()
+
+
+def kf_playing():
+    """Whether a song is playing: the player's button reads "pause" while it plays (the Playback menu always says Play)."""
+    ax = Ax(kf_pid())
+    try:
+        _, nodes, _ = kf_main(ax)
+        return any(n['role'] == 'AXButton' and (n['title'] or n['desc']).lower() == 'pause' for n in nodes)
+    finally:
+        ax.close()
+
+
+def kf_wait_results(ax, query, seconds):
+    seen, res = None, None
+    for _ in range(int(seconds / 0.25)):
+        time.sleep(0.25)
+        w, nodes, sf = kf_steps('reading the search results', lambda: kf_main(ax))
+        res = kf_results(nodes, sf, query)
+        if res:
+            if seen == len(res):  # the same twice in a row: the list has finished filling in
+                return res
+            seen = len(res)
+    return res
+
+
+def kf_search(query):
+    """Search KaraFun's catalog and return the results on screen. Done in the background (KaraFun doesn't come to
+    the front): the search box is filled in through accessibility and Return is sent straight to KaraFun."""
+    ax = Ax(kf_pid())
+    try:
+        w, nodes, sf = kf_steps('finding the search box', lambda: kf_main(ax))
+        kf_steps('filling in the search', lambda: (ax.focus(sf['el']), ax.set_text(sf['el'], query), time.sleep(0.1), ax.key_to_app(KEY_RETURN)))
+        res = kf_wait_results(ax, query, 6)
+        if res is None:
+            # The background way didn't start the search: type it with KaraFun in front instead
+            kf_in_front()
+            kf_steps('typing the search', lambda: (ax.click(sf['x'] + sf['w'] / 2, sf['y'] + sf['h'] / 2), time.sleep(0.2),
+                                                   ax.key(KEY_A, CMD), ax.type(query), time.sleep(0.1), ax.key(KEY_RETURN)))
+            res = kf_wait_results(ax, query, 8)
+        return res or []
+    finally:
+        ax.close()
+
+
+def kf_add(pick, singer, key, tempo, to_front, to_back):
+    """Select the picked result and Song > Add to Queue (KaraFun is in front only for that click: to_front() brings it,
+    to_back() puts the show back), then fill in the options box in the background and add it. Returns what got set."""
+    import re
+    ax = Ax(kf_pid())
+    try:
+        w, nodes, _ = kf_steps('reading the queue', lambda: kf_main(ax))
+        before = kf_queue_count(nodes)
+        to_front()
+        try:
+            kf_in_front()
+            it = None
+            for _ in range(2):  # a second try when the first click only closed a menu or got lost
+                kf_steps('selecting the song', lambda: ax.click(pick['x'], pick['y']))
+                time.sleep(0.3)
+                it = {text_of(n): n for n in ax.menu_items('Song')}.get('Add to Queue')
+                if it and it['enabled'] is not False:
+                    break
+            if not it or it['enabled'] is False or not ax.press(it['el']):
+                raise RuntimeError("Song menu > Add to Queue: KaraFun didn't let me add the song (nothing was selected).")
+        finally:
+            to_back()
+        sheet = None
+        for _ in range(20):
+            time.sleep(0.15)
+            top = ax.node(w)
+            sheet = next((n for n in (ax.node(k) for k in (top['kids'] if top else [])) if n and n['role'] == 'AXSheet'), None)
+            if sheet:
+                break
+        res = {'options': bool(sheet), 'key': key == 0, 'tempo': tempo == 0}
+        if sheet:
+            def fill():
+                parts = ax.walk(sheet['el'])
+                box = next((n for n in parts if n['role'] in ('AXComboBox', 'AXTextField')), None)
+                if box and singer:
+                    # KaraFun's singer box completes names it has seen before ("Sam" can become "Sam & Alex"): set it
+                    # again until it reads back as exactly this name
+                    for _ in range(3):
+                        ax.set_text(box['el'], singer)
+                        time.sleep(0.15)
+                        res['singer_shown'] = text_of(ax.node(box['el']) or {'value': '', 'title': '', 'desc': ''})
+                        if res['singer_shown'] == singer:
+                            break
+
+                def nudge(title, pattern, target, most):
+                    # Step the slider until the number shown with it is the one asked for, whatever size its steps are
+                    for _ in range(most):
+                        parts = ax.walk(sheet['el'])
+                        sl = next((n for n in parts if n['role'] == 'AXSlider' and n['desc'] == title), None)
+                        if not sl or not re.fullmatch(pattern, str(sl['value'] or '')):
+                            return False
+                        now = int(re.sub(r'[^\d+\-]', '', str(sl['value']).replace('−', '-')) or 0)
+                        if now == target:
+                            return True
+                        if not ax.action(sl['el'], 'AXIncrement' if now < target else 'AXDecrement'):
+                            return False
+                        time.sleep(0.05)
+                    return False
+                if key:
+                    res['key'] = nudge('Key', r'[+\-−]?\d+', key, 15)
+                if tempo:
+                    res['tempo'] = nudge('Tempo', r'[+\-−]?\d+ ?%', tempo, 60)
+                add = next((n for n in ax.walk(sheet['el']) if n['role'] == 'AXButton' and (n['title'] or n['desc']) == 'Add to Queue'), None)
+                if not add or not ax.press(add['el']):
+                    raise RuntimeError("couldn't press Add to Queue in KaraFun's options box")
+            kf_steps('filling in the options', fill)
+        time.sleep(0.8)
+        _, nodes, _ = kf_main(ax)
+        after = kf_queue_count(nodes)
+        res['added'] = None if before is None or after is None else after > before
+        return res
+    finally:
+        ax.close()
+
+
+def kf_dump():
+    """What the helper sees in KaraFun, for fixing problems: python3 now-playing.py --karafun dump"""
+    t0 = time.time()
+    ax = Ax(kf_pid())
+    try:
+        print('Accessibility: allowed')
+        for w in ax.windows():
+            nodes = ax.walk(w)
+            sf = next((n for n in nodes if n['subrole'] == 'AXSearchField'), None)
+            print(f'Window: {len(nodes)} items, search box {"found" if sf else "not here"} ({time.time() - t0:.2f}s)')
+            for n in nodes:
+                if n['role'] in ('AXStaticText', 'AXButton', 'AXSearchField', 'AXTextField', 'AXComboBox', 'AXSlider', 'AXSheet') and (text_of(n) or n['role'] != 'AXStaticText'):
+                    print(f"  {n['role']:<14} {text_of(n)[:50]!r:<54} at {int(n['x'])},{int(n['y'])} {int(n['w'])}x{int(n['h'])}")
+        print('Playback menu:', [text_of(n) for n in ax.menu_items('Playback')])
+        print('Song menu:', [text_of(n) for n in ax.menu_items('Song')])
+        print(f'Took {time.time() - t0:.2f}s')
+    finally:
+        ax.close()
 
 
 class KaraFun:
@@ -516,7 +792,7 @@ class KaraFun:
             if st['running']:
                 st['front'] = front_app() == KF_BUNDLE
                 try:
-                    st['playing'] = json.loads(jxa(KF_JS_STATUS, timeout=10)).get('pause', False)
+                    st['playing'] = kf_playing()
                 except Exception as e:
                     st['error'] = kf_err(e)
             self.state = st
@@ -571,8 +847,10 @@ class KaraFun:
         if cmd in ('play', 'pause', 'next'):
             if cmd == 'play' and a.get('show'):
                 self.show()
-            names = {'play': ['Play'], 'pause': ['Pause', 'Play'], 'next': ['Play Next Song']}[cmd]
-            done = jxa(KF_JS_MENU, 'Playback', json.dumps(names), timeout=15)
+            if cmd in ('play', 'pause') and kf_playing() == (cmd == 'play'):
+                return True, 'Already playing.' if cmd == 'play' else 'Already paused.'
+            names = {'play': ['Play'], 'pause': ['Pause', 'Play'], 'next': ['Play Next Song']}[cmd]  # Play pauses too
+            done = kf_menu('Playback', names)
             if not done:
                 return False, {'play': "KaraFun couldn't play (is anything in its queue?)", 'pause': "KaraFun couldn't pause.",
                                'next': 'There is no next song in the KaraFun queue.'}[cmd]
@@ -582,19 +860,14 @@ class KaraFun:
             if not song:
                 return False, 'No song to look up.'
             was_front = front_app() == KF_BUNDLE
-            self.show()
-            try:
-                cands = json.loads(jxa(KF_JS_SEARCH, json.dumps({'query': f'{song} {artist}'.strip()}), timeout=30))
-                pick = kf_pick(cands, song, artist)
-                if not pick:
-                    return False, f'Couldn\'t find "{song}"{f" by {artist}" if artist else ""} in KaraFun. Add it by hand.'
-                key = max(-6, min(6, int(a.get('key') or 0)))
-                tempo = max(-50, min(50, int(a.get('tempo') or 0)))
-                res = json.loads(jxa(KF_JS_ADD, json.dumps({'x': pick['x'], 'y': pick['y'], 'singer': str(a.get('singer') or '')[:60],
-                                                             'key': key, 'tempo': tempo}), timeout=45))
-            finally:
-                if not was_front and not a.get('show'):
-                    self.back()
+            stay = was_front or a.get('show')
+            cands = kf_search(f'{song} {artist}'.strip())
+            pick = kf_pick(cands, song, artist)
+            if not pick:
+                return False, f'Couldn\'t find "{song}"{f" by {artist}" if artist else ""} in KaraFun. Add it by hand.'
+            key = max(-6, min(6, int(a.get('key') or 0)))
+            tempo = max(-50, min(50, int(a.get('tempo') or 0)))
+            res = kf_add(pick, str(a.get('singer') or '')[:60], key, tempo, self.show, (lambda: None) if stay else self.back)
             what = f'"{pick["t"]}"' + (f' ({pick["sub"]})' if pick.get('sub') else '')
             if res.get('added') is False:
                 return False, f'Tried to queue {what}, but the KaraFun queue didn\'t get longer. Check KaraFun.'
@@ -719,6 +992,12 @@ if __name__ == '__main__':
         # Try one KaraFun command from Terminal, without the big screen: --karafun queue SONG ARTIST [SINGER] [KEY] [TEMPO]
         rest = sys.argv[sys.argv.index('--karafun') + 1:]
         cmd = rest[0] if rest else 'show'
+        if cmd == 'dump':
+            try:
+                kf_dump()
+            except Exception as e:
+                print(kf_err(e))
+            sys.exit(0)
         args = dict(zip(['song', 'artist', 'singer', 'key', 'tempo'], rest[1:]))
         KaraFun().run(cmd, args)
         sys.exit(0)
