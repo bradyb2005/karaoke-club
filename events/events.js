@@ -1,0 +1,455 @@
+// The event player (karaokeclubsuo.ca/events/).
+//   /events/              organizers (the owner and club admins) sign in: the events, Create event, Edit, Publish
+//   /events/#new, #edit/ID  the event form
+//   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
+// Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
+// Hosting the night itself (queue, check-in, big screen) comes in the next phases.
+import { OWNER_UID } from '../the-voice/firebase-config.js';
+import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
+import * as L from './events-logic.js?v=1';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const main = $('app'), who = $('who'), dlg = $('fontDialog');
+const publicId = new URLSearchParams(location.search).get('e');
+
+let app, fs, db, authApi, auth, user = null, isAdmin = false, authKnown = false;
+let events = [], draft = null, draftId = null, isNew = false, dirty = false;
+const isOwner = () => user?.uid === OWNER_UID;
+const isOrganizer = () => isOwner() || isAdmin;
+
+// ---------------------------------------------------------------- fonts
+const fontsLoaded = new Set();
+// Load a font so it can be shown: a Google font by name (text: only these letters) or an uploaded file
+function useFont(f, text) {
+  if (!f?.family) return;
+  const key = `${f.family}|${f.url || ''}|${text || ''}`;
+  if (fontsLoaded.has(key)) return;
+  fontsLoaded.add(key);
+  if (f.url) {
+    const face = new FontFace(f.family, `url("${f.url}")`);
+    face.load().then((x) => document.fonts.add(x)).catch(() => {});
+  } else {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = L.googleFontCss(f.family, text);
+    document.head.append(link);
+  }
+}
+const fontStack = (f) => (f?.family ? `"${f.family.replace(/"/g, '')}", ui-rounded, system-ui, sans-serif` : '');
+let googleFonts = null;
+const loadGoogleFonts = () => (googleFonts ||= fetch('google-fonts.json').then((r) => r.json()).catch(() => []));
+const CAT = { s: 'Sans serif', r: 'Serif', d: 'Display', h: 'Handwriting', m: 'Monospace' };
+
+// ---------------------------------------------------------------- sign in
+function drawWho() {
+  who.innerHTML = user
+    ? `${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''} · <a href="#" data-a="signout">Sign out</a>`
+    : publicId ? '' : '<a href="#" data-a="signin">Organizer sign in</a>';
+}
+async function signIn() {
+  try { await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider()); } catch (e) {
+    if (!/popup-closed|cancelled-popup/.test(e.code || '')) alert(`Sign-in didn't work: ${e.code || e.message}`);
+  }
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a="signin"], [data-a="signout"]');
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.a === 'signin') signIn(); else authApi.signOut(auth);
+});
+
+async function init() {
+  ({ app, fs, db } = await fb());
+  ({ authApi, auth } = await fbAuth());
+  authApi.onAuthStateChanged(auth, async (u) => {
+    user = u;
+    isAdmin = false;
+    if (u && !isOwner()) {
+      try { // only the owner and the admins can read site/admins
+        const snap = await fs.getDoc(fs.doc(db, 'site', 'admins'));
+        isAdmin = snap.exists() && (snap.data().hosts || []).includes(String(u.email || '').toLowerCase());
+      } catch { /* not an admin */ }
+    }
+    authKnown = true;
+    drawWho();
+    route();
+  });
+}
+window.addEventListener('hashchange', () => route());
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+async function route() {
+  if (!authKnown) return;
+  if (publicId) return showPublic(publicId);
+  document.body.classList.remove('themed');
+  if (!user) {
+    main.innerHTML = `<div class="center-box"><h1>Event player</h1><p class="muted">For Karaoke Club organizers. Sign in with the Google account the club gave admin access to.</p>
+      <p><button class="btn launch" data-a="signin">Sign in with Google</button></p></div>`;
+    return;
+  }
+  if (!isOrganizer()) {
+    main.innerHTML = `<div class="center-box"><h1>Event player</h1><p class="muted"><b>${esc(user.email)}</b> isn't a club admin. Ask Brady to add this email to your card in <b>Our Team</b> and tick <b>Admin (host)</b>.</p>
+      <p><a class="btn" href="../">← Back to the club's site</a></p></div>`;
+    return;
+  }
+  const h = location.hash;
+  if (h === '#new') return openEditor(null);
+  if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
+  dirty = false; draft = null; draftId = null;
+  return showList();
+}
+
+// ---------------------------------------------------------------- the list
+async function loadEvents() {
+  const snap = await fs.getDocs(fs.collection(db, 'clubEvents'));
+  events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+function evCard(e) {
+  return `<article class="ev-card" data-id="${esc(e.id)}">
+    ${e.logo ? `<img src="${esc(e.logo)}" alt="">` : '<span class="no-logo" aria-hidden="true">🎤</span>'}
+    <div><h3>${esc(e.name || 'Untitled event')}<span class="badge ${e.published ? 'live">Published' : 'draft">Draft'}</span></h3>
+      <div class="when">${esc(L.eventWhen(e) || 'No date yet')}${e.location ? ` · ${esc(e.location)}` : ''}</div>
+      <div class="when">${e.format === 'voice' ? 'The Voice UBCO format' : 'Regular karaoke night'}</div></div>
+    <div class="row">
+      <a class="btn sm" href="#edit/${encodeURIComponent(e.id)}">Edit</a>
+      <button class="btn sm" data-l="pub">${e.published ? 'Unpublish' : 'Publish'}</button>
+      <a class="btn sm" href="?e=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">View page ↗</a>
+      ${isOwner() ? '<button class="btn sm danger" data-l="del">Delete</button>' : ''}
+    </div></article>`;
+}
+async function showList(msg) {
+  main.innerHTML = '<p class="muted">Loading events…</p>';
+  try { await loadEvents(); } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the events: ${esc(e.code || e.message)}</p>`; return; }
+  const { upcoming, past } = L.splitEvents(events);
+  main.innerHTML = `<div class="head-row"><div><h1>Event player</h1><p class="muted" style="margin:0">Create an event here and publish it to list it under Upcoming events on the club's site.</p></div>
+      <a class="btn primary" href="#new">＋ Create event</a></div>
+    ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
+    <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
+    ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}
+    <p class="muted" style="margin-top:30px;font-size:14px">Running the night itself (check-in, the song queue, the big screen) comes next.</p>`;
+}
+main.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-l]');
+  if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, ev = events.find((x) => x.id === id);
+  if (!ev) return;
+  try {
+    if (b.dataset.l === 'pub') {
+      if (!ev.published) {
+        const { errors } = L.cleanEvent(ev);
+        if (errors.length) { alert(`Fix these first (Edit):\n• ${errors.join('\n• ')}`); return; }
+      }
+      b.disabled = true;
+      await fs.updateDoc(fs.doc(db, 'clubEvents', id), { published: !ev.published, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+      showList({ text: ev.published ? `“${ev.name}” is hidden from the site again.` : `“${ev.name}” is now on the club's site.` });
+    } else if (b.dataset.l === 'del') {
+      if (!confirm(`Delete “${ev.name || 'this event'}” for good? This can't be undone.`)) return;
+      await fs.deleteDoc(fs.doc(db, 'clubEvents', id));
+      showList({ text: 'Deleted.' });
+    }
+  } catch (err) { showList({ text: `Couldn't save: ${err.code || err.message}`, bad: true }); }
+});
+
+// ---------------------------------------------------------------- the event form
+async function openEditor(id) {
+  if (draft && draftId === id) return; // already open (the hash changed back)
+  isNew = !id;
+  if (id) {
+    main.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      const snap = await fs.getDoc(fs.doc(db, 'clubEvents', id));
+      if (!snap.exists()) { main.innerHTML = '<p class="bad">That event doesn\'t exist (it may have been deleted).</p><p><a class="btn" href="#">← Events</a></p>'; return; }
+      draft = { ...L.blankEvent(), ...snap.data() };
+    } catch (e) { main.innerHTML = `<p class="bad">Couldn't load it: ${esc(e.code || e.message)}</p>`; return; }
+    draftId = id;
+  } else {
+    draft = L.blankEvent();
+    draftId = fs.doc(fs.collection(db, 'clubEvents')).id; // known now, so fonts can be uploaded before the first save
+  }
+  dirty = false;
+  drawEditor();
+}
+const inp = (k, label, type = 'text', extra = '') => `<label class="f">${label}<input type="${type}" data-k="${k}" value="${esc(draft[k])}" ${extra}></label>`;
+function drawEditor() {
+  const d = draft, hasPrizes = d.prizes.performance || d.prizes.bestDressed;
+  main.innerHTML = `<div class="head-row"><div><a href="#" class="linkish" data-e="back">← Events</a><h1>${isNew ? 'Create event' : 'Edit event'}</h1></div></div>
+  <form class="form" id="evForm" novalidate>
+    <section class="panel"><h2>Details</h2>
+      <div class="grid2">
+        ${inp('name', 'Event name', 'text', `maxlength="${L.LIMITS.name}" required`)}
+        ${inp('location', 'Location', 'text', `maxlength="${L.LIMITS.location}"`)}
+      </div>
+      <div class="grid2" style="margin-top:14px">
+        ${inp('date', 'Date', 'date', 'required')}
+        ${inp('doors', 'Doors open', 'time')}
+        ${inp('show', 'Show starts', 'time', 'required')}
+        ${inp('end', 'Ends <small>optional: song requests close when the queue would run past it</small>', 'time')}
+      </div>
+      <div style="margin-top:14px;display:grid;gap:14px">
+        ${inp('short', `Short description <small>one line for the event's card on the club's site</small>`, 'text', `maxlength="${L.LIMITS.short}"`)}
+        <label class="f">Description <small>the event's page. A blank line starts a new paragraph.</small><textarea data-k="description" maxlength="${L.LIMITS.description}">${esc(d.description)}</textarea></label>
+        ${inp('rubric', 'Rubric link <small>optional, for tickets or RSVPs</small>', 'url', 'placeholder="https://campus.hellorubric.com/…"')}
+      </div>
+    </section>
+
+    <section class="panel"><h2>Look</h2>
+      <p class="hint">Upload the logo first: the colours fill in from it, and you can change any of them after.</p>
+      <div class="logo-box">
+        <div class="logo" id="logoBox" style="${d.logo ? `background-image:url('${d.logo}')` : ''}">${d.logo ? '' : 'No logo yet'}</div>
+        <div class="row"><button type="button" class="btn" data-e="logo">${d.logo ? 'Change logo' : 'Upload logo'}</button>
+          ${d.logo ? '<button type="button" class="btn" data-e="fromlogo">Colours from logo again</button><button type="button" class="linkish" data-e="nologo">Remove logo</button>' : ''}</div>
+      </div>
+      <div class="swatches">${L.PALETTE_KEYS.map(([k, label]) => `<div class="swatch">${label}<div class="pair">
+        <input type="color" data-c="${k}" value="${esc(d.palette[k])}" aria-label="${label} colour"><input type="text" data-c="${k}" value="${esc(d.palette[k])}" maxlength="7" aria-label="${label} colour code"></div></div>`).join('')}
+        <div class="swatch">&nbsp;<button type="button" class="btn sm" data-e="brand">Club colours</button></div></div>
+      <div class="grid2" style="margin-top:18px">
+        ${['fontHeading', 'fontBody'].map((k) => `<div class="font-pick"><b style="font-size:14px">${k === 'fontHeading' ? 'Heading font' : 'Body font'}</b>
+          <button type="button" class="btn" data-font="${k}" style="font-family:${esc(fontStack(d[k]) || 'inherit')}">${esc(d[k]?.family || 'Club default')}<span aria-hidden="true">▾</span></button></div>`).join('')}
+      </div>
+      <h3 style="margin:20px 0 8px;font-size:14px;color:var(--peach);text-transform:uppercase;letter-spacing:.05em">Preview</h3>
+      <div class="preview" id="preview"></div>
+    </section>
+
+    <section class="panel"><h2>Format</h2>
+      <label class="check"><input type="checkbox" data-x="voice"${d.format === 'voice' ? ' checked' : ''}><span>The Voice UBCO format<small>Singer sign-ups, judges and a set show order. Leave it off for a regular karaoke night, where checked-in guests request songs into a queue.</small></span></label>
+      <label class="check"><input type="checkbox" data-x="prizes"${hasPrizes ? ' checked' : ''}><span>This event has prizes</span></label>
+      <div class="sub"${hasPrizes ? '' : ' hidden'} id="prizeOpts">
+        <label class="check"><input type="checkbox" data-x="performance"${d.prizes.performance ? ' checked' : ''}><span>Best performance<small>From the audience's votes (and judges', if there are any).</small></span></label>
+        <label class="check"><input type="checkbox" data-x="bestDressed"${d.prizes.bestDressed ? ' checked' : ''}><span>Best dressed<small>Guests upload one photo of themselves; hosts shortlist, and the audience votes after the show.</small></span></label>
+      </div>
+    </section>
+
+    <section class="panel"><h2>Big screen slides</h2>
+      <p class="hint">The slides this event uses, from The Voice UBCO's show. Untick the ones you don't need.</p>
+      <div class="slide-groups">${L.SLIDE_GROUPS.map(([g, label, list]) => `<div><h3>${label}<button type="button" class="linkish" data-all="${g}">${list.every(([id]) => d.slides[g].includes(id)) ? 'None' : 'All'}</button></h3>
+        ${list.map(([id, name]) => `<label class="check"><input type="checkbox" data-s="${g}" value="${id}"${d.slides[g].includes(id) ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}</div>`).join('')}</div>
+    </section>
+
+    <div class="save-bar">
+      <button type="submit" class="btn primary">${d.published ? 'Save' : 'Save draft'}</button>
+      ${d.published ? '' : '<button type="button" class="btn launch" data-e="publish">Save and publish</button>'}
+      <a href="#" class="btn" data-e="back">Cancel</a>
+      <span class="msg" id="saveMsg" role="status"></span>
+    </div>
+  </form>`;
+  drawPreview();
+}
+
+function drawPreview() {
+  const d = draft, p = d.palette, box = $('preview');
+  if (!box) return;
+  useFont(d.fontHeading); useFont(d.fontBody);
+  box.style.background = p.background;
+  box.style.color = p.text;
+  box.style.fontFamily = fontStack(d.fontBody) || 'inherit';
+  box.innerHTML = `${d.logo ? `<img src="${d.logo}" alt="">` : '<img src="../img/logo-mic.png" alt="">'}
+    <div><span class="p-tag" style="background:${p.accent};color:${L.textOn(p.accent)}">${esc(L.eventWhen(d) || 'Date · Doors · Show')}</span>
+      <div class="p-name" style="font-family:${esc(fontStack(d.fontHeading) || 'inherit')};color:${p.secondary};text-shadow:2px 2px 0 ${p.primary};font-weight:900">${esc(d.name || 'Event name')}</div>
+      <div>${esc(d.short || 'The short description goes here.')}</div>
+      <span class="p-btn" style="background:${p.primary};color:${L.textOn(p.primary)}">Get tickets</span></div>`;
+}
+const say = (t, bad) => { const m = $('saveMsg'); if (m) { m.textContent = t; m.className = `msg ${bad ? 'bad' : 'muted'}`; } };
+
+main.addEventListener('input', (e) => {
+  if (!draft || !$('evForm')) return;
+  const t = e.target;
+  if (t.dataset.k) { draft[t.dataset.k] = t.value; dirty = true; drawPreview(); }
+  else if (t.dataset.c) {
+    const v = t.value.trim().toLowerCase(), k = t.dataset.c;
+    if (!L.isHex(v)) return;
+    draft.palette[k] = v; dirty = true;
+    main.querySelectorAll(`[data-c="${k}"]`).forEach((x) => { if (x !== t) x.value = v; });
+    drawPreview();
+  }
+});
+main.addEventListener('change', (e) => {
+  if (!draft || !$('evForm')) return;
+  const t = e.target;
+  if (t.dataset.s) {
+    const g = t.dataset.s, set = new Set(draft.slides[g]);
+    if (t.checked) set.add(t.value); else set.delete(t.value);
+    draft.slides[g] = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id).filter((id) => set.has(id));
+    dirty = true;
+  } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; }
+  else if (t.dataset.x === 'prizes') {
+    draft.prizes = t.checked ? { performance: true, bestDressed: draft.prizes.bestDressed } : { performance: false, bestDressed: false };
+    dirty = true;
+    drawEditor();
+  } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; }
+});
+main.addEventListener('click', (e) => {
+  if (!draft || !$('evForm')) return;
+  const b = e.target.closest('[data-e], [data-font], [data-all]');
+  if (!b) return;
+  if (b.dataset.font) { openFontPicker(b.dataset.font); return; }
+  if (b.dataset.all) {
+    const g = b.dataset.all, list = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id);
+    draft.slides[g] = list.every((id) => draft.slides[g].includes(id)) ? [] : list;
+    dirty = true; drawEditor(); return;
+  }
+  const act = b.dataset.e;
+  if (act === 'back') {
+    e.preventDefault();
+    if (dirty && !confirm('Leave without saving your changes?')) return;
+    dirty = false; draft = null; draftId = null;
+    if (location.hash) location.hash = ''; else route();
+  } else if (act === 'logo') pickLogo();
+  else if (act === 'nologo') { draft.logo = ''; dirty = true; drawEditor(); }
+  else if (act === 'fromlogo') coloursFromLogo(draft.logo).then(() => drawEditor());
+  else if (act === 'brand') { draft.palette = { ...L.BRAND }; dirty = true; drawEditor(); }
+  else if (act === 'publish') save(true);
+});
+main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
+
+async function save(publish) {
+  const { data, errors } = L.cleanEvent({ ...draft, published: publish || draft.published });
+  if (errors.length) { say(errors.join(' '), true); return; }
+  say('Saving…');
+  try {
+    const meta = { updatedAt: fs.serverTimestamp(), updatedBy: user.email };
+    if (isNew) Object.assign(meta, { createdAt: fs.serverTimestamp(), createdBy: user.email });
+    await fs.setDoc(fs.doc(db, 'clubEvents', draftId), { ...data, ...meta }, { merge: true });
+    dirty = false;
+    const name = data.name;
+    draft = null; draftId = null;
+    location.hash = '';
+    showList({ text: publish ? `“${name}” is saved and on the club's site.` : `“${name}” is saved${data.published ? '' : ' as a draft'}.` });
+  } catch (err) { say(`Couldn't save: ${err.code || err.message}`, true); }
+}
+
+// ---- Logo: shrunk to 600 px (kept see-through), saved with the event
+function readImage(file) {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+}
+function pickLogo() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml' });
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) throw new Error('That image is HEIC (iPhone format). Export it as a PNG or JPEG first.');
+      const img = await readImage(f).catch(() => { throw new Error(`Couldn't open ${f.name}. If it's in OneDrive or iCloud, download it to the Mac first.`); });
+      let url = '';
+      for (const size of [600, 480, 360]) {
+        const k = Math.min(1, size / Math.max(img.naturalWidth || size, img.naturalHeight || size));
+        const c = Object.assign(document.createElement('canvas'), { width: Math.round((img.naturalWidth || size) * k), height: Math.round((img.naturalHeight || size) * k) });
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        url = c.toDataURL('image/webp', 0.9);
+        if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
+        if (url.length <= L.LIMITS.logo) break;
+      }
+      if (url.length > L.LIMITS.logo) throw new Error('That logo is too big even after shrinking it.');
+      draft.logo = url; dirty = true;
+      await coloursFromLogo(url);
+      drawEditor();
+      say('Logo added, and the colours filled in from it. Change any of them below.');
+    } catch (err) { say(err.message, true); }
+  };
+  input.click();
+}
+async function coloursFromLogo(url) {
+  if (!url) return;
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+  const c = Object.assign(document.createElement('canvas'), { width: 120, height: Math.max(1, Math.round(120 * img.naturalHeight / img.naturalWidth)) });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, c.width, c.height);
+  draft.palette = L.paletteFromPixels(g.getImageData(0, 0, c.width, c.height).data);
+  dirty = true;
+}
+
+// ---- Font picker: the club's picks, a search of every Google font, or upload a font file (each shown in its own font)
+let fontFor = null;
+const fontOpt = (f, cat) => { useFont(f, f.url ? '' : f.family); return `<button type="button" class="font-opt${draft[fontFor]?.family === f.family ? ' on' : ''}" data-fam="${esc(f.family)}" data-url="${esc(f.url || '')}" style="font-family:${esc(fontStack(f))}">${esc(f.family)}${cat ? `<small>${esc(cat)}</small>` : ''}</button>`; };
+function openFontPicker(k) {
+  fontFor = k;
+  dlg.innerHTML = `<div class="fd-head"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${k === 'fontHeading' ? 'Heading font' : 'Body font'}</h2><button type="button" class="btn sm" data-fd="close">Close</button></div>
+    <input type="search" id="fontSearch" placeholder="Search all ${'Google'} fonts…" autocomplete="off"></div>
+    <div class="fd-body"><div id="fontResults"></div>
+      <h3>Club picks</h3><div class="fonts"><button type="button" class="font-opt${draft[k] ? '' : ' on'}" data-fam="">Club default<small>The club site's rounded font</small></button>${L.CURATED_FONTS.map((f) => fontOpt({ family: f })).join('')}</div>
+      <h3>Your own font</h3><div class="row"><button type="button" class="btn" data-fd="upload">Upload a font file</button><span class="muted" style="font-size:13px">.ttf, .otf, .woff or .woff2, up to 3 MB</span><span id="fontMsg" role="status"></span></div>
+    </div>`;
+  dlg.showModal();
+  $('fontSearch').focus();
+}
+dlg.addEventListener('input', async (e) => {
+  if (e.target.id !== 'fontSearch') return;
+  const q = e.target.value.trim().toLowerCase(), out = $('fontResults');
+  if (!q) { out.innerHTML = ''; return; }
+  const all = await loadGoogleFonts();
+  if (e.target.value.trim().toLowerCase() !== q) return; // they kept typing
+  const starts = all.filter(([n]) => n.toLowerCase().startsWith(q)), has = all.filter(([n]) => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q));
+  const hits = [...starts, ...has].slice(0, 24);
+  out.innerHTML = `<h3>Google fonts</h3>${hits.length ? `<div class="fonts">${hits.map(([n, c]) => fontOpt({ family: n }, CAT[c] || '')).join('')}</div>` : '<p class="muted">No Google font by that name.</p>'}`;
+});
+dlg.addEventListener('click', async (e) => {
+  if (e.target === dlg) { dlg.close(); return; } // clicked outside
+  const b = e.target.closest('[data-fam], [data-fd]');
+  if (!b) return;
+  if (b.dataset.fd === 'close') { dlg.close(); return; }
+  if (b.dataset.fd === 'upload') { uploadFont(); return; }
+  draft[fontFor] = b.dataset.fam ? { family: b.dataset.fam, url: b.dataset.url || '' } : null;
+  dirty = true;
+  dlg.close();
+  drawEditor();
+});
+function uploadFont() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.ttf,.otf,.woff,.woff2' });
+  input.onchange = async () => {
+    const f = input.files?.[0], msg = $('fontMsg');
+    if (!f) return;
+    if (!L.FONT_FILE.test(f.name)) { msg.textContent = 'That isn\'t a font file.'; msg.className = 'bad'; return; }
+    if (f.size > 3 * 1024 * 1024) { msg.textContent = 'That font is over 3 MB.'; msg.className = 'bad'; return; }
+    msg.textContent = 'Uploading…'; msg.className = 'muted';
+    try {
+      const st = await import(`${SDK}/firebase-storage.js`), storage = st.getStorage(app);
+      const safe = f.name.replace(/[^\w.-]+/g, '-').slice(-80);
+      const r = st.ref(storage, `clubEvents/${draftId}/fonts/${safe}`);
+      await st.uploadBytes(r, f, { contentType: f.type || 'font/' + safe.split('.').pop().toLowerCase() });
+      const url = await st.getDownloadURL(r);
+      const family = f.name.replace(L.FONT_FILE, '').replace(/[-_]+/g, ' ').replace(/[^\w ]/g, '').trim().slice(0, L.LIMITS.family) || 'Uploaded font';
+      draft[fontFor] = { family, url };
+      dirty = true;
+      dlg.close();
+      drawEditor();
+      say(`Font “${family}” uploaded. Save to keep it.`);
+    } catch (err) { msg.textContent = `Couldn't upload: ${err.code || err.message}`; msg.className = 'bad'; }
+  };
+  input.click();
+}
+
+// ---------------------------------------------------------------- an event's public page
+async function showPublic(id) {
+  let ev;
+  try {
+    const snap = await fs.getDoc(fs.doc(db, 'clubEvents', id));
+    ev = snap.exists() ? snap.data() : null;
+  } catch { ev = null; } // a draft: only organizers can read it
+  if (!ev) {
+    main.innerHTML = `<div class="center-box"><h1>Event not found</h1><p class="muted">This event isn't published yet, or the link is wrong.</p><p><a class="btn" href="../#events">See upcoming events</a></p></div>`;
+    return;
+  }
+  const p = { ...L.BRAND, ...ev.palette };
+  document.title = `${ev.name} | SUO Karaoke Club`;
+  document.body.classList.add('themed');
+  const root = document.body.style;
+  Object.entries({ '--ev-primary': p.primary, '--ev-secondary': p.secondary, '--ev-accent': p.accent, '--ev-bg': p.background, '--ev-text': p.text,
+    '--ev-on-primary': L.textOn(p.primary), '--ev-on-accent': L.textOn(p.accent) }).forEach(([k, v]) => root.setProperty(k, v));
+  document.querySelector('meta[name="theme-color"]').content = p.background;
+  useFont(ev.fontHeading); useFont(ev.fontBody);
+  if (ev.fontHeading) root.setProperty('--ev-heading', fontStack(ev.fontHeading));
+  if (ev.fontBody) root.setProperty('--ev-body', fontStack(ev.fontBody));
+  const paras = String(ev.description || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  main.innerHTML = `<article class="event-page">
+    ${ev.published ? '' : '<p class="bad">Draft: only organizers can see this page until it\'s published.</p>'}
+    <div class="hero">${ev.logo ? `<img src="${esc(ev.logo)}" alt="${esc(ev.name)} logo">` : '<img src="../img/logo-mic.png" alt="">'}
+      <div><span class="when">${esc(L.eventWhen(ev))}</span><h1>${esc(ev.name)}</h1>
+        ${ev.location ? `<p class="where">📍 ${esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
+        ${ev.short ? `<p class="short">${esc(ev.short)}</p>` : ''}
+        ${ev.rubric ? `<a class="cta" href="${esc(ev.rubric)}" target="_blank" rel="noopener noreferrer">Get tickets on Rubric ↗</a>` : ''}</div></div>
+    <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
+    <p style="margin-top:30px"><a href="../#events">← All upcoming events</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
+  </article>`;
+}
+
+init().catch((e) => { main.innerHTML = `<p class="bad">The page didn't load: ${esc(e.message)}</p>`; });

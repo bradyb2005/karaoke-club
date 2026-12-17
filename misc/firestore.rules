@@ -32,6 +32,21 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/voice/hosts)
         && request.auth.token.email.lower() in voiceDoc('hosts').get('emails', []));
     }
+    // Club admins: Our Team members the owner gave a Google email and ticked Admin (host) for (site/admins { hosts })
+    function isClubAdmin() {
+      return signedInEmail() && exists(/databases/$(database)/documents/site/admins)
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/site/admins).data.get('hosts', []);
+    }
+    function isClubOrganizer() { return isOwner() || isClubAdmin(); }
+    function okClubEvent(d) {
+      return d.keys().hasOnly(['name', 'short', 'description', 'location', 'date', 'doors', 'show', 'end', 'rubric', 'logo',
+          'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.get('name', '') is string && d.get('name', '').size() <= 80
+        && d.get('date', '') is string && d.get('date', '').size() <= 10
+        && d.get('description', '') is string && d.get('description', '').size() <= 4000
+        && d.get('logo', '') is string && d.get('logo', '').size() <= 400000
+        && d.get('published', false) is bool;
+    }
     function isVoiceAudience() {
       return request.auth != null && exists(/databases/$(database)/documents/voiceAudience/$(request.auth.uid));
     }
@@ -69,6 +84,22 @@ service cloud.firestore {
         && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
         && request.resource.data.get('order', 0) is number
         && request.resource.data.get('photo', '') is string && request.resource.data.get('photo', '').size() <= 300000;
+    }
+
+    // site/admins { members: { teamId: { email, host } }, hosts: [emails] }: the club admins. Private (emails): the owner
+    // and the admins themselves read it; only the owner changes it (in Our Team on the home page).
+    match /site/admins {
+      allow read: if isOwner() || isClubAdmin();
+      allow write: if isOwner() && request.resource.data.keys().hasOnly(['members', 'hosts', 'updatedAt'])
+        && request.resource.data.hosts is list && request.resource.data.hosts.size() <= 50;
+    }
+
+    // clubEvents/{id}: the event player's events. Everyone reads published ones (the home page lists them); organizers
+    // (the owner and club admins) read drafts too, create and edit. Only the owner deletes.
+    match /clubEvents/{id} {
+      allow read: if resource.data.get('published', false) == true || isClubOrganizer();
+      allow create, update: if isClubOrganizer() && okClubEvent(request.resource.data);
+      allow delete: if isOwner();
     }
 
     match /voice/{docId} {
