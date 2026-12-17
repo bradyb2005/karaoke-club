@@ -17,7 +17,8 @@ Your browser may also ask whether the site may reach devices on your local netwo
 No installs needed beyond Python 3 (if macOS says it needs the Command Line Tools, let it install them).
 KaraFun: the host's KaraFun buttons (show KaraFun / back to the show, play, pause, next song, and queue the
 singer's song with their name, key and tempo) work KaraFun's own menus and windows. The first time, switch on
-Terminal in System Settings > Privacy & Security > Accessibility. In KaraFun, keep Playback > Ask Options on
+Terminal in System Settings > Privacy & Security > Accessibility (and Screen & System Audio Recording, used to
+spot KaraFun Studio community versions by their purple cover). In KaraFun, keep Playback > Ask Options on
 so the singer's name, key and tempo can be filled in.
 Try it from Terminal: python3 now-playing.py --karafun queue "Bohemian Rhapsody" "Queen" "Singer name" 0 0
 (or --karafun show / back / play / pause / next; --karafun dump lists what the helper sees in KaraFun).
@@ -288,19 +289,32 @@ def kf_norm(t):
     return re.sub(r'[^a-z0-9]+', ' ', t).strip()
 
 
-def kf_pick(cands, song, artist):
-    """The search result to queue: its title must match the song (brackets like "(live)" ignored); the
-    artist line ("Karaoke · Queen") breaks ties, and plain titles beat bracketed versions. None if no title matches."""
+def kf_kind(c):
+    """What a search result is, from the line under its title: 'karaoke' (KaraFun's own), 'community', or 'other'
+    ("Song" and "Suggestion" entries can't be sung)."""
+    sub = kf_norm(c.get('sub'))
+    return 'karaoke' if sub.startswith('karaoke') else 'community' if sub.startswith('community') else 'other'
+
+
+def kf_candidates(cands, song, artist):
+    """The results that could be this song, best first: KaraFun's own karaoke version, then community ones (made in
+    KaraFun Studio first, when known: c['studio']), then the rest in screen order. A matching artist and a plain title
+    (no "(live)") count first of all."""
     ns, na = kf_norm(song), kf_norm(artist)
-    best, best_score = None, -1
+    out = []
     for i, c in enumerate(cands):
-        if kf_norm(c.get('t')) != ns:
+        kind = kf_kind(c)
+        if kind == 'other' or kf_norm(c.get('t')) != ns:
             continue
-        sub = kf_norm(c.get('sub'))
-        score = (4 if na and na in sub else 0) + (2 if '(' not in c.get('t', '') else 0) + (1 if 'karaoke' in sub else 0)
-        if score > best_score:
-            best, best_score = c, score
-    return best
+        artist_ok = bool(na) and na in kf_norm(c.get('sub'))
+        out.append(((not artist_ok, '(' in c.get('t', ''), kind != 'karaoke', not c.get('studio'), i), c))
+    return [c for _, c in sorted(out, key=lambda x: x[0])]
+
+
+def kf_pick(cands, song, artist):
+    """The search result to queue, or None if no title matches."""
+    best = kf_candidates(cands, song, artist)
+    return best[0] if best else None
 
 
 def kf_err(msg):
@@ -567,6 +581,53 @@ def text_of(n):
     return v if isinstance(v, str) and v else n['title'] or n['desc'] or ''
 
 
+class Rect(Structure):
+    _fields_ = [('x', c_double), ('y', c_double), ('w', c_double), ('h', c_double)]
+
+
+def screen_colour(x, y, w, h):
+    """The average colour (r, g, b) of a part of the screen, or None without Screen Recording permission."""
+    CG = Ax.load()[2]
+    if not getattr(screen_colour, 'ready', False):
+        for f, res, args in [(CG.CGPreflightScreenCaptureAccess, c_bool, []), (CG.CGRequestScreenCaptureAccess, c_bool, []),
+                             (CG.CGWindowListCreateImage, c_void_p, [Rect, c_uint32, c_uint32, c_uint32]),
+                             (CG.CGColorSpaceCreateDeviceRGB, c_void_p, []), (CG.CGColorSpaceRelease, None, [c_void_p]),
+                             (CG.CGBitmapContextCreate, c_void_p, [c_void_p, c_ulong, c_ulong, c_ulong, c_ulong, c_void_p, c_uint32]),
+                             (CG.CGContextDrawImage, None, [c_void_p, Rect, c_void_p]),
+                             (CG.CGContextRelease, None, [c_void_p]), (CG.CGImageRelease, None, [c_void_p])]:
+            f.restype, f.argtypes = res, args
+        screen_colour.ready = True
+    if not CG.CGPreflightScreenCaptureAccess():
+        if not getattr(screen_colour, 'asked', False):
+            screen_colour.asked = True
+            CG.CGRequestScreenCaptureAccess()  # macOS asks once to let Terminal record the screen
+        return None
+    img = CG.CGWindowListCreateImage(Rect(x, y, w, h), 1, 0, 0)  # what's on screen there
+    if not img:
+        return None
+    buf = (ctypes.c_ubyte * 64)()
+    space = CG.CGColorSpaceCreateDeviceRGB()
+    ctx = CG.CGBitmapContextCreate(buf, 4, 4, 8, 16, space, 1)
+    CG.CGContextDrawImage(ctx, Rect(0, 0, 4, 4), img)
+    CG.CGContextRelease(ctx)
+    CG.CGColorSpaceRelease(space)
+    CG.CGImageRelease(img)
+    return tuple(sum(buf[i + k] for i in range(0, 64, 4)) // 16 for k in range(3))
+
+
+def kf_studio(c):
+    """Whether a community result was made in KaraFun Studio: its cover is a purple gradient (others are light blue).
+    None when the screen can't be read."""
+    if 'icon' not in c:
+        return None
+    x, y, w, h = c['icon']
+    rgb = screen_colour(x + 3, y + 3, min(10, w / 4), min(10, h / 4))  # a corner, away from the white globe
+    if not rgb or max(rgb) < 60:
+        return None
+    r, g, b = rgb
+    return r > g + 25
+
+
 def kf_main(ax):
     """KaraFun's main window (the one with the search box) and everything in it."""
     for w in ax.windows():
@@ -586,13 +647,19 @@ def kf_results(nodes, sf, query):
     play = next((n for n in nodes if n['role'] == 'AXButton' and (n['title'] or n['desc']).lower() in ('play', 'pause')), None)
     left, right = sf['x'] + sf['w'] + 10, (play['x'] - 5) if play else 1e9
     pane = [n for n in texts if left < n['x'] < right and n['y'] > sf['y'] + 20]
+    images = [n for n in nodes if n['role'] == 'AXImage' and left < n['x'] < right]
     out = []
     for i, n in enumerate(pane):
         t = text_of(n)
         if not t or t.startswith('Results for ') or (len(t) <= 6 and ':' in t and t.replace(':', '').isdigit()):
             continue
         sub = text_of(pane[i + 1]) if i + 1 < len(pane) else ''
-        out.append({'t': t, 'sub': sub, 'x': n['x'] + n['w'] / 2, 'y': n['y'] + n['h'] / 2})
+        c = {'t': t, 'sub': sub, 'x': n['x'] + n['w'] / 2, 'y': n['y'] + n['h'] / 2}
+        # The cover picture just left of the title (KaraFun Studio community songs have a purple one)
+        im = next((m for m in images if m['x'] < n['x'] and n['x'] - (m['x'] + m['w']) < 40 and abs((m['y'] + m['h'] / 2) - c['y']) < m['h'] / 2 + 10), None)
+        if im:
+            c['icon'] = (im['x'], im['y'], im['w'], im['h'])
+        out.append(c)
     return out
 
 
@@ -678,9 +745,10 @@ def kf_search(query):
         ax.close()
 
 
-def kf_add(pick, singer, key, tempo, to_front, to_back):
-    """Select the picked result and Song > Add to Queue (KaraFun is in front only for that click: to_front() brings it,
-    to_back() puts the show back), then fill in the options box in the background and add it. Returns what got set."""
+def kf_add(cands, song, artist, singer, key, tempo, to_front, to_back):
+    """Pick the result, select it and Song > Add to Queue (KaraFun is in front only for that: to_front() brings it,
+    to_back() puts the show back), then fill in the options box in the background and add it.
+    Returns (the result picked, what got set)."""
     import re
     ax = Ax(kf_pid())
     try:
@@ -689,6 +757,14 @@ def kf_add(pick, singer, key, tempo, to_front, to_back):
         to_front()
         try:
             kf_in_front()
+            # Only community versions: tell the KaraFun Studio ones by their purple cover, now that KaraFun is on screen
+            pool = kf_candidates(cands, song, artist)
+            if pool and kf_kind(pool[0]) == 'community':
+                for c in pool:
+                    if kf_kind(c) == 'community':
+                        c['studio'] = kf_studio(c)
+            pick = kf_pick(cands, song, artist)
+            res = {'studio': pick.get('studio') if kf_kind(pick) == 'community' else None}
             it = None
             for _ in range(2):  # a second try when the first click only closed a menu or got lost
                 kf_steps('selecting the song', lambda: ax.click(pick['x'], pick['y']))
@@ -707,7 +783,7 @@ def kf_add(pick, singer, key, tempo, to_front, to_back):
             sheet = next((n for n in (ax.node(k) for k in (top['kids'] if top else [])) if n and n['role'] == 'AXSheet'), None)
             if sheet:
                 break
-        res = {'options': bool(sheet), 'key': key == 0, 'tempo': tempo == 0}
+        res.update({'options': bool(sheet), 'key': key == 0, 'tempo': tempo == 0})
         if sheet:
             def fill():
                 parts = ax.walk(sheet['el'])
@@ -748,7 +824,7 @@ def kf_add(pick, singer, key, tempo, to_front, to_back):
         _, nodes, _ = kf_main(ax)
         after = kf_queue_count(nodes)
         res['added'] = None if before is None or after is None else after > before
-        return res
+        return pick, res
     finally:
         ax.close()
 
@@ -867,11 +943,16 @@ class KaraFun:
                 return False, f'Couldn\'t find "{song}"{f" by {artist}" if artist else ""} in KaraFun. Add it by hand.'
             key = max(-6, min(6, int(a.get('key') or 0)))
             tempo = max(-50, min(50, int(a.get('tempo') or 0)))
-            res = kf_add(pick, str(a.get('singer') or '')[:60], key, tempo, self.show, (lambda: None) if stay else self.back)
+            pick, res = kf_add(cands, song, artist, str(a.get('singer') or '')[:60], key, tempo, self.show, (lambda: None) if stay else self.back)
             what = f'"{pick["t"]}"' + (f' ({pick["sub"]})' if pick.get('sub') else '')
             if res.get('added') is False:
                 return False, f'Tried to queue {what}, but the KaraFun queue didn\'t get longer. Check KaraFun.'
             notes = []
+            if kf_kind(pick) == 'community':
+                notes.append('a KaraFun Studio community version' if res.get('studio') else
+                             'a community version: KaraFun has no official one' + (
+                                 "; I couldn't see which are KaraFun Studio ones (allow Terminal in Privacy & Security > Screen Recording), so check it"
+                                 if res.get('studio') is None else ''))
             if not res.get('options'):
                 notes.append("KaraFun didn't ask for options (turn on Playback > Ask Options), so the singer's name isn't set")
             else:

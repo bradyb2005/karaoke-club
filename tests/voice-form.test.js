@@ -219,7 +219,7 @@ test('KaraFun queue: song, artist, singer, key and tempo from the form; nothing 
   assert.equal(kfQueueArgs({}, {}, 'Jo', OWN), null);
 });
 
-test('KaraFun helper picks the search result whose title matches, preferring the artist and the plain version', (t) => {
+test('KaraFun helper picks the search result whose title matches: artist, plain version, official karaoke, then KaraFun Studio community', (t) => {
   const py = `
 import importlib.util, json, sys
 sys.argv = ['x']
@@ -227,13 +227,22 @@ spec = importlib.util.spec_from_file_location('np', ${JSON.stringify(new URL('..
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 c = [{'t': 'Bohemian Rhapsody (live)', 'sub': 'Karaoke · Queen'}, {'t': 'Bohemian Rhapsody', 'sub': 'Community · fan'},
      {'t': 'Bohemian Rhapsody', 'sub': 'Karaoke · Queen'}, {'t': 'Radio Ga Ga', 'sub': 'Karaoke · Queen'}]
+s = [{'t': 'Shake It Off', 'sub': 'Community • Taylor Swift (mdkoon)', 'studio': False},
+     {'t': 'Shake It Off', 'sub': 'Community • Taylor Swift (grm3)', 'studio': True},
+     {'t': 'Shake It Off', 'sub': 'Song • Taylor Swift'}, {'t': 'Shake It Off', 'sub': 'Community • Taylor Swift (x)', 'studio': True}]
+u = [dict(x, studio=None) for x in s]
 print(json.dumps([m.kf_pick(c, 'bohemian rhapsody', 'Queen'), m.kf_pick(c, 'Bohemian Rhapsody (Remastered 2011)', ''),
-  m.kf_pick(c, 'Under Pressure', 'Queen'), m.kf_norm('Beyoncé & Jay-Z feat. X')]))
+  m.kf_pick(c, 'Under Pressure', 'Queen'), m.kf_norm('Beyoncé & Jay-Z feat. X'),
+  m.kf_pick(s, 'Shake It Off', 'Taylor Swift')['sub'], m.kf_pick(u, 'Shake It Off', 'Taylor Swift')['sub'],
+  m.kf_pick([s[2]], 'Shake It Off', 'Taylor Swift')]))
 `;
   const r = spawnSync('python3', ['-I', '-c', py], { encoding: 'utf8' });
   if (r.error) return t.skip('python3 not available');
   assert.equal(r.status, 0, r.stderr);
-  const [a, b, none, norm] = JSON.parse(r.stdout);
+  const [a, b, none, norm, studio, unknown, songOnly] = JSON.parse(r.stdout);
+  assert.equal(studio, 'Community • Taylor Swift (grm3)'); // only community versions: the first KaraFun Studio one
+  assert.equal(unknown, 'Community • Taylor Swift (mdkoon)'); // colours unknown: the first community one
+  assert.equal(songOnly, null); // "Song" entries can't be sung
   assert.deepEqual(a, { t: 'Bohemian Rhapsody', sub: 'Karaoke · Queen' });
   assert.equal(b.t, 'Bohemian Rhapsody');
   assert.equal(none, null);
