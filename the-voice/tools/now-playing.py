@@ -352,7 +352,20 @@ function mainWindow() {
   throw new Error("Couldn't find KaraFun's search box. Open KaraFun's main window and show its sidebar.");
 }
 const sleep = (s) => delay(s);
-const clickAt = (x, y) => se.click({ at: [Math.round(x), Math.round(y)] });
+// A real mouse click at a screen point (System Events' own "click at" fails from JavaScript with "Can't convert types")
+ObjC.import('CoreGraphics');
+function clickAt(x, y) {
+  const pt = $.CGPointMake(Math.round(x), Math.round(y));
+  $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, pt, 0)); // 0 = HID event tap, 5 = mouse moved, 0 = left button
+  sleep(0.05);
+  for (const t of [1, 2]) { // left button down, up
+    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, pt, 0));
+    sleep(0.05);
+  }
+}
+// Errors say which step they happened at, so a problem can be told apart from the others
+let step = '';
+function at(name, fn) { step = name; try { return fn(); } catch (e) { throw new Error(`${name}: ${e.message || e}`); } }
 function menuItem(menu, name) { return p.menuBars[0].menuBarItems.byName(menu).menus[0].menuItems.byName(name); }
 function menuClick(menu, names) {
   for (const n of names) { const it = menuItem(menu, n); try { if (it.exists() && it.enabled()) { it.click(); return n; } } catch (_) {} }
@@ -364,19 +377,24 @@ function menuClick(menu, names) {
 KF_JS_SEARCH = KF_JS_COMMON + r"""
 function run(argv) {
   const a = JSON.parse(argv[0]);
-  let { sf } = mainWindow();
-  const [x, y] = sf.pos, [w, h] = sf.size;
-  clickAt(x + w / 2, y + h / 2);
-  sleep(0.2);
-  se.keystroke('a', { using: 'command down' });
-  se.keystroke(a.query);
-  sleep(0.1);
-  se.keyCode(36);
+  const { sf } = at('finding the search box', () => mainWindow());
+  at('clicking the search box', () => {
+    try { sf.e.focused = true; } catch (_) {}
+    const [x, y] = sf.pos, [w, h] = sf.size;
+    clickAt(x + w / 2, y + h / 2);
+    sleep(0.2);
+  });
+  at('typing the search', () => {
+    se.keystroke('a', { using: 'command down' });
+    se.keystroke(a.query);
+    sleep(0.1);
+    se.keyCode(36);
+  });
   // The results page's title names the search; wait for it so results from an earlier search aren't used
   const isHead = (v) => /^Results for /.test(v) && v.toLowerCase().includes(a.query.toLowerCase());
   for (let i = 0; i < 40; i++) {
     sleep(0.25);
-    const m = mainWindow();
+    const m = at('reading the search results', () => mainWindow());
     const play = m.all.find((e) => e.role === 'AXButton' && /^(play|pause)$/i.test(e.name));
     const left = m.sf.pos[0] + m.sf.size[0] + 10, right = play ? play.pos[0] - 5 : 1e9;
     const texts = m.all.filter((e) => e.role === 'AXStaticText');
@@ -425,21 +443,20 @@ function nudge(sheet, title, re, target, max) {
 }
 function run(argv) {
   const a = JSON.parse(argv[0]);
-  const before = queueCount(mainWindow().all);
-  clickAt(a.x, a.y);
-  sleep(0.4);
-  if (!menuClick('Song', ['Add to Queue'])) throw new Error("KaraFun didn't let me add that song to the queue (nothing was selected).");
-  const { w } = mainWindow();
+  const before = at('reading the queue', () => queueCount(mainWindow().all));
+  at('selecting the song', () => { clickAt(a.x, a.y); sleep(0.4); });
+  if (!at('Song menu > Add to Queue', () => menuClick('Song', ['Add to Queue']))) throw new Error("KaraFun didn't let me add that song to the queue (nothing was selected).");
+  const { w } = at('finding the window', () => mainWindow());
   let sheet = null;
   for (let i = 0; i < 20 && !sheet; i++) { sleep(0.15); try { if (w.sheets.length) sheet = w.sheets[0]; } catch (_) {} }
   const res = { options: !!sheet, singer: false, key: a.key === 0, tempo: a.tempo === 0 };
-  if (sheet) {
+  if (sheet) at('filling in the options', () => {
     const all = sheet.entireContents().map(info);
     const cb = all.find((e) => e.role === 'AXComboBox' || (e.role === 'AXTextField'));
     if (cb && a.singer) {
       try { cb.e.focused = true; } catch (_) {}
       const [x, y] = cb.pos, [, h] = cb.size;
-      clickAt(x + 20, y + h / 2);
+      clickAt(x + 20, y + h / 2); // left part: the right end opens the list of past singers
       sleep(0.15);
       se.keystroke('a', { using: 'command down' });
       se.keystroke(a.singer);
@@ -451,7 +468,7 @@ function run(argv) {
     const add = sheet.entireContents().map(info).find((e) => e.role === 'AXButton' && e.name === 'Add to Queue');
     if (!add) throw new Error("Couldn't find the Add to Queue button in KaraFun's options box.");
     add.e.click();
-  }
+  });
   sleep(0.8);
   const after = queueCount(mainWindow().all);
   res.added = before === null || after === null ? null : after > before;
