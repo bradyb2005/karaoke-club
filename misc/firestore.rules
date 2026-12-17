@@ -39,7 +39,7 @@ service cloud.firestore {
     }
     function isClubOrganizer() { return isOwner() || isClubAdmin(); }
     function okClubEvent(d) {
-      return d.keys().hasOnly(['name', 'short', 'description', 'location', 'date', 'doors', 'show', 'end', 'rubric', 'logo',
+      return d.keys().hasOnly(['name', 'short', 'description', 'location', 'mapAddress', 'date', 'doors', 'show', 'end', 'rubric', 'logo',
           'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && d.get('name', '') is string && d.get('name', '').size() <= 80
         && d.get('date', '') is string && d.get('date', '').size() <= 10

@@ -6,7 +6,7 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
-import * as L from './events-logic.js?v=1';
+import * as L from './events-logic.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -181,6 +181,10 @@ function drawEditor() {
         ${inp('location', 'Location', 'text', `maxlength="${L.LIMITS.location}"`)}
       </div>
       <div class="grid2" style="margin-top:14px">
+        ${inp('mapAddress', 'Map address <small>optional: what Google Maps looks up. Blank uses the location at UBC Okanagan.</small>', 'text', `maxlength="${L.LIMITS.mapAddress}" placeholder="e.g. 3272 University Way, Kelowna, BC"`)}
+        <div class="f" style="align-self:end"><a class="btn" id="mapCheck" target="_blank" rel="noopener noreferrer" href="${esc(L.mapLinks(d)?.link || '#')}">Check it on Google Maps ↗</a></div>
+      </div>
+      <div class="grid2" style="margin-top:14px">
         ${inp('date', 'Date', 'date', 'required')}
         ${inp('doors', 'Doors open', 'time')}
         ${inp('show', 'Show starts', 'time', 'required')}
@@ -254,7 +258,11 @@ const say = (t, bad) => { const m = $('saveMsg'); if (m) { m.textContent = t; m.
 main.addEventListener('input', (e) => {
   if (!draft || !$('evForm')) return;
   const t = e.target;
-  if (t.dataset.k) { draft[t.dataset.k] = t.value; dirty = true; drawPreview(); }
+  if (t.dataset.k) {
+    draft[t.dataset.k] = t.value; dirty = true; drawPreview();
+    const m = $('mapCheck');
+    if (m) m.href = L.mapLinks(draft)?.link || '#';
+  }
   else if (t.dataset.c) {
     const v = t.value.trim().toLowerCase(), k = t.dataset.c;
     if (!L.isHex(v)) return;
@@ -439,15 +447,18 @@ async function showPublic(id) {
   useFont(ev.fontHeading); useFont(ev.fontBody);
   if (ev.fontHeading) root.setProperty('--ev-heading', fontStack(ev.fontHeading));
   if (ev.fontBody) root.setProperty('--ev-body', fontStack(ev.fontBody));
+  const map = L.mapLinks(ev);
   const paras = String(ev.description || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   main.innerHTML = `<article class="event-page">
     ${ev.published ? '' : '<p class="bad">Draft: only organizers can see this page until it\'s published.</p>'}
     <div class="hero">${ev.logo ? `<img src="${esc(ev.logo)}" alt="${esc(ev.name)} logo">` : '<img src="../img/logo-mic.png" alt="">'}
       <div><span class="when">${esc(L.eventWhen(ev))}</span><h1>${esc(ev.name)}</h1>
-        ${ev.location ? `<p class="where">📍 ${esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
+        ${ev.location ? `<p class="where">📍 ${map ? `<a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.location)}</a>` : esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
         ${ev.short ? `<p class="short">${esc(ev.short)}</p>` : ''}
         ${ev.rubric ? `<a class="cta" href="${esc(ev.rubric)}" target="_blank" rel="noopener noreferrer">Get tickets on Rubric ↗</a>` : ''}</div></div>
     <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
+    ${map ? `<div class="map"><iframe src="${esc(map.embed)}" title="Map: ${esc(ev.location || ev.mapAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      <a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>` : ''}
     <p style="margin-top:30px"><a href="../#events">← All upcoming events</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
   </article>`;
 }

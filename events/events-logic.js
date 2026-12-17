@@ -23,11 +23,11 @@ export const FONT_FILE = /\.(ttf|otf|woff2?)$/i;
 // The CSS for a Google font (text: only the letters a preview needs)
 export const googleFontCss = (family, text) => `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, '+')}${text ? `&text=${encodeURIComponent(text)}` : ''}&display=swap`;
 
-export const LIMITS = { name: 80, short: 160, description: 4000, location: 120, rubric: 300, logo: 400000, family: 60 };
+export const LIMITS = { name: 80, short: 160, description: 4000, location: 120, mapAddress: 200, rubric: 300, logo: 400000, family: 60 };
 
 export function blankEvent() {
   return {
-    name: '', short: '', description: '', location: 'The Well', date: '', doors: '', show: '', end: '', rubric: '', logo: '',
+    name: '', short: '', description: '', location: 'The Well', mapAddress: '', date: '', doors: '', show: '', end: '', rubric: '', logo: '',
     fontHeading: null, fontBody: null, palette: { ...BRAND }, format: 'regular', slides: allSlides(),
     prizes: { performance: false, bestDressed: false }, published: false,
   };
@@ -45,7 +45,7 @@ export function cleanEvent(e = {}) {
   const errors = [];
   const d = {
     name: str(e.name, LIMITS.name), short: str(e.short, LIMITS.short), description: String(e.description ?? '').trim().slice(0, LIMITS.description),
-    location: str(e.location, LIMITS.location), date: str(e.date, 10), doors: str(e.doors, 5), show: str(e.show, 5), end: str(e.end, 5),
+    location: str(e.location, LIMITS.location), mapAddress: str(e.mapAddress, LIMITS.mapAddress), date: str(e.date, 10), doors: str(e.doors, 5), show: str(e.show, 5), end: str(e.end, 5),
     rubric: str(e.rubric, LIMITS.rubric), logo: typeof e.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(e.logo) ? e.logo : '',
     fontHeading: cleanFont(e.fontHeading), fontBody: cleanFont(e.fontBody),
     palette: Object.fromEntries(PALETTE_KEYS.map(([k]) => [k, isHex(e.palette?.[k]) ? e.palette[k].toLowerCase() : BRAND[k]])),
@@ -62,6 +62,17 @@ export function cleanEvent(e = {}) {
   if (e.logo && !d.logo) errors.push("The logo isn't an image.");
   if (d.logo.length > LIMITS.logo) errors.push('The logo is too big. Try a smaller image.');
   return { data: d, errors };
+}
+
+// ---- Where: Google Maps (no key needed). The map address if there is one, else the location at UBC Okanagan
+export function mapQuery(e) {
+  if (e.mapAddress?.trim()) return e.mapAddress.trim();
+  return e.location?.trim() ? `${e.location.trim()}, UBC Okanagan, Kelowna, BC` : '';
+}
+export function mapLinks(e) {
+  const q = mapQuery(e);
+  if (!q) return null;
+  return { link: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, embed: `https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed` };
 }
 
 // ---- When ----

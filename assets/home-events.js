@@ -1,7 +1,7 @@
 // Upcoming events on the home page: published events from Firestore (clubEvents, made in the event player) sit with
 // the events written into the page (The Voice's card, data-date), soonest first. Past events fold away under them.
 import { fb } from './fb.js?v=1';
-import { splitEvents, eventWhen, todayStr } from '../events/events-logic.js?v=1';
+import { splitEvents, eventWhen, todayStr } from '../events/events-logic.js?v=2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const box = document.getElementById('eventList');

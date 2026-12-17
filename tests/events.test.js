@@ -93,3 +93,12 @@ test('font links and font files', () => {
   assert.ok(L.FONT_FILE.test('Brand.WOFF2'));
   assert.ok(!L.FONT_FILE.test('brand.zip'));
 });
+
+test('Google Maps: the map address, else the location at UBC Okanagan', () => {
+  assert.equal(L.mapLinks({ location: '' }), null);
+  assert.equal(L.mapQuery({ location: 'The Well' }), 'The Well, UBC Okanagan, Kelowna, BC');
+  assert.equal(L.mapQuery({ location: 'The Well', mapAddress: ' 3272 University Way ' }), '3272 University Way');
+  const m = L.mapLinks({ location: 'The Well' });
+  assert.equal(m.link, 'https://www.google.com/maps/search/?api=1&query=The%20Well%2C%20UBC%20Okanagan%2C%20Kelowna%2C%20BC');
+  assert.match(m.embed, /^https:\/\/www\.google\.com\/maps\?q=.+&output=embed$/);
+});

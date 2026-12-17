@@ -116,6 +116,10 @@ body.themed .glow.two { background: radial-gradient(closest-side, color-mix(in s
 .event-page h1 { color: var(--ev-secondary); text-shadow: 3px 3px 0 var(--ev-primary); font-family: var(--ev-heading, inherit); }
 .event-page .when { display: inline-block; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; font-size: 14px; padding: 6px 11px; border-radius: 8px; background: var(--ev-accent); color: var(--ev-on-accent, #fff); }
 .event-page .where { font-weight: 700; margin: 12px 0 0; }
+.event-page .where a { color: inherit; text-decoration-color: var(--ev-secondary); text-underline-offset: 3px; }
+.event-page .map { max-width: 70ch; margin-top: 24px; display: grid; gap: 8px; }
+.event-page .map iframe { width: 100%; height: 320px; border: 0; border-radius: 16px; }
+.event-page .map a { color: var(--ev-secondary); font-weight: 700; }
 .event-page .short { font-size: 19px; margin: 14px 0 0; max-width: 50ch; }
 .event-page .desc { max-width: 70ch; font-size: 17px; }
 .event-page .desc p { margin: 0 0 14px; }
