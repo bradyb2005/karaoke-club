@@ -4,6 +4,7 @@
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins.
 import * as Q from './queue-logic.js?v=1';
+import * as L from './events-logic.js?v=4';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 
@@ -182,9 +183,9 @@ export function night(c) {
       const sung = st.reqs.filter((r) => r.status === 'sung').sort((a, b) => msOf(b.sungAt) - msOf(a.sungAt));
       main.innerHTML = `<div class="head-row"><div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
           <p class="muted" style="margin:0">${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div>
-        <div class="row"><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a>
+        <div class="row"><a class="btn sm" href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a>
           <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
-        <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : 'Song requests are open: checked-in guests can add songs from the event page.'}</p>
+        <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
         <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button></div>
         <p class="night-err bad"></p>
         ${tab === 'queue' ? `
