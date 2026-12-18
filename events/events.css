@@ -227,3 +227,5 @@ body.desk-mode .desk-big { font-size: 18cqh; }
 body.desk-mode .avatar.big { width: 26cqh; height: 26cqh; }
 body.desk-mode .qr { width: min(50cqh, 90vw); padding: 1.6cqh; margin: 0; border-radius: 22px; }
 body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line-height: 1.35; max-width: none; }
+/* "No one by that name": one line across the middle, not squeezed into the first tile's spot */
+.desk-hits > p { grid-column: 1 / -1; text-align: center; margin: 0; }
