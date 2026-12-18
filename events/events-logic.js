@@ -177,6 +177,11 @@ export function cleanMember(m = {}) {
   if (!d.terms) errors.push('Accept the terms of service to continue.');
   return { data: d, errors };
 }
+// Google gives a 96 px profile photo ("…=s96-c"): ask for a bigger one, so it's sharp on the check-in desk
+export function bigPhoto(url, size = 512) {
+  if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url || '')) return url || '';
+  return /=s\d+(-c)?$/.test(url) ? url.replace(/=s\d+(-c)?$/, `=s${size}-c`) : `${url}=s${size}-c`;
+}
 // A member is ready to check in once they've given a phone number and accepted the current terms
 export const memberComplete = (m) => !!(m && m.first && m.last && m.phone && m.terms === TERMS_VERSION);
 // Google's name split into first and last ("Mary Jo Smith" → Mary Jo / Smith)

@@ -7,8 +7,8 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
-import * as L from './events-logic.js?v=3';
-import { accounts } from './accounts.js?v=3';
+import * as L from './events-logic.js?v=4';
+import { accounts } from './accounts.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -177,3 +177,10 @@ test('The Voice UBCO history: singers with song and place, then the audience', (
   assert.equal(r['c@x.com'].role, 'audience');
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22].map(L.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
 });
+
+test('Google profile photos are asked for at a bigger size', () => {
+  assert.equal(L.bigPhoto('https://lh3.googleusercontent.com/a/ABC=s96-c'), 'https://lh3.googleusercontent.com/a/ABC=s512-c');
+  assert.equal(L.bigPhoto('https://lh3.googleusercontent.com/a/ABC'), 'https://lh3.googleusercontent.com/a/ABC=s512-c');
+  assert.equal(L.bigPhoto('data:image/jpeg;base64,AA'), 'data:image/jpeg;base64,AA');
+  assert.equal(L.bigPhoto(''), '');
+});

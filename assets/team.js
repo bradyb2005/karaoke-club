@@ -5,7 +5,7 @@
 // Launch event player button, but can't edit the team.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=1';
-import { adminHosts, validEmail } from '../events/events-logic.js?v=3';
+import { adminHosts, validEmail, bigPhoto } from '../events/events-logic.js?v=4';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
 import { cropImage } from './crop.js?v=1';
 
@@ -241,7 +241,7 @@ let memberPhoto = '';
 function drawMe() {
   if (!meSlot) return;
   if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
-  const photo = memberPhoto || user.photoURL || '';
+  const photo = bigPhoto(memberPhoto || user.photoURL || '', 192);
   meSlot.innerHTML = `<a class="me" href="profile/" title="Your profile (${esc(user.email)})" aria-label="Your profile">${photo
     ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</a>`;
 }

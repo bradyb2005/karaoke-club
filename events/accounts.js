@@ -4,7 +4,7 @@
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
 //   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
-import * as L from './events-logic.js?v=3';
+import * as L from './events-logic.js?v=4';
 import { cropImage } from '../assets/crop.js?v=1';
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
@@ -24,7 +24,7 @@ export function accounts(c) {
   // c: { fs, db, main, $, esc, user(), isOrganizer(), isOwner(), signInButton(text) }
   const { fs, db, main, $, esc } = c;
   const initials = (m) => esc(`${(m.first || '?')[0]}${(m.last || '')[0] || ''}`.toUpperCase());
-  const avatar = (m, cls = 'avatar') => (m.photo ? `<img class="${cls}" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="${cls} none" aria-hidden="true">${initials(m)}</span>`);
+  const avatar = (m, cls = 'avatar') => (m.photo ? `<img class="${cls}" src="${esc(L.bigPhoto(m.photo))}" alt="" referrerpolicy="no-referrer">` : `<span class="${cls} none" aria-hidden="true">${initials(m)}</span>`);
   const attendedDoc = (ev, extra) => ({ name: ev.name || '', date: ev.date || '', at: fs.serverTimestamp(), ...extra });
 
   // ---------------------------------------------------------------- the check-in desk
@@ -183,7 +183,7 @@ export function accounts(c) {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const url = await cropImage(file, { title: 'Your photo', size: 320, maxLen: L.MEMBER_PHOTO_MAX });
+        const url = await cropImage(file, { title: 'Your photo', size: 480, maxLen: L.MEMBER_PHOTO_MAX });
         if (url) { form.photo = url; $('mfPhoto').innerHTML = avatar({ photo: url }, 'avatar big'); }
       } catch { $('mfMsg').textContent = "Couldn't open that photo. Try a JPEG or PNG."; }
     };
@@ -194,7 +194,7 @@ export function accounts(c) {
   // Google's name and photo for someone signing up for the first time
   function fromGoogle(u) {
     const { first, last } = L.splitName(u.displayName);
-    return { first, last, email: (u.email || '').toLowerCase(), photo: /^https:\/\/lh\d\.googleusercontent\.com\//.test(u.photoURL || '') ? u.photoURL : '' };
+    return { first, last, email: (u.email || '').toLowerCase(), photo: /^https:\/\/lh\d\.googleusercontent\.com\//.test(u.photoURL || '') ? L.bigPhoto(u.photoURL) : '' };
   }
 
   // ---------------------------------------------------------------- a new guest's phone (?join=CODE)
