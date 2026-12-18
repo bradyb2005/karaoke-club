@@ -8,7 +8,7 @@
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
 import * as L from './events-logic.js?v=3';
-import { accounts } from './accounts.js?v=2';
+import { accounts } from './accounts.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,6 +88,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 
 async function route() {
   if (!authKnown) return;
+  document.body.classList.remove('desk-mode'); // the check-in desk sets it again
   if (publicId) return showPublic(publicId);
   if (joinCode) return acc.showJoin(joinCode);
   if (meView) return acc.showProfile();

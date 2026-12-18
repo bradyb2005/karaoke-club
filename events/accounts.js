@@ -43,6 +43,7 @@ export function accounts(c) {
   function drawDesk(msg) {
     const d = desk;
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
+    document.body.classList.add('desk-mode'); // one screen, no scrolling
     main.innerHTML = `<div class="desk">
       <div class="desk-top"><a href="#" class="linkish">← Events</a><span class="muted">${esc(d.ev.name)} · <b>${d.here.size}</b> checked in</span></div>
       <h1>Welcome! 🎤</h1>

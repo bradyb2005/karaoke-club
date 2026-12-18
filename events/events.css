@@ -192,3 +192,27 @@ body.themed .glow.two { background: radial-gradient(closest-side, color-mix(in s
 .history { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 10px; }
 .history li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .prize { color: var(--peach); }
+
+/* The check-in desk fills exactly one screen (no scrolling): name matches and the who's-here list scroll inside it */
+body.desk-mode { height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: 0; }
+body.desk-mode .wrap { height: 100%; display: flex; flex-direction: column; }
+body.desk-mode nav.top { flex: none; padding: 10px 0; }
+body.desk-mode .brand img { height: 30px; }
+body.desk-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
+body.desk-mode .desk { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+body.desk-mode .desk > * { flex: none; }
+body.desk-mode .desk-top { width: 100%; }
+body.desk-mode .desk h1 { font-size: clamp(28px, 6vh, 60px); margin: 1.5vh 0 .5vh; }
+body.desk-mode .desk-lede { font-size: clamp(16px, 2.6vh, 22px); margin: 0 0 1.5vh; }
+body.desk-mode .desk-search { font-size: clamp(20px, 3.4vh, 28px); padding: 1.4vh 20px; }
+body.desk-mode .desk-hits { flex: 1 1 auto; min-height: 0; overflow-y: auto; width: 100%; align-content: start; margin: 2vh 0 1vh; padding: 2px; }
+body.desk-mode .desk-new { margin: 1vh 0; }
+body.desk-mode .desk-here { width: 100%; margin-top: .5vh; }
+body.desk-mode .desk-here ul { max-height: 18vh; overflow-y: auto; }
+body.desk-mode .desk-confirm { flex: 1 1 auto; min-height: 0; justify-content: center; align-content: center; gap: 1vh; padding: 0; }
+body.desk-mode .desk-confirm h1 { font-size: clamp(24px, 5vh, 52px); margin: 0; }
+body.desk-mode .desk-confirm p { margin: 0; }
+body.desk-mode .desk-big { font-size: 10vh; }
+body.desk-mode .qr { width: min(340px, 36vh); padding: 1.2vh; margin: .5vh 0; }
+body.desk-mode .desk-steps { font-size: clamp(13px, 2vh, 18px); margin: 0; line-height: 1.4; }
+body.desk-mode .avatar.big { width: 14vh; height: 14vh; }
