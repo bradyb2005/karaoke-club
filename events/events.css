@@ -193,26 +193,37 @@ body.themed .glow.two { background: radial-gradient(closest-side, color-mix(in s
 .history li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .prize { color: var(--peach); }
 
-/* The check-in desk fills exactly one screen (no scrolling): name matches and the who's-here list scroll inside it */
+/* The check-in desk fills exactly one screen (no scrolling), sized to the space under the logo (cqh = 1% of it).
+   The welcome, the name box and the "I'm new" button sit together in the middle; name matches scroll inside their box. */
 body.desk-mode { height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: 0; }
 body.desk-mode .wrap { height: 100%; display: flex; flex-direction: column; }
 body.desk-mode nav.top { flex: none; padding: 10px 0; }
 body.desk-mode .brand img { height: 30px; }
-body.desk-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
-body.desk-mode .desk { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+body.desk-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 10px; container-type: size; }
+body.desk-mode .desk { flex: 1; min-height: 0; width: 100%; max-width: 1100px; display: flex; flex-direction: column; align-items: center; }
 body.desk-mode .desk > * { flex: none; }
-body.desk-mode .desk-top { width: 100%; }
-body.desk-mode .desk h1 { font-size: clamp(28px, 6vh, 60px); margin: 1.5vh 0 .5vh; }
-body.desk-mode .desk-lede { font-size: clamp(16px, 2.6vh, 22px); margin: 0 0 1.5vh; }
-body.desk-mode .desk-search { font-size: clamp(20px, 3.4vh, 28px); padding: 1.4vh 20px; }
-body.desk-mode .desk-hits { flex: 1 1 auto; min-height: 0; overflow-y: auto; width: 100%; align-content: start; margin: 2vh 0 1vh; padding: 2px; }
-body.desk-mode .desk-new { margin: 1vh 0; }
-body.desk-mode .desk-here { width: 100%; margin-top: .5vh; }
-body.desk-mode .desk-here ul { max-height: 18vh; overflow-y: auto; }
-body.desk-mode .desk-confirm { flex: 1 1 auto; min-height: 0; justify-content: center; align-content: center; gap: 1vh; padding: 0; }
-body.desk-mode .desk-confirm h1 { font-size: clamp(24px, 5vh, 52px); margin: 0; }
-body.desk-mode .desk-confirm p { margin: 0; }
-body.desk-mode .desk-big { font-size: 10vh; }
-body.desk-mode .qr { width: min(340px, 36vh); padding: 1.2vh; margin: .5vh 0; }
-body.desk-mode .desk-steps { font-size: clamp(13px, 2vh, 18px); margin: 0; line-height: 1.4; }
-body.desk-mode .avatar.big { width: 14vh; height: 14vh; }
+body.desk-mode .desk-top { width: 100%; font-size: clamp(14px, 2.2cqh, 20px); }
+body.desk-mode .desk > h1 { font-size: clamp(36px, 11cqh, 120px); margin: auto 0 1cqh; } /* auto: centred with .desk-new's auto below */
+body.desk-mode .desk-lede { font-size: clamp(18px, 4cqh, 40px); margin: 0 0 3cqh; }
+body.desk-mode .desk-msg { font-size: clamp(16px, 3cqh, 30px); margin: 0 0 2cqh; }
+body.desk-mode .desk-search { font-size: clamp(24px, 6cqh, 60px); padding: 2cqh 28px; width: min(900px, 100%); border-width: 3px; border-radius: 24px; }
+body.desk-mode .desk-hits { flex: 0 1 auto; min-height: 0; overflow-y: auto; width: 100%; align-content: start; margin: 2cqh 0 0; padding: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(160px, 24cqh, 260px), 1fr)); }
+body.desk-mode .desk-hits:empty { margin: 0; }
+body.desk-mode .desk-hits p { font-size: clamp(16px, 3cqh, 28px); }
+body.desk-mode .desk-hit { font-size: clamp(18px, 3.4cqh, 32px); padding: 2cqh 10px; }
+body.desk-mode .desk-hit .avatar { width: clamp(64px, 12cqh, 130px); height: clamp(64px, 12cqh, 130px); }
+body.desk-mode .desk-hit small { font-size: clamp(12px, 2cqh, 18px); }
+body.desk-mode .desk-new { margin: 4cqh 0 auto; }
+body.desk-mode .btn.big { font-size: clamp(18px, 3.6cqh, 34px); padding: 1.8cqh 3cqh; border-radius: 18px; }
+body.desk-mode .desk-here { width: 100%; font-size: clamp(14px, 2.4cqh, 22px); }
+body.desk-mode .desk-here ul { max-height: 22cqh; overflow-y: auto; }
+/* Is this you? / welcome / QR code: the whole space, centred */
+body.desk-mode .desk-confirm { flex: 1 1 auto; min-height: 0; justify-content: center; align-content: center; gap: 1.6cqh; padding: 0; }
+body.desk-mode .desk-confirm h1 { font-size: clamp(30px, 8cqh, 96px); margin: 0; }
+body.desk-mode .desk-confirm p { margin: 0; font-size: clamp(16px, 3cqh, 30px); }
+body.desk-mode .desk-confirm .desk-lede { font-size: clamp(20px, 5cqh, 52px); }
+body.desk-mode .desk-big { font-size: 18cqh; }
+body.desk-mode .avatar.big { width: 26cqh; height: 26cqh; }
+body.desk-mode .qr { width: min(50cqh, 90vw); padding: 1.6cqh; margin: 0; border-radius: 22px; }
+body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line-height: 1.35; max-width: none; }
