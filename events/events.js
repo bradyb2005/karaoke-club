@@ -7,9 +7,9 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
-import * as L from './events-logic.js?v=4';
-import { accounts } from './accounts.js?v=5';
-import { night } from './night.js?v=2';
+import * as L from './events-logic.js?v=5';
+import { accounts } from './accounts.js?v=6';
+import { night } from './night.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,7 +123,7 @@ async function loadEvents() {
 function evCard(e) {
   return `<article class="ev-card" data-id="${esc(e.id)}">
     ${e.logo ? `<img src="${esc(e.logo)}" alt="">` : '<span class="no-logo" aria-hidden="true">🎤</span>'}
-    <div><h3>${esc(e.name || 'Untitled event')}<span class="badge ${e.published ? 'live">Published' : 'draft">Draft'}</span></h3>
+    <div><h3>${esc(e.name || 'Untitled event')}<span class="badge ${e.published ? 'live">Published' : e.testing ? 'test">Test mode' : 'draft">Draft'}</span></h3>
       <div class="when">${esc(L.eventWhen(e) || 'No date yet')}${e.location ? ` · ${esc(e.location)}` : ''}</div>
       <div class="when">${e.format === 'voice' ? 'The Voice UBCO format' : 'Regular karaoke night'}</div></div>
     <div class="row">
@@ -131,6 +131,7 @@ function evCard(e) {
       <a class="btn sm launch" href="#checkin/${encodeURIComponent(e.id)}">Check-in desk</a>
       <a class="btn sm" href="#edit/${encodeURIComponent(e.id)}">Edit</a>
       <button class="btn sm" data-l="pub">${e.published ? 'Unpublish' : 'Publish'}</button>
+      ${e.published ? '' : `<button class="btn sm" data-l="test" title="Lets anyone with the link check in and request songs, any day, without putting it on the club's site">${e.testing ? 'End test mode' : 'Test mode'}</button>`}
       <a class="btn sm" href="?e=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">View page ↗</a>
       ${isOwner() ? '<button class="btn sm danger" data-l="del">Delete</button>' : ''}
     </div></article>`;
@@ -164,8 +165,13 @@ main.addEventListener('click', async (e) => {
         if (errors.length) { alert(`Fix these first (Edit):\n• ${errors.join('\n• ')}`); return; }
       }
       b.disabled = true;
-      await fs.updateDoc(fs.doc(db, 'clubEvents', id), { published: !ev.published, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+      await fs.updateDoc(fs.doc(db, 'clubEvents', id), { published: !ev.published, testing: false, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
       showList({ text: ev.published ? `“${ev.name}” is hidden from the site again.` : `“${ev.name}” is now on the club's site.` });
+    } else if (b.dataset.l === 'test') {
+      b.disabled = true;
+      await fs.updateDoc(fs.doc(db, 'clubEvents', id), { testing: !ev.testing, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
+      showList({ text: ev.testing ? `“${ev.name}” is a plain draft again: only organizers can open it.`
+        : `“${ev.name}” is in test mode: anyone with its link can check in and request songs, any day. It's not on the club's site. Use “Clear test data” in Run the night to start over.` });
     } else if (b.dataset.l === 'del') {
       if (!confirm(`Delete “${ev.name || 'this event'}” for good? This can't be undone.`)) return;
       await fs.deleteDoc(fs.doc(db, 'clubEvents', id));
@@ -473,7 +479,7 @@ async function showPublic(id) {
   const map = L.mapLinks(ev);
   const paras = String(ev.description || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   main.innerHTML = `<article class="event-page">
-    ${ev.published ? '' : '<p class="bad">Draft: only organizers can see this page until it\'s published.</p>'}
+    ${ev.published ? '' : ev.testing ? '<p class="bad">Test mode: anyone with this link can use this page, but it isn\'t on the club\'s site.</p>' : '<p class="bad">Draft: only organizers can see this page until it\'s published.</p>'}
     <div class="hero">${ev.logo ? `<img src="${esc(ev.logo)}" alt="${esc(ev.name)} logo">` : '<img src="../img/logo-mic.png" alt="">'}
       <div><span class="when">${esc(L.eventWhen(ev))}</span><h1>${esc(ev.name)}</h1>
         ${ev.location ? `<p class="where">📍 ${map ? `<a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.location)}</a>` : esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
@@ -487,7 +493,7 @@ async function showPublic(id) {
   </article>`;
   // On the night (or until 6 AM after it), checked-in guests request songs here
   const t = new Date(Date.now() - 6 * 3600000);
-  if (ev.date === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`) nt.guestPanel(id, ev, $('guestBox'));
+  if (ev.testing || ev.date === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`) nt.guestPanel(id, ev, $('guestBox'));
 }
 
 init().catch((e) => { main.innerHTML = `<p class="bad">The page didn't load: ${esc(e.message)}</p>`; });

@@ -40,7 +40,7 @@ test('the rules allow every field an event saves', () => {
   assert.deepEqual(saved.filter((k) => !allowed.includes(k)), []);
   assert.match(block, new RegExp(`'logo', ''\\)\\.size\\(\\) <= ${L.LIMITS.logo}`));
   const ev = RULES.slice(RULES.indexOf('match /clubEvents/{id}'));
-  assert.match(ev, /allow read: if resource\.data\.get\('published', false\) == true \|\| isClubOrganizer\(\);/);
+  assert.match(ev, /allow read: if resource\.data\.get\('published', false\) == true \|\| resource\.data\.get\('testing', false\) == true \|\| isClubOrganizer\(\);/);
   assert.match(ev, /allow delete: if isOwner\(\);/);
   const admins = RULES.slice(RULES.indexOf('match /site/admins'), RULES.indexOf('match /clubEvents/{id}'));
   assert.match(admins, /allow read: if isOwner\(\) \|\| isClubAdmin\(\);/);
@@ -183,4 +183,11 @@ test('Google profile photos are asked for at a bigger size', () => {
   assert.equal(L.bigPhoto('https://lh3.googleusercontent.com/a/ABC'), 'https://lh3.googleusercontent.com/a/ABC=s512-c');
   assert.equal(L.bigPhoto('data:image/jpeg;base64,AA'), 'data:image/jpeg;base64,AA');
   assert.equal(L.bigPhoto(''), '');
+});
+
+test('test mode is only for drafts', () => {
+  const base = { name: 'T', date: '2027-01-07', show: '19:00' };
+  assert.equal(L.cleanEvent({ ...base, testing: true }).data.testing, true);
+  assert.equal(L.cleanEvent({ ...base, testing: true, published: true }).data.testing, false);
+  assert.equal(L.cleanEvent(base).data.testing, false);
 });

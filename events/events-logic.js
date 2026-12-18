@@ -53,6 +53,7 @@ export function cleanEvent(e = {}) {
     slides: Object.fromEntries(SLIDE_GROUPS.map(([g, , list]) => [g, list.map(([id]) => id).filter((id) => (e.slides?.[g] || []).includes(id))])),
     prizes: { performance: !!e.prizes?.performance, bestDressed: !!e.prizes?.bestDressed },
     published: !!e.published,
+    testing: !e.published && !!e.testing, // test mode: a draft anyone with the link can use (check in, request songs), any day
   };
   if (!d.name) errors.push('Give the event a name.');
   if (!isDate(d.date)) errors.push('Pick the date.');

@@ -4,7 +4,7 @@
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins.
 import * as Q from './queue-logic.js?v=1';
-import * as L from './events-logic.js?v=4';
+import * as L from './events-logic.js?v=5';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 
@@ -19,7 +19,7 @@ export function night(c) {
   let stops = [];
   const stop = () => {
     stops.forEach((f) => f()); stops = []; clearInterval(tick); tick = 0;
-    main.onclick = main.onpointerdown = main.onpointermove = main.onpointerup = main.onpointercancel = null; // the host view's
+    main.onclick = main.oninput = main.onsubmit = main.onpointerdown = main.onpointermove = main.onpointerup = main.onpointercancel = null; // the host view's
   };
   let tick = 0;
 
@@ -169,6 +169,72 @@ export function night(c) {
     try { ev = (await fs.getDoc(fs.doc(db, 'clubEvents', eid))).data(); } catch (e) { main.innerHTML = `<p class="bad">${esc(e.code || e.message)}</p>`; return; }
     if (!ev) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p>'; return; }
     let last = null, dragging = null;
+    // The host's own "Add a song" form (for anyone checked in), and in test mode, pretend guests to play with.
+    // It's drawn once and kept, so live updates don't wipe what's being typed.
+    const add = { song: '', artist: '', who: [], msg: '' };
+    let songs = null;
+    loadSongs().then((l) => { songs = l; });
+    const nameOf = (uid) => { const h = last.here.find((x) => x.uid === uid); return h ? shortOf(h) : '?'; };
+    function drawAdd() {
+      const el = $('hostAdd');
+      el.dataset.drawn = '1';
+      el.innerHTML = `<h2>Add a song</h2><p class="hint">For anyone who's checked in. Hosts can add songs even when requests are closed.</p>
+        ${ev.testing ? `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm launch" data-h="fake" data-n="1">Add a test guest</button>
+          <button type="button" class="btn sm launch" data-h="fake" data-n="5">Add 5 test guests</button>
+          <span class="muted">Pretend people, no Google account. <b>Clear test data</b> removes them.</span></div>` : ''}
+        <form id="hostAddForm" class="req-form" autocomplete="off">
+          <div class="grid2"><label class="f">Song<input type="text" name="song" value="${esc(add.song)}" placeholder="Start typing a song title"></label>
+            <label class="f">Artist<input type="text" name="artist" value="${esc(add.artist)}"></label></div>
+          <ul class="req-suggest" id="hostSuggest" hidden></ul>
+          <div><b class="f">Who's singing</b> <small class="muted">tap up to ${Q.MAX_PERFORMERS}; the first one tapped requested it</small><div class="pick-who" id="hostWho"></div></div>
+          <p class="night-msg" id="hostAddMsg" role="status">${add.msg}</p>
+          <button class="btn primary" type="submit">Add to the queue</button></form>`;
+      drawWho();
+    }
+    function drawWho() {
+      const el = $('hostWho');
+      if (!el) return;
+      add.who = add.who.filter((u) => last.here.some((h) => h.uid === u));
+      const counts = new Map();
+      last.reqs.forEach((r) => r.performers.forEach((x) => counts.set(x, (counts.get(x) || 0) + 1)));
+      el.innerHTML = [...last.here].sort((a, b) => shortOf(a).localeCompare(shortOf(b))).map((h) => {
+        const i = add.who.indexOf(h.uid);
+        return `<button type="button" class="who-chip ${i >= 0 ? 'on' : ''}" data-h="who" data-uid="${esc(h.uid)}">${i >= 0 ? `<i>${i + 1}</i>` : ''}${esc(shortOf(h))}${h.test ? ' 🧪' : ''}${counts.get(h.uid) ? ` <small>${counts.get(h.uid)}♪</small>` : ''}</button>`;
+      }).join('') || '<span class="muted">No one is checked in yet.</span>';
+    }
+    const FIRST = ['Alex', 'Sam', 'Jordan', 'Taylor', 'Riley', 'Casey', 'Morgan', 'Jamie', 'Avery', 'Quinn', 'Charlie', 'Drew', 'Skyler', 'Rowan', 'Emerson', 'Harper', 'Kai', 'Reese', 'Sage', 'Parker'];
+    const LAST = ['Test', 'Testerson', 'Sample', 'Demo', 'Mockingbird', 'Pretend', 'Example', 'Trial'];
+    async function addFakes(n) {
+      const lf = live.lf, batch = lf.writeBatch(live.ldb);
+      for (let i = 0; i < n; i++) {
+        const uid = `test-${Math.random().toString(36).slice(2, 10)}`;
+        batch.set(lf.doc(live.ldb, 'clubEvents', eid, 'checkins', uid), {
+          first: FIRST[Math.floor(Math.random() * FIRST.length)], last: LAST[Math.floor(Math.random() * LAST.length)], at: lf.serverTimestamp(), by: 'test', test: true });
+      }
+      await batch.commit();
+    }
+    async function addSong() {
+      const msg = $('hostAddMsg'), fm = $('hostAddForm');
+      add.song = fm.song.value.trim(); add.artist = fm.artist.value.trim();
+      if (!songs) songs = await loadSongs();
+      const hit = findSong(songs, add.song, add.artist), key = hit && Q.songKey(hit.title, hit.artist);
+      const problem = !add.who.length ? 'Tap who\'s singing.' : Q.requestProblem({ song: add.song, artist: add.artist, performers: add.who, found: !!hit, taken: !!key && last.reqs.some((r) => r.id === key) });
+      if (problem === 'not-found') { msg.textContent = `“${add.song}” by ${add.artist} isn't in KaraFun's catalogue.`; return; }
+      if (problem) { msg.textContent = problem; return; }
+      await live.lf.setDoc(ref(key), { song: hit.title, artist: hit.artist, performers: add.who, names: add.who.map(nameOf), by: c.user().uid, at: live.lf.serverTimestamp(), status: 'queued' });
+      Object.assign(add, { song: '', artist: '', who: [], msg: `✓ Added “${esc(hit.title)}”.` });
+      drawAdd();
+    }
+    main.oninput = (e) => {
+      const fm = e.target.closest('#hostAddForm');
+      if (!fm) return;
+      if (e.target.name === 'song') {
+        const el = $('hostSuggest'), items = songs?.length ? suggestFor(songs, e.target.value) : [];
+        el.innerHTML = items.map((x, k) => `<li data-k="${k}"><b>${esc(x.title)}</b> <span>${esc(x.artist)}</span></li>`).join('');
+        el._items = items; el.hidden = !items.length;
+      }
+    };
+    main.onsubmit = (e) => { if (e.target.id === 'hostAddForm') { e.preventDefault(); addSong().catch((ex) => { $('hostAddMsg').textContent = `Couldn't add it: ${ex.code || ex.message}`; }); } };
     const L12 = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
     const members = new Map(); // uid -> profile (for the Performers tab)
     const live = await watch(eid, (st) => { last = st; draw(); });
@@ -181,11 +247,16 @@ export function night(c) {
       const times = Q.startTimes(order, { now: Date.now(), current: cur });
       const why = closedWhy(ev, st, times);
       const sung = st.reqs.filter((r) => r.status === 'sung').sort((a, b) => msOf(b.sungAt) - msOf(a.sungAt));
-      main.innerHTML = `<div class="head-row"><div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
+      if (!$('hostView')) main.innerHTML = '<div id="hostView"></div><section class="panel" id="hostAdd"></section>';
+      $('hostAdd').hidden = tab !== 'queue';
+      if (!$('hostAdd').dataset.drawn) drawAdd();
+      else drawWho();
+      $('hostView').innerHTML = `<div class="head-row"><div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
           <p class="muted" style="margin:0">${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div>
         <div class="row"><a class="btn sm" href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a>
+          ${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}
           <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
-        <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
+        <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
         <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button></div>
         <p class="night-err bad"></p>
         ${tab === 'queue' ? `
@@ -208,14 +279,14 @@ export function night(c) {
     // Performers: everyone in tonight's queue, with their details and songs
     function peopleHtml(st) {
       const uids = [...new Set(st.reqs.flatMap((r) => r.performers))];
-      const need = uids.filter((x) => !members.has(x));
+      const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-'));
       if (need.length) {
         Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((s) => members.set(x, s.data() || {})).catch(() => members.set(x, {})))).then(draw);
         return '<p class="muted">Loading the performers…</p>';
       }
       const order = Q.queueOrder(st.reqs);
       return `<section class="panel"><h2>Performers (${uids.length})</h2><ul class="people">${uids.map((x) => {
-        const m = members.get(x) || {}, songs = st.reqs.filter((r) => r.performers.includes(x));
+        const h = st.here.find((y) => y.uid === x) || {}, m = { first: h.first, last: h.last, ...(members.get(x) || {}) }, songs = st.reqs.filter((r) => r.performers.includes(x));
         const photo = m.photo ? `<img class="avatar" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar none">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
         return `<li>${photo}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b>
           <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>
@@ -225,11 +296,22 @@ export function night(c) {
 
     const err = (e) => { const el = main.querySelector('.night-err'); if (el) el.textContent = `Couldn't save: ${e.code || e.message}`; };
     main.onclick = async (e) => {
+      const li = e.target.closest('#hostSuggest li');
+      if (li) {
+        const x = li.parentElement._items[li.dataset.k], fm = $('hostAddForm');
+        fm.song.value = x.title; fm.artist.value = x.artist; li.parentElement.hidden = true;
+        return;
+      }
       const b = e.target.closest('[data-h]');
       if (!b || !location.hash.startsWith('#host/')) return;
       const id = b.dataset.id, st = last, lf = live.lf;
       try {
         if (b.dataset.h === 'tab') { tab = b.dataset.t; draw(); }
+        else if (b.dataset.h === 'who') {
+          const u = b.dataset.uid;
+          add.who = add.who.includes(u) ? add.who.filter((x) => x !== u) : add.who.length < Q.MAX_PERFORMERS ? [...add.who, u] : add.who;
+          drawWho();
+        } else if (b.dataset.h === 'fake') { b.disabled = true; await addFakes(Number(b.dataset.n)); b.disabled = false; }
         else if (b.dataset.h === 'open') await lf.setDoc(lf.doc(live.ldb, 'clubEventLive', eid), { requestsOpen: !st.live.requestsOpen }, { merge: true });
         else if (b.dataset.h === 'up') {
           const batch = lf.writeBatch(live.ldb), cur = nowReq(st.reqs);
@@ -238,7 +320,13 @@ export function night(c) {
           await batch.commit();
         } else if (b.dataset.h === 'done') await lf.updateDoc(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
         else if (b.dataset.h === 'back') await lf.updateDoc(ref(id), { status: 'queued', pinAfter: '', startedAt: lf.deleteField() });
-        else if (b.dataset.h === 'unpin') await lf.updateDoc(ref(id), { pinAfter: lf.deleteField() });
+        else if (b.dataset.h === 'clear') {
+          if (!confirm('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles) are deleted, and requests close.')) return;
+          b.disabled = true;
+          const docs = [...st.reqs.map((r) => ref(r.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
+            lf.doc(live.ldb, 'clubEventLive', eid)];
+          for (let i = 0; i < docs.length; i += 400) { const batch = lf.writeBatch(live.ldb); docs.slice(i, i + 400).forEach((d) => batch.delete(d)); await batch.commit(); }
+        } else if (b.dataset.h === 'unpin') await lf.updateDoc(ref(id), { pinAfter: lf.deleteField() });
         else if (b.dataset.h === 'remove') {
           const r = st.reqs.find((x) => x.id === id);
           if (confirm(`Remove “${r?.song}” from the queue? (Someone can request it again.)`)) await lf.deleteDoc(ref(id));
@@ -248,6 +336,7 @@ export function night(c) {
 
     // Drag to reorder (mouse, finger or pen): grab ⠿, drop where it should go
     main.onpointerdown = (e) => {
+      if (!e.target.closest('.q-handle')) return;
       const h = e.target.closest('.q-handle');
       if (!h) return;
       e.preventDefault();

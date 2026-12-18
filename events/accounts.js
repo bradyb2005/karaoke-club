@@ -4,7 +4,7 @@
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
 //   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
-import * as L from './events-logic.js?v=4';
+import * as L from './events-logic.js?v=5';
 import { cropImage } from '../assets/crop.js?v=1';
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';

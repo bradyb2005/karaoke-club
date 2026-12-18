@@ -51,6 +51,7 @@ h3 { margin: 0; }
 .ev-card .when { color: var(--muted); font-size: 14px; }
 .badge { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; margin-left: 8px; vertical-align: 3px; }
 .badge.draft { background: var(--blue-deep); color: var(--muted); }
+.badge.test { background: var(--peach); color: var(--blue-deep); }
 .badge.live { background: var(--orange); color: #fff; }
 .ev-past { margin-top: 26px; }
 .ev-past summary { cursor: pointer; color: var(--peach); font-weight: 800; margin-bottom: 12px; }
@@ -281,3 +282,10 @@ body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line
 .people .avatar { width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-weight: 800; }
 .people ul { margin: 6px 0 0; padding-left: 1.2em; }
 @media (max-width: 640px) { .q-time { display: none; } .q-row { flex-wrap: wrap; } }
+#hostAdd { margin-top: 16px; }
+.pick-who { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.who-chip { font: inherit; font-weight: 700; font-size: 15px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--blue-deep); color: var(--cream); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.who-chip small { color: var(--muted); font-weight: 600; }
+.who-chip.on { background: var(--peach); color: var(--blue-deep); border-color: var(--peach); }
+.who-chip.on small { color: var(--blue-deep); }
+.who-chip i { font-style: normal; background: var(--orange); color: #fff; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; font-size: 12px; }
