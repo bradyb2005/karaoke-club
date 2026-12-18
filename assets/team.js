@@ -4,7 +4,7 @@
 // Google email and a Host tickbox: ticked members are club admins (site/admins), who host every new event and see the
 // Launch event player button, but can't edit the team.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
-import { fb, fbAuth } from './fb.js?v=1';
+import { fb, fbAuth } from './fb.js?v=2';
 import { adminHosts, validEmail, bigPhoto } from '../events/events-logic.js?v=4';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
 import { cropImage } from './crop.js?v=1';

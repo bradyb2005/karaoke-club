@@ -20,3 +20,12 @@ export function fbAuth() {
   });
   return authReady;
 }
+let liveReady;
+// The full Firestore SDK, for pages that update live (onSnapshot): { lf, ldb }
+export function fbLive() {
+  liveReady ||= fb().then(async ({ app }) => {
+    const lf = await import(`${SDK}/firebase-firestore.js`);
+    return { lf, ldb: lf.getFirestore(app) };
+  });
+  return liveReady;
+}

@@ -229,3 +229,55 @@ body.desk-mode .qr { width: min(50cqh, 90vw); padding: 1.6cqh; margin: 0; border
 body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line-height: 1.35; max-width: none; }
 /* "No one by that name": one line across the middle, not squeezed into the first tile's spot */
 .desk-hits > p { grid-column: 1 / -1; text-align: center; margin: 0; }
+
+/* ---------- The night: song requests (event page) and the host's queue (#host/ID) ---------- */
+.guest-box:empty { display: none; }
+.guest-box { display: grid; gap: 16px; margin: 26px 0; }
+.night-card { background: color-mix(in srgb, var(--ev-bg) 80%, #000 20%); border: 1px solid color-mix(in srgb, var(--ev-text) 18%, transparent); border-radius: 18px; padding: 18px 20px; }
+.night-card h2 { margin: 0 0 12px; font-family: var(--ev-heading, inherit); }
+.night-card p { margin: 0 0 8px; }
+.night-card .cta { margin-top: 6px; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
+.night-card .cta:disabled { opacity: .6; cursor: default; }
+.night-note { font-weight: 700; }
+.night-msg { min-height: 1.2em; font-weight: 700; }
+.night-msg a, .night-card a { color: var(--ev-secondary); }
+.night-err:empty { display: none; }
+.night-err { color: var(--bad); font-weight: 700; }
+.req-form { display: grid; gap: 10px; position: relative; }
+.req-form input { font-size: 17px; }
+.req-suggest { list-style: none; margin: -6px 0 0; padding: 4px; border-radius: 12px; background: var(--blue-deep); border: 1px solid var(--line); max-height: 260px; overflow-y: auto; }
+.req-suggest li { padding: 9px 10px; border-radius: 9px; cursor: pointer; }
+.req-suggest li:hover { background: color-mix(in srgb, var(--ev-primary) 30%, transparent); }
+.req-suggest li span { color: var(--muted); font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--ev-primary); color: var(--ev-on-primary, #fff); font-weight: 700; font-size: 14px; }
+.chip button { background: rgba(0,0,0,.2); border: 0; color: inherit; border-radius: 50%; width: 22px; height: 22px; cursor: pointer; font-weight: 800; }
+.q-list { margin: 0; padding-left: 1.6em; display: grid; gap: 8px; }
+.night-card ul.q-list { list-style: none; padding: 0; }
+.q-list li > span { opacity: .75; }
+.q-list small { display: block; opacity: .75; font-size: 13px; }
+.q-list li.me { font-weight: 700; }
+.q-list li.me::marker { color: var(--ev-primary); }
+.now-line { font-size: 17px; }
+
+.tabs { display: flex; gap: 6px; margin: 6px 0 16px; }
+.tabs button { font: inherit; font-weight: 800; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--blue-card); color: var(--cream); cursor: pointer; }
+.tabs button.on { background: var(--peach); color: var(--blue-deep); border-color: var(--peach); }
+.now-panel { margin-bottom: 16px; border-color: var(--orange); }
+.q-host { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.q-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--blue-deep); border: 1px solid var(--line); }
+.q-row.now { background: none; border: 0; padding: 0; justify-content: space-between; flex-wrap: wrap; }
+.q-row.now b { font-size: 20px; }
+.q-row.dragging { opacity: .85; outline: 2px dashed var(--peach); }
+.q-handle { touch-action: none; cursor: grab; background: none; border: 0; color: var(--muted); font-size: 22px; padding: 4px 2px; }
+.q-pos { font-weight: 800; color: var(--peach); min-width: 1.6em; text-align: right; }
+.q-main { flex: 1; min-width: 0; }
+.q-tag { color: var(--muted); font-weight: 600; }
+.q-time { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.linkish.danger { color: var(--bad); }
+.people { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.people > li { display: flex; gap: 14px; align-items: flex-start; }
+.people .avatar { width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-weight: 800; }
+.people ul { margin: 6px 0 0; padding-left: 1.2em; }
+@media (max-width: 640px) { .q-time { display: none; } .q-row { flex-wrap: wrap; } }

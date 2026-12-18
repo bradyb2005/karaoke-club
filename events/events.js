@@ -6,9 +6,10 @@
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
-import { fb, fbAuth, SDK } from '../assets/fb.js?v=1';
+import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import * as L from './events-logic.js?v=4';
-import { accounts } from './accounts.js?v=4';
+import { accounts } from './accounts.js?v=5';
+import { night } from './night.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +17,7 @@ const main = $('app'), who = $('who'), dlg = $('fontDialog');
 const params = new URLSearchParams(location.search);
 if (params.has('me')) location.replace('/profile/'); // the profile's old address
 const publicId = params.get('e'), joinCode = params.get('join'), meView = document.body.dataset.view === 'me';
-let acc = null; // accounts.js: check-in desk, joining, profiles
+let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, authKnown = false;
 let events = [], draft = null, draftId = null, isNew = false, dirty = false;
@@ -69,6 +70,7 @@ async function init() {
   ({ authApi, auth } = await fbAuth());
   acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
+  nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
     isAdmin = false;
@@ -89,6 +91,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 async function route() {
   if (!authKnown) return;
   document.body.classList.remove('desk-mode'); // the check-in desk sets it again
+  nt.stop(); // the queue's live updates
   if (publicId) return showPublic(publicId);
   if (joinCode) return acc.showJoin(joinCode);
   if (meView) return acc.showProfile();
@@ -106,6 +109,7 @@ async function route() {
   const h = location.hash;
   if (h === '#new') return openEditor(null);
   if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
+  if (h.startsWith('#host/')) { draft = null; draftId = null; return nt.showHost(decodeURIComponent(h.slice(6))); }
   if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
   dirty = false; draft = null; draftId = null;
   return showList();
@@ -123,6 +127,7 @@ function evCard(e) {
       <div class="when">${esc(L.eventWhen(e) || 'No date yet')}${e.location ? ` · ${esc(e.location)}` : ''}</div>
       <div class="when">${e.format === 'voice' ? 'The Voice UBCO format' : 'Regular karaoke night'}</div></div>
     <div class="row">
+      ${e.format === 'voice' ? '' : `<a class="btn sm primary" href="#host/${encodeURIComponent(e.id)}">Run the night</a>`}
       <a class="btn sm launch" href="#checkin/${encodeURIComponent(e.id)}">Check-in desk</a>
       <a class="btn sm" href="#edit/${encodeURIComponent(e.id)}">Edit</a>
       <button class="btn sm" data-l="pub">${e.published ? 'Unpublish' : 'Publish'}</button>
@@ -474,11 +479,15 @@ async function showPublic(id) {
         ${ev.location ? `<p class="where">📍 ${map ? `<a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.location)}</a>` : esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
         ${ev.short ? `<p class="short">${esc(ev.short)}</p>` : ''}
         ${ev.rubric ? `<a class="cta" href="${esc(ev.rubric)}" target="_blank" rel="noopener noreferrer">Get tickets on Rubric ↗</a>` : ''}</div></div>
+    <div class="guest-box" id="guestBox"></div>
     <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
     ${map ? `<div class="map"><iframe src="${esc(map.embed)}" title="Map: ${esc(ev.location || ev.mapAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       <a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>` : ''}
     <p style="margin-top:30px"><a href="../#events">← All upcoming events</a> · <a href="/profile/">Your profile</a>${isOrganizer() ? ` · <a href="./#edit/${encodeURIComponent(id)}">Edit event</a>` : ''}</p>
   </article>`;
+  // On the night (or until 6 AM after it), checked-in guests request songs here
+  const t = new Date(Date.now() - 6 * 3600000);
+  if (ev.date === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`) nt.guestPanel(id, ev, $('guestBox'));
 }
 
 init().catch((e) => { main.innerHTML = `<p class="bad">The page didn't load: ${esc(e.message)}</p>`; });

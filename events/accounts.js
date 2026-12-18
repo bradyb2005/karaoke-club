@@ -76,11 +76,11 @@ export function accounts(c) {
   }
   async function checkIn(m) {
     const batch = fs.writeBatch(db);
-    batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', m.uid), { first: m.first, last: m.last, at: fs.serverTimestamp(), by: c.user().email });
+    batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', m.uid), { first: m.first, last: m.last, at: fs.serverTimestamp(), by: 'desk' }); // guests can see this list: no emails in it
     batch.set(fs.doc(db, 'members', m.uid, 'attended', desk.id), attendedDoc(desk.ev));
     try {
       await batch.commit();
-      desk.here.set(m.uid, { first: m.first, last: m.last, at: fs.Timestamp.now(), by: c.user().email });
+      desk.here.set(m.uid, { first: m.first, last: m.last, at: fs.Timestamp.now(), by: 'desk' });
       welcome(m.first);
     } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
   }

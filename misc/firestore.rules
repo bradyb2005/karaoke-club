@@ -137,11 +137,41 @@ service cloud.firestore {
         allow update, delete: if isClubOrganizer();
       }
     }
-    // clubEvents/{eid}/checkins/{uid} { first, last, at, by, token? }: who's at an event
+    // clubEvents/{eid}/checkins/{uid} { first, last, at, by, token? }: who's at an event. Everyone checked in to the
+    // event can see the list (to pick who they're singing with).
+    function checkedIn(eid) {
+      return request.auth != null && exists(/databases/$(database)/documents/clubEvents/$(eid)/checkins/$(request.auth.uid));
+    }
+    function checkedInUid(eid, u) { return exists(/databases/$(database)/documents/clubEvents/$(eid)/checkins/$(u)); }
     match /clubEvents/{eid}/checkins/{uid} {
-      allow read: if isSelf(uid) || isClubOrganizer();
+      allow read: if isSelf(uid) || isClubOrganizer() || checkedIn(eid);
       allow create: if isClubOrganizer() || (isSelf(uid) && claimedCode(request.resource.data.get('token', ''), eid));
       allow update, delete: if isClubOrganizer();
+    }
+    // clubEventLive/{eid} { requestsOpen, ... }: the night's live state. Everyone reads it; organizers run it.
+    match /clubEventLive/{eid} {
+      allow read: if true;
+      allow write: if isClubOrganizer();
+    }
+    // clubEvents/{eid}/requests/{songKey}: the song queue (events/queue-logic.js). The id is the song, so each song is
+    // requested once per event. A checked-in guest adds a song (they're the first performer; everyone on it is checked in)
+    // while requests are open, and can take back their own song before it's sung. Organizers run the queue.
+    function okPerformers(eid, p) {
+      return p is list && p.size() >= 1 && p.size() <= 4 && p[0] == request.auth.uid
+        && (p.size() < 2 || checkedInUid(eid, p[1])) && (p.size() < 3 || checkedInUid(eid, p[2])) && (p.size() < 4 || checkedInUid(eid, p[3]));
+    }
+    match /clubEvents/{eid}/requests/{rid} {
+      allow read: if isClubOrganizer() || checkedIn(eid);
+      allow create: if isClubOrganizer() || (checkedIn(eid)
+        && get(/databases/$(database)/documents/clubEventLive/$(eid)).data.get('requestsOpen', false) == true
+        && request.resource.data.keys().hasOnly(['song', 'artist', 'performers', 'names', 'by', 'at', 'status'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.status == 'queued' && request.resource.data.at == request.time
+        && request.resource.data.song is string && request.resource.data.song.size() <= 200
+        && request.resource.data.artist is string && request.resource.data.artist.size() <= 200
+        && request.resource.data.names is list && request.resource.data.names.size() <= 4
+        && okPerformers(eid, request.resource.data.performers));
+      allow update: if isClubOrganizer();
+      allow delete: if isClubOrganizer() || (request.auth != null && resource.data.by == request.auth.uid && resource.data.status == 'queued');
     }
     // checkinTokens/{code} { eid, eventName, createdAt, createdBy, expiresAt, usedBy, usedAt?, usedName? }: the desk's
     // one-time QR codes. Anyone signed in can open a code they have (the id is 22 random letters); a guest marks it used
