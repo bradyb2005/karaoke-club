@@ -287,7 +287,7 @@ export function accounts(c) {
         <p class="muted">${esc(member.email)} · ${esc(member.phone)}${member.instagram ? ` · @${esc(member.instagram)}` : ''}</p>
         <button class="btn sm" data-p="edit">Edit details</button></div></div>
       <section class="panel"><h2>Events you've been to (${attended.length + pastList.length})</h2>
-        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date))}</span></li>`).join('')}
+        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date) || day(a.at))}</span></li>`).join('')}
           ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
         ${attended.length + pastList.length ? '' : '<p class="muted">None yet. Check in at the door at your next Karaoke Club event.</p>'}
         <p class="muted" style="font-size:14px">Songs you sing and prizes you win at club nights will show here too.</p></section>
@@ -508,7 +508,7 @@ export function accounts(c) {
         <dt>Event emails</dt><dd>${m.promo ? 'Yes, they want emails about future events' : 'No'}</dd>
         <dt>Terms accepted</dt><dd>${m.terms ? `Version of ${esc(L.fmtDate(m.terms))}${m.terms === L.TERMS_VERSION ? '' : ' (not the current terms: they\'ll accept again next time)'}` : '—'}</dd></dl></section>
       <section class="panel"><h2>Events they've been to (${attended.length + pastList.length})</h2>
-        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date))}</span></li>`).join('')}
+        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date) || day(a.at))}</span></li>`).join('')}
           ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
         ${attended.length + pastList.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
     main.querySelector('[data-mem="delete"]')?.addEventListener('click', async (e) => {
