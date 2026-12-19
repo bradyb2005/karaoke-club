@@ -384,10 +384,15 @@ export function accounts(c) {
   }
 
   // The form to add someone, or to change the details of someone added who hasn't signed in yet (i: their invite)
+  let invitePhoto = '';
   function inviteForm(i) {
     const v = (k) => esc(i?.[k] || '');
+    invitePhoto = i?.photo || '';
     return `<form class="panel mem-add" id="memAdd" hidden novalidate>
         <h2>${i ? 'Edit their details' : 'Add a member'}</h2>
+        <div class="photo-row"><span id="memAddPhoto">${avatar({ ...(i || { first: '?' }), photo: invitePhoto }, 'avatar big')}</span>
+          <div class="row"><button type="button" class="btn sm" data-mem="photo">${invitePhoto ? 'Change photo' : 'Add a photo'}</button><button type="button" class="linkish" data-mem="nophoto"${invitePhoto ? '' : ' hidden'}>Remove photo</button>
+          <small class="muted">Optional. Used in place of their Google picture when they sign in; they can change it.</small></div></div>
         ${i ? '' : '<p class="muted" style="margin-top:0">They\'ll show here as "Hasn\'t signed in yet". The first time they sign in with this Google email, their profile is already filled in: they just accept the terms and privacy policy.</p>'}
         <div class="grid2">
           <label class="f">First name<input type="text" name="first" maxlength="40" value="${v('first')}" required></label>
@@ -402,11 +407,32 @@ export function accounts(c) {
   }
   function wireInviteForm(i, members, done) {
     const formEl = $('memAdd');
-    formEl.addEventListener('click', (e) => { if (e.target.closest('[data-mem="cancel"]')) { formEl.reset(); formEl.hidden = true; } });
+    const drawPhoto = () => {
+      $('memAddPhoto').innerHTML = avatar({ first: formEl.first.value || '?', last: formEl.last.value, photo: invitePhoto }, 'avatar big');
+      formEl.querySelector('[data-mem="photo"]').textContent = invitePhoto ? 'Change photo' : 'Add a photo';
+      formEl.querySelector('[data-mem="nophoto"]').hidden = !invitePhoto;
+    };
+    formEl.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-mem]')?.dataset.mem;
+      if (act === 'cancel') { formEl.reset(); invitePhoto = i?.photo || ''; drawPhoto(); formEl.hidden = true; }
+      if (act === 'nophoto') { invitePhoto = ''; drawPhoto(); }
+      if (act === 'photo') {
+        const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            const url = await cropImage(file, { title: 'Their photo', size: 480, maxLen: L.MEMBER_PHOTO_MAX });
+            if (url) { invitePhoto = url; drawPhoto(); }
+          } catch { $('memAddMsg').textContent = "Couldn't open that photo. Try a JPEG or PNG."; }
+        };
+        input.click();
+      }
+    });
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault();
       const out = $('memAddMsg');
-      const { data, errors } = L.cleanInvite({ first: formEl.first.value, last: formEl.last.value, email: formEl.email.value, phone: formEl.phone.value, instagram: formEl.instagram.value });
+      const { data, errors } = L.cleanInvite({ first: formEl.first.value, last: formEl.last.value, email: formEl.email.value, phone: formEl.phone.value, instagram: formEl.instagram.value, photo: invitePhoto });
       const moved = i && data.email !== i.email;
       if (!errors.length && (!i || moved)) {
         if ((members || []).some((m) => m.email === data.email)) errors.push(`${data.email} already has a profile.`);
@@ -489,7 +515,8 @@ export function accounts(c) {
   async function inviteFor(email) {
     try { const d = await fs.getDoc(fs.doc(db, 'invitedMembers', email)); return d.exists() ? d.data() : null; } catch { return null; }
   }
-  const fromInvite = (i) => (i ? { first: i.first, last: i.last, phone: i.phone, instagram: i.instagram } : {});
+  // Their photo, if the organizer added one, comes in place of their Google picture (they can still change it)
+  const fromInvite = (i) => (i ? { first: i.first, last: i.last, phone: i.phone, instagram: i.instagram, ...(i.photo ? { photo: i.photo } : {}) } : {});
   const doneInvite = (email) => fs.deleteDoc(fs.doc(db, 'invitedMembers', email)).catch(() => {});
 
   return { showCheckin, showJoin, showProfile, importVoice, showMembers, showMember };

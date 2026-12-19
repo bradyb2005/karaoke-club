@@ -181,13 +181,14 @@ export function cleanMember(m = {}) {
 // Someone an organizer adds before they've signed in (invitedMembers/{email}): their details, and what's wrong
 export function cleanInvite(m = {}) {
   const { data: d } = cleanMember({ ...m, terms: true });
-  const data = { first: d.first, last: d.last, email: d.email, phone: d.phone, instagram: d.instagram, nameKey: d.nameKey };
+  const data = { first: d.first, last: d.last, email: d.email, phone: d.phone, instagram: d.instagram, photo: d.photo, nameKey: d.nameKey };
   const errors = [];
   if (!data.first) errors.push('Add their first name.');
   if (!data.last) errors.push('Add their last name.');
   if (!validEmail(data.email)) errors.push('Add the Google email they sign in with.');
   if (!data.phone) errors.push('Add their phone number (10 digits).');
   if (data.instagram && !IG.test(data.instagram)) errors.push("That Instagram username doesn't look right.");
+  if (m.photo && !data.photo) errors.push("That photo couldn't be used. Try another.");
   return { data, errors };
 }
 // All members' order. by: 'active' (last active), 'name' or 'created' (account created; for someone added who hasn't
