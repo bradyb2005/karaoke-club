@@ -37,7 +37,7 @@ btn?.addEventListener('click', () => { if (admin) pencil.hidden = false; });
 pencil?.addEventListener('click', () => { if (admin) edit(); });
 
 function edit() {
-  let list = shown().map((l) => ({ ...l }));
+  let list = shown().map((l) => ({ ...l })), cropping = false;
   const d = document.createElement('dialog');
   d.className = 'club-ask hero-ed';
   document.body.append(d);
@@ -70,10 +70,16 @@ function edit() {
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
+        // An open dialog always draws above the page, so step aside while the crop window is up, then come back
+        cropping = true;
+        d.close();
         try {
           const src = await cropImage(file, { title: 'Logo image', size: 600, maxLen: HERO_SRC_MAX });
-          if (src) { list.push({ src, alt: '' }); draw(); }
+          if (src) list.push({ src, alt: '' });
+          draw();
         } catch { draw("Couldn't open that image. Try a JPEG or PNG."); }
+        cropping = false;
+        d.showModal();
       };
       input.click();
     }
@@ -100,7 +106,7 @@ function edit() {
       }
     }
   });
-  d.addEventListener('close', () => d.remove());
+  d.addEventListener('close', () => { if (!cropping) d.remove(); });
   draw();
   d.showModal();
 }
