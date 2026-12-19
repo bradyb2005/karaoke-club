@@ -1,4 +1,5 @@
-// Privacy policy: the club's editors (Brady's account and karaokeclubsuo@gmail.com) sign in and edit this page in place.
+// Privacy policy, Terms of Service and Contact: the club's editors (Brady's account and karaokeclubsuo@gmail.com) sign in
+// with the Edit link in the footer and edit the page in place.
 // Save commits the page straight to the karaoke-club repo on GitHub, so every change is in git history and the
 // live site updates a minute or so later (GitHub Pages). The GitHub access token is pasted in once and kept in
 // Firestore at site/github, which only the editors can read (misc/firestore.rules).
@@ -6,7 +7,10 @@ import { firebaseConfig, OWNER_UID } from '../the-voice/firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const CLUB_EMAIL = 'karaokeclubsuo@gmail.com';
-const REPO = 'bradyb2005/karaoke-club', FILE = 'privacy/index.html', BRANCH = 'main';
+// The page's file in the repo, from its address: /terms/ → terms/index.html
+const PAGE = (location.pathname.match(/^\/(privacy|terms|contact)\//) || [, 'privacy'])[1];
+const NAME = { privacy: 'Privacy', terms: 'Terms', contact: 'Contact' }[PAGE];
+const REPO = 'bradyb2005/karaoke-club', FILE = `${PAGE}/index.html`, BRANCH = 'main';
 const main = document.querySelector('main');
 const bar = document.getElementById('edBar');
 let app, fs, db, authApi, auth, editing = false, before = '';
@@ -35,8 +39,8 @@ async function loadFirebase() {
   fs = f; db = f.getFirestore(app);
   authApi = au; auth = au.getAuth(app);
   au.onAuthStateChanged(auth, (u) => {
-    if (isEditor(u)) { localStorage.setItem('privacyEditor', '1'); renderBar(); return; }
-    localStorage.removeItem('privacyEditor');
+    if (isEditor(u)) { localStorage.setItem('pageEditor', '1'); renderBar(); return; }
+    localStorage.removeItem('pageEditor');
     stopEditing(); bar.hidden = true;
     if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
   });
@@ -129,7 +133,7 @@ async function save() {
     const next = `${src.slice(0, a + 6)}${body}${src.slice(z)}`;
     if (next === src) { renderBar('No changes to save.'); return; }
     const put = await call({ url: api, method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: `Privacy: edited on the site by ${auth.currentUser.email}`, content: b64(next), sha: file.sha, branch: BRANCH }) });
+      body: JSON.stringify({ message: `${NAME}: edited on the site by ${auth.currentUser.email}`, content: b64(next), sha: file.sha, branch: BRANCH }) });
     if (!put.ok) throw new Error(`GitHub said ${put.status} saving the page.`);
     renderBar('✓ Saved to GitHub. The live page updates in about a minute.');
   } catch (e) {
@@ -149,4 +153,4 @@ document.getElementById('edSignIn').addEventListener('click', signIn);
 // Ask before leaving with unsaved edits
 addEventListener('beforeunload', (e) => { if (editing) e.preventDefault(); });
 // An editor who signed in before gets their bar straight away
-if (localStorage.getItem('privacyEditor')) loadFirebase();
+if (localStorage.getItem('pageEditor') || localStorage.getItem('privacyEditor')) loadFirebase();

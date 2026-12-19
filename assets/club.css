@@ -180,5 +180,16 @@ input[type=checkbox], input[type=radio] { accent-color: var(--orange); }
   border-top: 1px solid rgba(255, 255, 255, .16); margin-top: 56px; padding: 22px 0 36px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .site-foot p { margin: 0; }
 .site-foot .foot-links { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-.site-foot a, .site-foot .foot-links button { color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
-.site-foot a:hover, .site-foot .foot-links button:hover { color: var(--peach); }
+.site-foot a, .site-foot .foot-links button { color: var(--peach); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.site-foot a:hover, .site-foot .foot-links button:hover { color: var(--cream); text-decoration: underline; }
+
+/* Editing Privacy, Terms and Contact in place (club editors only, assets/page-edit.js) */
+.ed-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; opacity: .7; }
+.ed-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px);
+  padding: 10px 14px; border-radius: 14px; background: #1c2f86; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
+.ed-bar[hidden] { display: none; }
+.ed-bar button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-card); color: var(--cream); cursor: pointer; }
+.ed-bar button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+.ed-bar button:disabled { opacity: .5; cursor: default; }
+main[contenteditable="true"] { outline: 2px dashed var(--peach); outline-offset: 12px; border-radius: 6px; }

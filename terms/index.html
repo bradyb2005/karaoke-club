@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=5">
+<link rel="stylesheet" href="/assets/club.css?v=6">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
 <style>
   /* The privacy page's look */
@@ -52,15 +52,16 @@
   <!-- When these change, update the date here AND TERMS_VERSION in events/events-logic.js: members then accept them again -->
   <p class="updated">Last updated: December 17, 2026</p>
 
-  <p>These terms apply when you make a <b>Karaoke Club profile</b>, check in at a club event, request songs, vote, or upload anything through <code>karaokeclubsuo.ca</code>. The <b>SUO Karaoke Club</b> is a student-run club ratified by the Students' Union Okanagan (SUO). By making a profile you agree to these terms and to our <a href="../privacy/">privacy policy</a>.</p>
+  <p>These terms apply when you make a <b>Karaoke Club profile</b>, check in at a club event, request songs, vote, or upload anything through <a href="https://karaokeclubsuo.ca/"><code>karaokeclubsuo.ca</code></a>. The <b>SUO Karaoke Club</b> is a student-run club ratified by the <a href="https://www.suo.ca/">Students' Union Okanagan (SUO)</a>. By making a profile you agree to these terms and to our <a href="../privacy/">privacy policy</a>.</p>
 
   <section id="account" class="jump">
     <h2>Your profile</h2>
     <ul>
       <li>You sign in with your own Google account. One profile per person.</li>
       <li>Give your real name and a phone number that reaches you. The check-in desk uses your name to find you, and we may contact you about something at an event (like a prize).</li>
+      <li>Contact details you give us through the website stay with the club: only club executives can see them, and they're never saved to anyone's personal device. See our <a href="/privacy/">privacy policy</a>.</li>
       <li>Keep your profile to yourself. Don't check in, request songs or vote as someone else.</li>
-      <li>You can update your details any time on <a href="../profile/">your profile</a>, and ask us to delete it (see <a href="#contact">Contact</a>).</li>
+      <li>You can update your details any time on <a href="../profile/">your profile</a>, and <a href="/contact/">contact us</a> to delete it.</li>
     </ul>
   </section>
 
@@ -77,7 +78,7 @@
     <h2>At our events</h2>
     <ul>
       <li>Be kind. Cheer people on. No harassment, hate speech, or making anyone feel unsafe or unwelcome.</li>
-      <li>Follow the venue's rules, the SUO's policies and our hosts' directions.</li>
+      <li>Follow the venue's rules, <a href="https://www.suo.ca/">the SUO's</a> policies and our hosts' directions.</li>
       <li>Our hosts can refuse a song request, skip or stop a song, remove a vote, or ask someone to leave if these terms aren't followed.</li>
     </ul>
   </section>
@@ -85,7 +86,7 @@
   <section id="songs" class="jump">
     <h2>Song requests and performances</h2>
     <ul>
-      <li>Songs come from KaraFun. If a song isn't available there, use our custom karaoke request form and try it at a later event.</li>
+      <li>Songs come from KaraFun. If a song isn't available there, use our <a href="https://docs.google.com/forms/d/e/1FAIpQLSfNx6Iey9J3-B__FzZ6ZHE-TPu_eW8oH0pbSeYwyVjs4jBxHw/viewform?usp=dialog">custom karaoke request form</a> and try it at a later event.</li>
       <li>The hosts set the order of the queue, and it can change during the night. A request isn't a promise that the song will be played.</li>
       <li>Each song can only be sung once per event.</li>
     </ul>
@@ -105,7 +106,7 @@
     <ul>
       <li>Only upload photos of yourself (for example your profile photo or a best-dressed photo), that you took or have the right to share.</li>
       <li>Nothing explicit, hateful, or unlawful.</li>
-      <li>You keep ownership of your photos. You let the club show them at the event (on the venue screen and on guests' phones) and, for best-dressed finalists and winners, on the club's Instagram. Ask us any time to take one down.</li>
+      <li>You keep ownership of your photos. You let the club show them at the event (on the venue screen and on guests' phones) and, for best-dressed finalists and winners, on the club's Instagram. <a href="/contact/">Ask us</a> any time to take one down.</li>
     </ul>
   </section>
 
@@ -116,7 +117,7 @@
 
   <section id="ending" class="jump">
     <h2>Ending a profile</h2>
-    <p>You can ask us to delete your profile at any time. We may suspend or remove a profile that breaks these terms.</p>
+    <p>You can <a href="/contact/">ask us</a> to delete your profile at any time. We may suspend or remove a profile that breaks these terms.</p>
   </section>
 
   <section id="service" class="jump">
@@ -136,9 +137,11 @@
   </main>
   <footer class="site-foot">
     <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
-    <p class="foot-links"><a href="../terms/">Terms of Service</a><a href="../privacy/">Privacy Policy</a><a href="../contact/">Contact</a></p>
+    <p class="foot-links"><a href="../terms/">Terms of Service</a><a href="../privacy/">Privacy Policy</a><a href="../contact/">Contact</a><button type="button" class="ed-link" id="edSignIn">Edit</button></p>
   </footer>
 </div>
+<div class="ed-bar" id="edBar" hidden></div>
+<script type="module" src="/assets/page-edit.js?v=1"></script>
 <script src="/assets/dots.js?v=1"></script>
 <script src="/assets/totop.js?v=1" defer></script>
 </body>

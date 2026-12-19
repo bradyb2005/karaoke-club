@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=5">
+<link rel="stylesheet" href="/assets/club.css?v=6">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
 <style>
   body { line-height: 1.65; }
@@ -25,7 +25,7 @@
   .updated { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
   .toc { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
   .toc a { display: inline-block; padding: 7px 14px; border-radius: 10px; background: var(--blue-card); border: 1px solid var(--line);
-    color: var(--cream); text-decoration: none; font-weight: 700; font-size: 14px; }
+    color: var(--peach); text-decoration: none; font-weight: 700; font-size: 14px; }
   .toc a:hover { border-color: var(--peach); }
   h2 { font-size: 24px; margin: 44px 0 6px; color: var(--text); font-weight: 800; }
   h3 { font-size: 18px; margin: 26px 0 6px; color: var(--peach); }
@@ -35,7 +35,7 @@
   li { margin: 4px 0; }
   a { color: var(--peach); }
   .part { border-top: 2px solid var(--orange); margin-top: 48px; }
-  /* Every section has an id (privacy/#voice, #contact, …). When linked to, it lands lower on the screen and is highlighted. */
+  /* Every section has an id (privacy/#voice, #services, …). When linked to, it lands lower on the screen and is highlighted. */
   .jump { scroll-margin-top: 25vh; border-radius: 14px; }
   /* The box grows outward by exactly its border + padding, so the text inside stays where it was */
   .jump:target { --pad: 20px; background: var(--blue-card); border: 1px solid var(--line); border-left: 4px solid var(--orange);
@@ -46,8 +46,8 @@
   @media (max-width: 600px) { .jump:target { --pad: 12px; } }
   /* The Voice UBCO part: full width; the colour shifts from the blue to The Voice's black and red over the first and last stretch */
   body { overflow-x: clip; }
-  .voice-zone { --fade: 240px; --vz-bg: #07050a; --page-color: #b0001f; position: relative; isolation: isolate;
-    margin: 0 calc(50% - 50vw); padding: calc(var(--fade) - 40px) calc(50vw - 50%) calc(var(--fade) - 20px);
+  .voice-zone { --fade: 150px; --vz-bg: #07050a; --page-color: #b0001f; position: relative; isolation: isolate;
+    margin: 24px calc(50% - 50vw) 0; padding: calc(var(--fade) - 30px) calc(50vw - 50%) calc(var(--fade) - 30px);
     background: linear-gradient(var(--blue), var(--vz-bg) var(--fade), var(--vz-bg) calc(100% - var(--fade)), var(--blue)); }
   /* The Voice page's red glow and neon streaks, held on screen while you scroll through, faded in and out with the colour */
   .vz-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -67,16 +67,6 @@
   .vz-logo img { display: block; width: min(560px, 100%); height: auto; }
   .voice-zone #voice { scroll-margin-top: 20px; } /* the Privacy link on The Voice lands with its logo at the top */
   .voice-zone .jump:target { background: none; border: 0; padding: 0; margin: 0; animation: none; } /* no highlight box here */
-  /* Editing (club editors only) */
-  .ed-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; opacity: .7; }
-  .ed-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px);
-    padding: 10px 14px; border-radius: 14px; background: #1c2f86; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
-  .ed-bar[hidden] { display: none; }
-  .ed-bar button { font: inherit; font-weight: 700; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--blue-card); color: var(--cream); cursor: pointer; }
-  .ed-bar button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
-  .ed-bar button:disabled { opacity: .5; cursor: default; }
-  main[contenteditable="true"] { outline: 2px dashed var(--peach); outline-offset: 12px; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -108,18 +98,18 @@
     <li><a href="#voice">The Voice UBCO</a></li>
     <li><a href="#services">Services we use</a></li>
     <li><a href="#age">Who this is for</a></li>
-    <li><a href="#contact">Contact</a></li>
+    <li><a href="/contact/">Contact</a></li>
   </ul>
 
-  <p>This policy explains how the <b>SUO Karaoke Club</b>&nbsp;collects, uses, and protects your information across our website (<code>karaokeclubsuo.ca</code>), at our events, and on sign-up and voting pages.</p>
+  <p>This policy explains how the <b>SUO Karaoke Club</b>&nbsp;collects, uses, and protects your information across our website (<a href="https://karaokeclubsuo.ca/"><code>karaokeclubsuo.ca</code></a>), at our events, and on sign-up and voting pages.</p>
 
-  <p>We are a student-led, non-profit club ratified by the <b>Students' Union Okanagan (SUO)</b>—an independent non-profit society operating separately from the University of British Columbia Okanagan (UBCO). We are not a commercial business. This website does not generate revenue, process direct payments, run advertisements, or use analytics trackers. We collect only the minimum information needed to run club activities and never sell or rent your data.</p>
+  <p>We are a student-led, non-profit club ratified by the <a href="https://www.suo.ca/"><b>Students' Union Okanagan (SUO)</b></a>—an independent non-profit society operating separately from the University of British Columbia Okanagan (UBCO). We are not a commercial business. This website does not generate revenue, process direct payments, run advertisements, or use analytics trackers. We collect only the minimum information needed to run club activities and never sell or rent your data.</p>
 
   <div class="part"></div>
   <section id="general" class="jump">
     <h2>The club &amp; this website</h2>
-    <p>Browsing <code>karaokeclubsuo.ca</code> requires no account, sets no tracking cookies, and runs no analytics. Visiting the home page stores nothing about you on our servers.</p>
-    <p>The home page's <b>Our Team</b> section shows the name, role and photo of each club executive, with their permission. If you're on the team and want your photo or details changed or removed, contact us and we'll update it.</p>
+    <p>Browsing <a href="https://karaokeclubsuo.ca/"><code>karaokeclubsuo.ca</code></a> requires no account, sets no tracking cookies, and runs no analytics. Visiting the home page stores nothing about you on our servers.</p>
+    <p>The home page's <a href="/#team"><b>Our Team</b></a> section shows the name, role and photo of each club executive, with their permission. If you're on the team and want your photo or details changed or removed, <a href="/contact/">contact us</a> and we'll update it.</p>
   </section>
 
   <section id="hosting" class="jump">
@@ -129,17 +119,17 @@
 
   <section id="tickets" class="jump">
     <h3>Tickets and club communications</h3>
-    <p>We do not collect payments or financial details through this website. All club payments are processed through <b>Rubric</b>, the official platform provided by the SUO for ratified student associations.</p>
+    <p>We do not collect payments or financial details through this website. All club payments are processed through <a href="https://campus.hellorubric.com/"><b>Rubric</b></a>, the official platform provided by the SUO for ratified student associations.</p>
     <ul>
-      <li>Information you submit on Rubric is governed by Rubric's and the SUO's privacy policies.</li>
+      <li>Information you submit on Rubric is governed by <a href="https://hellorubric.com/terms/">Rubric's</a> and <a href="https://www.suo.ca/privacy-policy/">the SUO's</a> privacy policies.</li>
       <li>Our executive team can view the roster details Rubric shares with ratified clubs (such as your name, student status, and contact information) solely to verify SUO membership, manage event capacity, and send club updates via email or text through Rubric.</li>
-      <li>You can opt out of club communications at any time through Rubric or by contacting us.</li>
+      <li>You can opt out of club communications at any time through Rubric or by <a href="/contact/">contacting us</a>.</li>
     </ul>
   </section>
 
   <section id="photos" class="jump">
     <h3>Event photos and videos</h3>
-    <p>Our executive team occasionally captures photos and videos at events to share on our official Instagram (<a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a>) and SUO promotional channels. If you prefer not to be photographed or filmed, let any executive member know at the event. If you appear in a post and would like it removed or cropped, contact us (see <a href="#contact">Contact</a>) and we will take care of it promptly.</p>
+    <p>Our executive team occasionally captures photos and videos at events to share on our official Instagram (<a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a>) and SUO promotional channels. If you prefer not to be photographed or filmed, let any executive member know at the event. If you appear in a post and would like it removed or cropped, <a href="/contact/">contact us</a> and we will take care of it promptly.</p>
   </section>
 
   <section id="accounts" class="jump">
@@ -151,9 +141,10 @@
       <li>A profile photo and your Instagram username (both optional)</li>
       <li>Whether you want emails about future events, and when you accepted our <a href="../terms/">terms of service</a></li>
     </ul>
-    <p>Each check-in saves the event, the time, and who checked you in. Your profile shows you the events you've been to and, later, the songs you've sung and prizes you've won. If you took part in The Voice UBCO, your results there (your song and place, or that you were in the audience) are added to your profile, matched by your Google email.</p>
+    <p>Each check-in saves the event, the time, and who checked you in. Your profile shows you the events you've been to and, later, the songs you've sung and prizes you've won.</p>
     <p><b>Who sees it:</b> only you and the club's organizers (executives the club gives admin access). The check-in desk is a device run by an organizer, where guests type their name and see matching first names, last initials and photos so they can pick themselves out. Your phone number and email are never shown publicly.</p>
-    <p><b>Emails:</b> we only use your email for club news if you ticked the box, and you can untick it on your profile. Profiles are kept so you can keep your history across events; ask us any time to delete yours (see <a href="#contact">Contact</a>).</p>
+    <p><b>Your contact details stay with the club:</b> contact information you share with us through the website never leaves the club and is never seen by anyone who isn't already a club executive. Club members never save the contact details you give us to their personal devices.</p>
+    <p><b>Emails:</b> we only use your email for club news if you ticked the box, and you can untick it on your profile. Profiles are kept so you can keep your history across events; <a href="/contact/">Contact us</a> at any time to delete yours.</p>
   </section>
 
   <section id="links" class="jump">
@@ -166,7 +157,7 @@
   <div class="vz-bg" aria-hidden="true"><div class="vz-spot"></div></div>
   <section id="voice" class="jump">
     <h2 class="vz-logo"><img src="/the-voice/img/voice-ubco-2027-logo-line.webp" alt="The Voice UBCO 2027"></h2>
-    <p><b>The Voice UBCO</b> is the singing competition hosted by the SUO Karaoke Club. Its pages (<code>karaokeclubsuo.ca/the-voice/</code>) allow contestants to register and allow judges and live audience members to vote during the event.</p>
+    <p><b>The Voice UBCO</b> is the singing competition hosted by the SUO Karaoke Club. Its pages (<a href="https://karaokeclubsuo.ca/the-voice/"><code>karaokeclubsuo.ca/the-voice/</code></a>) allow contestants to register and allow judges and live audience members to vote during the event.</p>
   </section>
 
   <section id="signin" class="jump">
@@ -212,7 +203,7 @@
   <section id="voice-storage" class="jump">
     <h3>Storage, security, and data retention</h3>
     <p>Competition data is stored in <b>Google Firebase</b> (Cloud Firestore for forms and votes; Cloud Storage for backing tracks), encrypted in transit via HTTPS and at rest. Database security rules ensure participants can only read their own records, while full event rosters are restricted to event hosts.</p>
-    <p><span>Show data, including check-ins, votes, comments, scores, registration forms, photos, and backing tracks, is kept after the event for the club's records and to help run future editions of The Voice UBCO. It is only ever visible to the club's event hosts.</span>&nbsp;Firebase Authentication retains a basic sign-in record until purged by our team. <b>You may request early deletion of your data at any time (see <a href="#contact">Contact</a>), and we will complete it within 30 days.</b></p>
+    <p><span>Show data, including check-ins, votes, comments, scores, registration forms, photos, and backing tracks, is kept after the event for the club's records and to help run future editions of The Voice UBCO. It is only ever visible to the club's event hosts.</span>&nbsp;Firebase Authentication retains a basic sign-in record until purged by our team. <b>You may request early deletion of your data at any time by <a href="/contact/">contacting us</a>, and we will complete it within 30 days.</b></p>
   </section>
 
   <section id="browser" class="jump">
@@ -223,14 +214,14 @@
 
   <section id="services" class="jump">
     <h2>Services we use</h2>
-    <p>To operate this site and The Voice UBCO pages without charging fees or running ads, we rely on the following third-party providers:</p>
+    <p>To operate this site without charging fees or running ads, we rely on the following third-party providers:</p>
     <ul>
       <li><b>GitHub Pages:</b> Hosts the static website (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>).</li>
       <li><b>Google Firebase:</b> Manages Google sign-in and stores competition data (<a href="https://firebase.google.com/support/privacy">Firebase Privacy &amp; Security</a>).</li>
       <li><b>Resend:</b> Delivers automated registration-update emails to singers (<a href="https://resend.com/legal/privacy-policy">Resend Privacy Policy</a>).</li>
       <li><b>Web3Forms:</b> Delivers registration-edit alerts to event hosts (<a href="https://web3forms.com/privacy">Web3Forms Privacy Policy</a>).</li>
       <li><b>MusicBrainz:</b> Provides public song and artist metadata during registration (<a href="https://metabrainz.org/privacy">MetaBrainz Privacy Policy</a>).</li>
-      <li><b>Rubric:</b> Handles ticketing, SMS texts, and mailing lists under its own privacy terms.</li>
+      <li><b>Rubric:</b> Handles ticketing, SMS texts, and mailing lists under its own privacy terms (<a href="https://hellorubric.com/terms/">Rubric Privacy Policy</a>).</li>
       <li><b>Google Maps and Google Fonts:</b> Event pages show a map of the venue and may use fonts from Google, which loads them from Google's servers (<a href="https://policies.google.com/privacy">Google Privacy Policy</a>).</li>
     </ul>
     <p>As with any standard internet connection, interacting with these services transmits your IP address to their servers. We do not sell, rent, or share your information with any other third parties.</p>
@@ -246,10 +237,6 @@
     <p>If we update our practices or add new features to the website, we will revise this page and update the "Last updated" date at the top.</p>
   </section>
 
-  <section id="contact" class="jump">
-    <h2>Contact</h2>
-    <p>If you have questions about this policy or would like your data deleted, please contact the <b>SUO Karaoke Club Executive Team</b> at <a href="mailto:karaokeclubsuo@gmail.com">karaokeclubsuo@gmail.com</a>, or message us on Instagram at <a href="https://www.instagram.com/karaokeclub_suo/">@karaokeclub_suo</a>.</p>
-  </section>
   </main>
 
   <footer class="site-foot">
@@ -266,7 +253,7 @@
     new IntersectionObserver(([e]) => { meta.content = e.isIntersecting ? '#07050a' : '#2747bf'; }, { rootMargin: '0px 0px -97% 0px' }).observe(zone);
   })();
 </script>
-<script type="module" src="edit.js?v=2"></script>
+<script type="module" src="/assets/page-edit.js?v=1"></script>
 <script>
   // Linked to a section (e.g. #voice): pictures above it finish loading after the browser has jumped there and push
   // it down the screen, so jump again once everything has loaded

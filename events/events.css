@@ -271,6 +271,6 @@ body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line
 .mem-row .avatar.none { font-size: 15px; }
 .mem-who { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .mem-who .muted { font-size: 14px; overflow-wrap: anywhere; }
-.mem-who a { color: inherit; }
+.mem-who a { color: var(--peach); }
 .mem-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; text-align: right; }
 @media (max-width: 560px) { .mem-row { flex-wrap: wrap; } .mem-tags { flex-direction: row; align-items: center; width: 100%; padding-left: 58px; } }
