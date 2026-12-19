@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=2">
+<link rel="stylesheet" href="/assets/club.css?v=3">
 <script>document.documentElement.classList.add('js');</script>
 <style>
   /* Colours from the club's Canva designs (roll-up banner, hiring posts) */
@@ -229,28 +229,6 @@
   @keyframes drift-two { from { transform: translate(0, 0) scale(1); } to { transform: translate(14vw, -12vh) scale(1.2); } }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  footer {
-    border-top: 1px solid var(--line);
-    padding: 24px 0 40px;
-    color: var(--muted);
-    font-size: 13px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 24px 48px;
-  }
-  footer .copy { margin: 0; max-width: 38ch; line-height: 1.6; }
-  footer .signin-note { margin: 0; font-size: 13px; line-height: 1.6; max-width: 56ch; }
-  footer a { color: var(--peach); white-space: nowrap; }
-
-  @media (max-width: 760px) {
-    footer { flex-direction: column; }
-  }
-
-  @media (max-width: 760px) {
-    footer { flex-direction: column; }
-    footer .signin-note { text-align: left; }
-  }
   @media (max-width: 680px) {
     .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 30px; padding: 36px 0 80px; }
     .lede { margin-left: auto; margin-right: auto; }
@@ -362,11 +340,9 @@
     </details>
   </section>
 
-  <footer>
-    <div class="copy-wrap">
-      <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
-    </div>
-    <p class="signin-note">Our website lets you sign in with Google. It only uses your name, email address and profile picture to check what you're allowed to do, like voting on the night or filling in a singer's sign-up form. See the <a href="privacy/">Privacy Policy</a>.</p>
+  <footer class="site-foot">
+    <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
+    <p class="foot-links"><a href="terms/">Terms of Service</a><a href="privacy/">Privacy Policy</a><a href="contact/">Contact</a></p>
   </footer>
 </div>
 <script>

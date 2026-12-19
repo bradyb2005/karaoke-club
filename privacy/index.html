@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=2">
+<link rel="stylesheet" href="/assets/club.css?v=3">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
 <style>
   body { line-height: 1.65; }
@@ -71,8 +71,6 @@
   .vz-logo img { display: block; width: min(560px, 100%); height: auto; }
   .voice-zone #voice { scroll-margin-top: 20px; } /* the Privacy link on The Voice lands with its logo at the top */
   .voice-zone .jump:target { background: none; border: 0; padding: 0; margin: 0; animation: none; } /* no highlight box here */
-  footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
-  footer a { color: inherit; }
   /* Editing (club editors only) */
   .ed-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; opacity: .7; }
   .ed-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
@@ -243,7 +241,10 @@
   </section>
   </main>
 
-  <footer>© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO) · <a href="../">Home</a> · <button type="button" class="ed-link" id="edSignIn">Edit</button></footer>
+  <footer class="site-foot">
+    <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
+    <p class="foot-links"><a href="../terms/">Terms of Service</a><a href="../privacy/">Privacy Policy</a><a href="../contact/">Contact</a><button type="button" class="ed-link" id="edSignIn">Edit</button></p>
+  </footer>
 </div>
 <div class="ed-bar" id="edBar" hidden></div>
 <script>

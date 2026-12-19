@@ -16,7 +16,7 @@ test('the-voice: scripts, styles and imports exist', () => {
   for (const r of [...allAssets, ...imports]) assert.ok(existsSync(new URL(r, dir)), `the-voice/${r} is missing`);
 });
 
-for (const page of ['index.html', 'privacy/index.html']) {
+for (const page of ['index.html', 'privacy/index.html', 'terms/index.html', 'contact/index.html']) {
   test(`${page}: local scripts, styles and images exist`, () => {
     const html = readFileSync(new URL(page, repo), 'utf8');
     const base = new URL(page, repo);
