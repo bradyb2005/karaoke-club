@@ -11,13 +11,26 @@ import { toast } from './ui.js?v=1';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meSlot = $('meSlot'), links = $('navLinks'), burger = $('navBurger');
+const head = document.querySelector('.site-head'), nav = head.querySelector('nav');
+
+// The logo never shrinks: when the full header (logo, links, photo) doesn't fit the window, switch to the phone style
+// (.compact: the links move into the ☰ menu). Measured with the full header, then switched back if it overflows.
+function fit() {
+  const was = head.classList.contains('compact');
+  head.classList.remove('compact');
+  const tooWide = nav.scrollWidth > nav.clientWidth + 1;
+  head.classList.toggle('compact', tooWide);
+  if (was && !tooWide) openLinks(false);
+}
+new ResizeObserver(fit).observe(head);
+document.fonts?.ready.then(fit);
 
 let fs, db, authApi, auth, user = null, memberPhoto = '', isAdmin = false;
 const isOwner = () => !!user && user.uid === OWNER_UID;
 const isOrganizer = () => isOwner() || isAdmin;
 
 function drawMe() {
-  if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
+  if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; fit(); return; }
   const photo = bigPhoto(memberPhoto || user.photoURL || '', 192);
   meSlot.innerHTML = `<button class="me" type="button" data-o="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" title="${esc(user.email)}" aria-label="Your account">${photo
     ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</button>
@@ -27,6 +40,7 @@ function drawMe() {
       ${isOrganizer() ? '<a role="menuitem" href="/events/#members">All members</a>' : ''}
       <button role="menuitem" type="button" data-o="out">Sign Out</button>
     </div>`;
+  fit();
 }
 
 // Only one of the two menus is open at a time
