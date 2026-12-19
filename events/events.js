@@ -14,7 +14,7 @@ import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const main = $('app'), who = $('who'), dlg = $('fontDialog');
+const main = $('app'), dlg = $('fontDialog');
 const params = new URLSearchParams(location.search);
 if (params.has('me')) location.replace('/profile/'); // the profile's old address
 const publicId = params.get('e'), joinCode = params.get('join'), meView = document.body.dataset.view === 'me';
@@ -49,11 +49,7 @@ const loadGoogleFonts = () => (googleFonts ||= fetch('google-fonts.json').then((
 const CAT = { s: 'Sans serif', r: 'Serif', d: 'Display', h: 'Handwriting', m: 'Monospace' };
 
 // ---------------------------------------------------------------- sign in
-function drawWho() {
-  who.innerHTML = user
-    ? `${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''} · <a href="#" data-a="signout">Sign out</a>`
-    : publicId || joinCode || meView ? '' : '<a href="#" data-a="signin">Organizer sign in</a>';
-}
+// Sign in, your photo and Sign out are in the club's header (assets/header.js); pages here only add their own Sign in buttons
 async function signIn() {
   try { await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider()); } catch (e) {
     if (!/popup-closed|cancelled-popup/.test(e.code || '')) toast(`Sign-in didn't work: ${e.code || e.message}`, 'bad');
@@ -82,7 +78,6 @@ async function init() {
       } catch { /* not an admin */ }
     }
     authKnown = true;
-    drawWho();
     route();
   });
 }

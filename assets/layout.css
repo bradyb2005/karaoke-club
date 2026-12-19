@@ -1,8 +1,8 @@
 /* Shared page width: every page uses the home page's width. The side padding keeps the text clear of the bubble strips
    down both edges (assets/dots.css): they sit 6px in from the window edge and are 64px wide, so on windows narrower
    than about 1460px the text moves in to stay right of them; on wider windows the usual 32px is already clear. */
-.wrap { --pad: max(32px, min(94px, calc(94px - (100vw - 1280px) / 2)));
+.wrap, .site-head { --pad: max(32px, min(94px, calc(94px - (100vw - 1280px) / 2)));
   max-width: 1280px; margin-left: auto; margin-right: auto; padding-left: var(--pad); padding-right: var(--pad); }
 @media (max-width: 680px) {
-  .wrap { --pad: 20px; }
+  .wrap, .site-head { --pad: 20px; }
 }

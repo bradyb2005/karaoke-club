@@ -1,14 +1,14 @@
-// "Our Team" on the home page, plus Sign in / your photo and its menu at the top right.
+// "Our Team" on the home page. Sign in and your photo's menu are in the header (assets/header.js).
 // Everyone sees the team (Firestore clubTeam/{id} { name, title, photo, order }); the site owner signs in and edits it
 // right on the page: photos, names, titles, add, remove, and drag to reorder. Each member can also have a private
 // Google email and a Host tickbox: ticked members are club admins (site/admins), who host every new event and see the
 // Launch event player button, but can't edit the team.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
-import { adminHosts, validEmail, bigPhoto } from '../events/events-logic.js?v=5';
+import { adminHosts, validEmail } from '../events/events-logic.js?v=5';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
 import { cropImage } from './crop.js?v=1';
-import { toast, ask } from './ui.js?v=1';
+import { ask } from './ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -236,65 +236,12 @@ const endDrag = async (e) => {
 grid.addEventListener('pointerup', endDrag);
 grid.addEventListener('pointercancel', endDrag);
 
-// ---- Your profile photo (or Sign in) at the top of the page: everyone can sign in to see their Karaoke Club profile
-const meSlot = document.getElementById('meSlot');
-let memberPhoto = '';
-function drawMe() {
-  if (!meSlot) return;
-  if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
-  const photo = bigPhoto(memberPhoto || user.photoURL || '', 192);
-  meSlot.innerHTML = `<button class="me" type="button" data-o="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" title="${esc(user.email)}" aria-label="Your account">${photo
-    ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</button>
-    <div class="me-menu" id="meMenu" role="menu" hidden>
-      <div class="who">${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''}</div>
-      <a role="menuitem" href="profile/">My Profile</a>
-      ${isOrganizer() ? '<a role="menuitem" href="events/#members">All members</a>' : ''}
-      <button role="menuitem" type="button" data-o="out">Sign Out</button>
-    </div>`;
-}
-function openMenu(open) {
-  const btn = meSlot?.querySelector('button.me'), menu = $('meMenu');
-  if (!btn || !menu) return;
-  menu.hidden = !open;
-  btn.setAttribute('aria-expanded', String(open));
-  if (open) menu.querySelector('[role="menuitem"]')?.focus();
-}
-meSlot?.addEventListener('click', async (e) => {
-  const o = e.target.closest('[data-o]')?.dataset.o;
-  if (o === 'in') signInFromTop();
-  else if (o === 'menu') openMenu($('meMenu')?.hidden);
-  else if (o === 'out') { openMenu(false); await startAuth(); authApi.signOut(auth); }
-});
-document.addEventListener('click', (e) => { if (!e.target.closest('#meSlot')) openMenu(false); });
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('meMenu')?.hidden !== false) return;
-  openMenu(false);
-  meSlot.querySelector('button.me')?.focus();
-});
-async function signInFromTop() {
-  try {
-    await startAuth();
-    const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
-    // No club profile yet: take them to make one (organizers stay here)
-    const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
-    if (!m || m.exists() || u.uid === OWNER_UID) return;
-    const hosts = await fs.getDoc(fs.doc(db, 'site', 'admins')).then((d) => d.data()?.hosts || []).catch(() => []);
-    if (!hosts.includes(String(u.email || '').toLowerCase())) location.href = 'profile/';
-  } catch (err) {
-    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
-  }
-}
-
 async function startAuth() {
   if (auth) return;
   await firebase();
   ({ authApi, auth } = await fbAuth());
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
-    memberPhoto = '';
-    if (u) { // their club profile's photo, if they made one
-      try { const m = await fs.getDoc(fs.doc(db, 'members', u.uid)); memberPhoto = m.exists() ? m.data().photo || '' : ''; } catch { /* no profile */ }
-    }
     if (!isOwner()) editing = false;
     admins = { members: {}, hosts: [] };
     isAdmin = false;
@@ -307,9 +254,8 @@ async function startAuth() {
     }
     const launch = document.getElementById('launchBtn');
     if (launch) launch.hidden = !isOrganizer();
-    drawMe(); // after the admin check, so the menu knows whether to show All members
     render();
   });
 }
 load();
-startAuth(); // to show your profile photo, or Sign in, at the top
+startAuth(); // whether you're the owner (edit the team) or an admin (the Launch event player button)

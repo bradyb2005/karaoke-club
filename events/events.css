@@ -5,10 +5,7 @@ body { padding-bottom: 60px; }
   background: radial-gradient(closest-side, rgba(255, 99, 9, .28), transparent); }
 .glow.two { inset: auto auto -25vh -25vw; width: 60vw; height: 60vh; background: radial-gradient(closest-side, rgba(255, 196, 149, .18), transparent); }
 
-nav.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand img { height: 40px; width: auto; display: block; }
-.who { font-size: 13px; color: var(--muted); text-align: right; }
-.who a { font-weight: 600; }
 
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -77,6 +74,8 @@ textarea { min-height: 110px; resize: vertical; }
 /* An event's public page: its own colours and fonts */
 .event-page { --ev-primary: var(--orange); --ev-secondary: var(--peach); --ev-accent: var(--maroon); --ev-bg: var(--blue); --ev-text: var(--text); }
 body.themed { background: var(--ev-bg); color: var(--ev-text); }
+body.themed .site-head .links a, body.themed .burger span { color: var(--ev-text); }
+body.themed .burger span { background: var(--ev-text); }
 body.themed .glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--ev-primary) 30%, transparent), transparent); }
 body.themed .glow.two { background: radial-gradient(closest-side, color-mix(in srgb, var(--ev-secondary) 20%, transparent), transparent); }
 .event-page .hero { display: grid; grid-template-columns: auto 1fr; gap: 40px; align-items: center; padding: 30px 0 40px; }
@@ -164,9 +163,13 @@ body.themed .glow.two { background: radial-gradient(closest-side, color-mix(in s
 /* The check-in desk fills exactly one screen (no scrolling), sized to the space under the logo (cqh = 1% of it).
    The welcome, the name box and the "I'm new" button sit together in the middle; name matches scroll inside their box. */
 body.desk-mode { height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: 0; }
-body.desk-mode .wrap { height: 100%; display: flex; flex-direction: column; }
-body.desk-mode nav.top { flex: none; position: static; padding-top: 10px; padding-bottom: 10px; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-body.desk-mode .brand img { height: 30px; }
+body.desk-mode { display: flex; flex-direction: column; }
+body.desk-mode .wrap { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+body.desk-mode .site-head { flex: none; width: 100%; }
+body.desk-mode .site-head nav { padding: 10px 0; }
+body.desk-mode .site-head .brand img { height: 30px; }
+/* Guests use the desk: no links, and no way into the organizer's account menu */
+body.desk-mode .site-head .links, body.desk-mode .site-head .nav-end { display: none; }
 body.desk-mode main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 10px; container-type: size; }
 body.desk-mode .desk { flex: 1; min-height: 0; width: 100%; max-width: 1100px; display: flex; flex-direction: column; align-items: center; }
 body.desk-mode .desk > * { flex: none; }

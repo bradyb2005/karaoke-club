@@ -39,11 +39,56 @@ h3 { font-size: 18px; line-height: 1.3; font-weight: 700; margin: 0; }
 .muted { color: var(--muted); }
 .bad { color: var(--bad); font-weight: 600; }
 
-/* The top bar stays at the top as you scroll, over a blurred strip of the blue */
-.wrap > nav { position: sticky; top: 0; z-index: 40; margin: calc(-1 * env(safe-area-inset-top)) calc(-1 * var(--pad, 32px)) 0;
-  padding: calc(12px + env(safe-area-inset-top)) var(--pad, 32px) 12px;
-  background: rgba(39, 71, 191, .82); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
-  border-bottom: 1px solid rgba(255, 255, 255, .07); }
+/* The header on every club page (assets/header.js): logo, links, Sign in or your photo. No background; it scrolls
+   away with the page. On phones the links fold into the ☰ button right of your photo. */
+.site-head nav { display: flex; align-items: center; gap: 16px; padding: 22px 0; }
+.site-head .brand { display: flex; align-items: center; min-width: 0; flex-shrink: 1; margin-right: auto; }
+.site-head .brand img { height: 36px; width: auto; max-width: 100%; object-fit: contain; object-position: left; display: block; }
+.site-head .links { display: flex; align-items: center; gap: 33px; }
+.site-head .links a { color: var(--muted); text-decoration: none; font-size: 20px; font-weight: 600; white-space: nowrap; }
+.site-head .links a:hover { color: var(--peach); }
+.site-head .nav-end { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.me-slot { position: relative; }
+.me-slot:empty { display: none; }
+.site-head button.me { display: block; width: 46px; height: 46px; border-radius: 50%; padding: 0; border: 3px solid var(--orange); overflow: hidden;
+  background: var(--blue-card); cursor: pointer; font: inherit; transition: transform .15s, border-color .15s; }
+.site-head button.me:hover, .site-head button.me[aria-expanded="true"] { transform: scale(1.06); border-color: var(--peach); }
+.site-head button.me img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.site-head button.me span { display: grid; place-items: center; width: 100%; height: 100%; font-weight: 800; font-size: 16px; color: var(--peach); }
+.site-head button.signin { font: inherit; font-weight: 700; font-size: 17px; padding: 9px 18px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  background: var(--peach); border: 0; color: var(--blue-deep); }
+.site-head button.signin:hover { background: var(--cream); }
+/* The menu under your photo, and the phone menu of links */
+.me-menu, .site-head .links.open { position: absolute; top: calc(100% + 10px); right: 0; z-index: 30; min-width: 210px; padding: 6px; border-radius: 14px;
+  background: var(--blue-card); border: 1px solid rgba(255, 255, 255, .14); box-shadow: var(--shadow-up); display: grid; gap: 2px;
+  animation: menu-pop .14s var(--ease); }
+.me-menu[hidden] { display: none; }
+.me-menu .who { padding: 8px 12px 10px; margin-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .12); font-size: 13px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.me-menu a, .me-menu button, .site-head .links.open a { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 9px; border: 0;
+  background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.me-menu a:hover, .me-menu button:hover, .me-menu :focus-visible, .site-head .links.open a:hover { background: rgba(255, 255, 255, .12); color: var(--text); }
+.burger { display: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer;
+  flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
+.burger span { display: block; width: 24px; height: 3px; border-radius: 2px; background: var(--text); transition: transform .2s var(--ease), opacity .2s; }
+.burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+.burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
+@keyframes menu-pop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .me-menu, .site-head .links.open { animation: none; } }
+@media (min-width: 681px) {
+  .site-head nav { padding: 33px 0; gap: 33px; }
+  .site-head .brand img { height: 48px; }
+}
+@media (max-width: 680px) {
+  .site-head nav { position: relative; gap: 12px; }
+  .site-head .links { display: none; }
+  .site-head .links.open { display: grid; }
+  .site-head .burger { display: flex; }
+  .site-head button.me { width: 36px; height: 36px; border-width: 2px; }
+  .site-head button.signin { font-size: 13px; padding: 6px 10px; }
+  .site-head .nav-end { gap: 6px; }
+}
 
 /* Buttons: flat solid colours like the posts; they lift a little on hover */
 .btn {

@@ -35,3 +35,17 @@ test("the home page's background bokeh dots and header logo all exist", () => {
   assert.ok(existsSync(new URL('img/kc-line.png', repo)), 'img/kc-line.png is missing');
   for (const n of list) assert.ok(existsSync(new URL(`img/${n}.png`, repo)), `img/${n}.png is missing`);
 });
+
+test('every club page has the exact same header, and The Voice keeps its own', () => {
+  const header = (page) => {
+    const html = readFileSync(new URL(page, repo), 'utf8');
+    const m = html.match(/<header class="site-head">[\s\S]*?<\/header>\n<script type="module" src="\/assets\/header\.js\?v=\d+"><\/script>/);
+    assert.ok(m, `${page} has no club header`);
+    return m[0];
+  };
+  const pages = ['index.html', 'events/index.html', 'profile/index.html', 'privacy/index.html', 'terms/index.html', 'contact/index.html'];
+  const home = header(pages[0]);
+  for (const p of pages.slice(1)) assert.equal(header(p), home, `${p}'s header differs from the home page's`);
+  for (const id of ['meSlot', 'navLinks', 'navBurger']) assert.ok(home.includes(`id="${id}"`), `the header is missing #${id}`);
+  assert.ok(!readFileSync(new URL('the-voice/index.html', repo), 'utf8').includes('site-head'));
+});

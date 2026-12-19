@@ -1,0 +1,98 @@
+// The club's header on every club page (home, events, profile, privacy, terms, contact): the logo, About / Our Team /
+// Events / Instagram, and Sign in or your photo with its menu (My Profile, All members for organizers, Sign Out).
+// On phones the links fold into the ☰ button to the right of your photo. The markup is the same on every page
+// (tests/pages.test.js checks it); this script only fills in the sign-in part and opens and closes the menus.
+import { OWNER_UID } from '../the-voice/firebase-config.js';
+import { fb, fbAuth } from './fb.js?v=2';
+import { bigPhoto } from '../events/events-logic.js?v=5';
+import { initials } from './team-logic.js?v=1';
+import { toast } from './ui.js?v=1';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const meSlot = $('meSlot'), links = $('navLinks'), burger = $('navBurger');
+
+let fs, db, authApi, auth, user = null, memberPhoto = '', isAdmin = false;
+const isOwner = () => !!user && user.uid === OWNER_UID;
+const isOrganizer = () => isOwner() || isAdmin;
+
+function drawMe() {
+  if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
+  const photo = bigPhoto(memberPhoto || user.photoURL || '', 192);
+  meSlot.innerHTML = `<button class="me" type="button" data-o="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" title="${esc(user.email)}" aria-label="Your account">${photo
+    ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</button>
+    <div class="me-menu" id="meMenu" role="menu" hidden>
+      <div class="who">${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''}</div>
+      <a role="menuitem" href="/profile/">My Profile</a>
+      ${isOrganizer() ? '<a role="menuitem" href="/events/#members">All members</a>' : ''}
+      <button role="menuitem" type="button" data-o="out">Sign Out</button>
+    </div>`;
+}
+
+// Only one of the two menus is open at a time
+function openMe(open) {
+  const btn = meSlot.querySelector('button.me'), menu = $('meMenu');
+  if (!btn || !menu) return;
+  if (open) openLinks(false);
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('[role="menuitem"]')?.focus();
+}
+function openLinks(open) {
+  if (open) openMe(false);
+  links.classList.toggle('open', open);
+  burger.setAttribute('aria-expanded', String(open));
+}
+
+async function startAuth() {
+  if (auth) return;
+  ({ fs, db } = await fb());
+  ({ authApi, auth } = await fbAuth());
+  authApi.onAuthStateChanged(auth, async (u) => {
+    user = u;
+    memberPhoto = '';
+    isAdmin = false;
+    if (u) {
+      const [m, a] = await Promise.all([ // their club profile's photo; whether they're a club admin (only admins can read it)
+        fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null),
+        isOwner() ? null : fs.getDoc(fs.doc(db, 'site', 'admins')).catch(() => null)]);
+      memberPhoto = m?.exists() ? m.data().photo || '' : '';
+      isAdmin = !!a?.exists() && (a.data().hosts || []).includes(String(u.email || '').toLowerCase());
+    }
+    drawMe();
+  });
+}
+
+async function signIn() {
+  try {
+    await startAuth();
+    const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
+    // On the home page, someone with no club profile yet goes to make one (organizers stay)
+    if (location.pathname !== '/' || u.uid === OWNER_UID) return;
+    const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
+    if (!m || m.exists()) return;
+    const hosts = await fs.getDoc(fs.doc(db, 'site', 'admins')).then((d) => d.data()?.hosts || []).catch(() => []);
+    if (!hosts.includes(String(u.email || '').toLowerCase())) location.href = '/profile/';
+  } catch (err) {
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
+  }
+}
+
+meSlot.addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-o]')?.dataset.o;
+  if (o === 'in') signIn();
+  else if (o === 'menu') openMe($('meMenu')?.hidden);
+  else if (o === 'out') { openMe(false); await startAuth(); authApi.signOut(auth); }
+});
+burger.addEventListener('click', () => openLinks(!links.classList.contains('open')));
+links.addEventListener('click', (e) => { if (e.target.closest('a')) openLinks(false); });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#meSlot')) openMe(false);
+  if (!e.target.closest('#navLinks, #navBurger')) openLinks(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('meMenu')?.hidden === false) { openMe(false); meSlot.querySelector('button.me')?.focus(); }
+  if (links.classList.contains('open')) { openLinks(false); burger.focus(); }
+});
+startAuth();
