@@ -50,3 +50,20 @@ test('every club page has the exact same header, and The Voice keeps its own', (
   for (const id of ['meSlot', 'navLinks', 'navBurger']) assert.ok(home.includes(`id="${id}"`), `the header is missing #${id}`);
   assert.ok(!readFileSync(new URL('the-voice/index.html', repo), 'utf8').includes('site-head'));
 });
+
+test('the shared stylesheets have balanced braces (a stray rule breaks everything after it)', () => {
+  for (const f of ['assets/club.css', 'assets/layout.css', 'assets/dots.css', 'events/events.css']) {
+    const css = readFileSync(new URL(f, repo), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let depth = 0;
+    for (const ch of css) {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      assert.ok(depth >= 0, `${f} closes a brace it never opened`);
+    }
+    assert.equal(depth, 0, `${f} leaves a brace open`);
+    // A declaration sitting outside any rule (like "  .x { }" lines after a block closed early) shows as top-level "prop: value;"
+    let top = '', d = 0;
+    for (const ch of css) { if (ch === '{') d++; else if (ch === '}') d--; else if (d === 0) top += ch; }
+    assert.ok(!/^\s*[a-z-]+\s*:[^;{}]*;/m.test(top.replace(/@[^;{]+;/g, '')), `${f} has a declaration outside any rule`);
+  }
+});
