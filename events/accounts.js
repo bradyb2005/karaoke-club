@@ -4,7 +4,7 @@
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
 //   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
-import * as L from './events-logic.js?v=5';
+import * as L from './events-logic.js?v=6';
 import { cropImage } from '../assets/crop.js?v=1';
 import { ask, askText } from '../assets/ui.js?v=1';
 
@@ -230,7 +230,8 @@ export function accounts(c) {
       try { await finish(member, false); } catch (e) { main.innerHTML = `<p class="bad">Couldn't check you in: ${esc(e.code || e.message)}</p>`; }
       return;
     }
-    const pre = { ...fromGoogle(u), ...(member || {}), email: (u.email || '').toLowerCase() };
+    const invite = member ? null : await inviteFor((u.email || '').toLowerCase());
+    const pre = { ...fromGoogle(u), ...fromInvite(invite), ...(member || {}), email: (u.email || '').toLowerCase() };
     main.innerHTML = `<div class="narrow"><h1>${member ? 'Finish your profile' : 'Welcome!'}</h1>
       <p class="muted">${esc(t.eventName ? `Checking in to ${t.eventName}. ` : '')}This makes your Karaoke Club profile: next time you'll just type your name at the door.</p>
       ${memberForm(pre, 'Check me in')}</div>`;
@@ -240,7 +241,7 @@ export function accounts(c) {
       if (errors.length) { msg.textContent = errors.join(' '); return; }
       msg.textContent = '';
       e.submitter && (e.submitter.disabled = true);
-      try { await finish(data, !member); } catch (err) {
+      try { await finish(data, !member); if (invite) doneInvite(pre.email); } catch (err) {
         msg.textContent = /permission/.test(err.code || '') ? 'That code was just used or has expired. Ask the check-in desk for a new one.' : `Couldn't save: ${err.code || err.message}`;
         e.submitter && (e.submitter.disabled = false);
       }
@@ -265,17 +266,18 @@ export function accounts(c) {
       attended = as.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
       past = ps?.exists() ? ps.data().records || {} : {};
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load your profile: ${esc(e.code || e.message)}</p>`; return; }
-    const pre = member ? { ...member, email } : { ...fromGoogle(u), email };
+    const invite = member ? null : await inviteFor(email);
+    const pre = member ? { ...member, email } : { ...fromGoogle(u), ...fromInvite(invite), email };
     if (!member || editing || !L.memberComplete(member)) {
-      main.innerHTML = `<div class="narrow"><h1>${member ? 'Your details' : 'Make your profile'}</h1>
-        ${member ? '' : '<p class="muted">You don\'t have a Karaoke Club profile yet. Make one now, or at the check-in desk at your next event.</p>'}
+      main.innerHTML = `<div class="narrow"><h1>${member ? 'Your details' : invite ? 'Finish your profile' : 'Make your profile'}</h1>
+        ${member ? '' : invite ? '<p class="muted">The club already filled in your details. Check them, accept the terms of service and privacy policy, and save.</p>' : '<p class="muted">You don\'t have a Karaoke Club profile yet. Make one now, or at the check-in desk at your next event.</p>'}
         ${member && !L.memberComplete(member) ? '<p class="muted">Our terms of service changed, or a detail is missing. Check your details and accept the terms to continue.</p>' : ''}
         ${memberForm(pre, 'Save')}${member ? '<p><a href="#" data-p="cancel">Cancel</a></p>' : ''}</div>`;
       $('memberForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const { data, errors } = readForm(email), msg = $('mfMsg');
         if (errors.length) { msg.textContent = errors.join(' '); return; }
-        try { await fs.setDoc(fs.doc(db, 'members', u.uid), memberDoc(data, !member), { merge: true }); showProfile(); } catch (err) { msg.textContent = `Couldn't save: ${err.code || err.message}`; }
+        try { await fs.setDoc(fs.doc(db, 'members', u.uid), memberDoc(data, !member), { merge: true }); if (invite) await doneInvite(email); showProfile(); } catch (err) { msg.textContent = `Couldn't save: ${err.code || err.message}`; }
       });
       return;
     }
@@ -322,33 +324,88 @@ export function accounts(c) {
   }
 
   // ---------------------------------------------------------------- all members (organizers only)
-  async function showMembers() {
+  // Everyone with a profile, plus people an organizer added who haven't signed in yet (invitedMembers/{email})
+  async function showMembers(msg) {
     document.title = 'Members | SUO Karaoke Club';
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading members…</span></p>';
-    let list;
+    let list, invites;
     try {
-      const snap = await fs.getDocs(fs.collection(db, 'members'));
-      list = snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
-        .sort((a, b) => `${a.first} ${a.last}`.toLowerCase().localeCompare(`${b.first} ${b.last}`.toLowerCase()));
+      const [ms, is] = await Promise.all([fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] }))]);
+      list = ms.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      const have = new Set(list.map((m) => m.email));
+      invites = is.docs.map((d) => ({ email: d.id, ...d.data(), invited: true }));
+      // Someone who has since made their profile: their invite is done
+      invites.filter((i) => have.has(i.email)).forEach((i) => fs.deleteDoc(fs.doc(db, 'invitedMembers', i.email)).catch(() => {}));
+      invites = invites.filter((i) => !have.has(i.email));
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the members: ${esc(e.code || e.message)}</p>`; return; }
+    const all = [...list, ...invites].sort((a, b) => `${a.first} ${a.last}`.toLowerCase().localeCompare(`${b.first} ${b.last}`.toLowerCase()));
     const joined = (m) => (m.createdAt?.toDate ? L.fmtDate(m.createdAt.toDate().toISOString().slice(0, 10)) : '');
-    const row = (m) => `<li class="mem-row" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''}`.toLowerCase())}">
+    const row = (m) => `<li class="mem-row${m.invited ? ' invited' : ''}" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''}`.toLowerCase())}">
         ${avatar(m)}<div class="mem-who"><b>${esc(m.first)} ${esc(m.last)}</b>
           <span class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.phone ? ` · ${esc(m.phone)}` : ''}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</span></div>
-        <div class="mem-tags">${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}${joined(m) ? `<span class="muted">Joined ${esc(joined(m))}</span>` : ''}</div></li>`;
+        <div class="mem-tags">${m.invited
+          ? `<span class="tag soft">Hasn't signed in yet</span><button class="linkish" type="button" data-mem="uninvite" data-email="${esc(m.email)}">Remove</button>`
+          : `${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}${joined(m) ? `<span class="muted">Joined ${esc(joined(m))}</span>` : ''}`}</div></li>`;
     const promo = list.filter((m) => m.promo).length;
-    main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events. Only organizers see this page.</p></div>
-        <a class="btn" href="#">← Events</a></div>
+    main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events${invites.length ? ` · ${invites.length} added and waiting to sign in` : ''}. Only organizers see this page.</p></div>
+        <div class="row"><button class="btn primary" type="button" data-mem="add">＋ Add member</button><a class="btn" href="#">← Events</a></div></div>
+      ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
+      <form class="panel mem-add" id="memAdd" hidden novalidate>
+        <h2>Add a member</h2>
+        <p class="muted" style="margin-top:0">They'll show here as "Hasn't signed in yet". The first time they sign in with this Google email, their profile is already filled in: they just accept the terms and privacy policy.</p>
+        <div class="grid2">
+          <label class="f">First name<input type="text" name="first" maxlength="40" required></label>
+          <label class="f">Last name<input type="text" name="last" maxlength="40" required></label>
+          <label class="f">Google email <small>the one they'll sign in with</small><input type="email" name="email" maxlength="120" autocapitalize="none" spellcheck="false" required></label>
+          <label class="f">Phone number<input type="tel" name="phone" maxlength="20" inputmode="tel" placeholder="(250) 555-1234" required></label>
+          <label class="f">Instagram <small>optional</small><input type="text" name="instagram" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="@username"></label>
+        </div>
+        <p class="bad" id="memAddMsg" role="status"></p>
+        <div class="row"><button class="btn primary" type="submit">Add member</button><button class="btn ghost" type="button" data-mem="cancel">Cancel</button></div>
+      </form>
       <input id="memSearch" type="search" placeholder="Search by name, email, phone or Instagram" aria-label="Search members" style="width:100%;margin:6px 0 14px">
-      <ul class="mem-list">${list.map(row).join('') || '<li class="muted">No one has made a profile yet.</li>'}</ul>
+      <ul class="mem-list">${all.map(row).join('') || '<li class="muted">No one has made a profile yet.</li>'}</ul>
       <p class="muted" id="memNone" hidden>No one matches that.</p>`;
     $('memSearch').addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
       let shown = 0;
       main.querySelectorAll('.mem-row').forEach((li) => { li.hidden = !!q && !li.dataset.q.includes(q); if (!li.hidden) shown++; });
-      $('memNone').hidden = !list.length || shown > 0;
+      $('memNone').hidden = !all.length || shown > 0;
+    });
+    const formEl = $('memAdd');
+    main.querySelector('.head-row').addEventListener('click', (e) => {
+      if (e.target.closest('[data-mem="add"]')) { formEl.hidden = false; formEl.first.focus(); }
+    });
+    formEl.addEventListener('click', (e) => { if (e.target.closest('[data-mem="cancel"]')) { formEl.reset(); formEl.hidden = true; } });
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = $('memAddMsg');
+      const { data, errors } = L.cleanInvite({ first: formEl.first.value, last: formEl.last.value, email: formEl.email.value, phone: formEl.phone.value, instagram: formEl.instagram.value });
+      if (!errors.length && list.some((m) => m.email === data.email)) errors.push(`${data.email} already has a profile.`);
+      if (errors.length) { out.textContent = errors.join(' '); return; }
+      e.submitter && (e.submitter.disabled = true);
+      try {
+        await fs.setDoc(fs.doc(db, 'invitedMembers', data.email), { ...data, addedBy: c.user()?.email || '', addedAt: fs.serverTimestamp() });
+        showMembers({ text: `Added ${data.first} ${data.last}. Their profile is ready for them the first time they sign in with ${data.email}.` });
+      } catch (err) {
+        out.textContent = /permission/.test(err.code || '') ? "Couldn't save: the club's database rules need updating first (ask Brady)." : `Couldn't save: ${err.code || err.message}`;
+        e.submitter && (e.submitter.disabled = false);
+      }
+    });
+    main.querySelector('.mem-list').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-mem="uninvite"]');
+      if (!b) return;
+      if (!(await ask(`Remove ${b.dataset.email}? They can still make a profile themselves.`, { ok: 'Remove' }))) return;
+      try { await fs.deleteDoc(fs.doc(db, 'invitedMembers', b.dataset.email)); showMembers({ text: 'Removed.' }); } catch (err) { showMembers({ text: `Couldn't remove: ${err.code || err.message}`, bad: true }); }
     });
   }
+
+  // The details an organizer added for this person, if any (invitedMembers/{their email}); null if none
+  async function inviteFor(email) {
+    try { const d = await fs.getDoc(fs.doc(db, 'invitedMembers', email)); return d.exists() ? d.data() : null; } catch { return null; }
+  }
+  const fromInvite = (i) => (i ? { first: i.first, last: i.last, phone: i.phone, instagram: i.instagram } : {});
+  const doneInvite = (email) => fs.deleteDoc(fs.doc(db, 'invitedMembers', email)).catch(() => {});
 
   return { showCheckin, showJoin, showProfile, importVoice, showMembers };
 }

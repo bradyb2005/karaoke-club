@@ -29,7 +29,7 @@ body { padding-bottom: 60px; }
 .panel { padding: 20px 22px; }
 .panel > h2 { font-size: 20px; }
 .panel > p.hint { margin: -4px 0 14px; color: var(--muted); font-size: 14px; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; align-items: end; } /* boxes line up when one label has a note under it */
 label.f { display: grid; gap: 6px; font-weight: 600; font-size: 14px; color: var(--peach); }
 label.f small { font-weight: 500; color: var(--muted); }
 textarea { min-height: 110px; resize: vertical; }
@@ -274,3 +274,8 @@ body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line
 .mem-who a { color: var(--peach); }
 .mem-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; text-align: right; }
 @media (max-width: 560px) { .mem-row { flex-wrap: wrap; } .mem-tags { flex-direction: row; align-items: center; width: 100%; padding-left: 58px; } }
+
+/* The footer: not on the check-in desk (one screen, guests use it); in an event's own colours on its page */
+body.desk-mode .site-foot { display: none; }
+body.themed .site-foot { color: var(--ev-text); border-top-color: color-mix(in srgb, var(--ev-text) 20%, transparent); }
+body.themed .site-foot a { color: var(--ev-secondary); }

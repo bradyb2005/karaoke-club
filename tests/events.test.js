@@ -191,3 +191,14 @@ test('test mode is only for drafts', () => {
   assert.equal(L.cleanEvent({ ...base, testing: true, published: true }).data.testing, false);
   assert.equal(L.cleanEvent(base).data.testing, false);
 });
+
+test('adding a member before they sign in: their details are cleaned and checked, and the rules match', () => {
+  const { data, errors } = L.cleanInvite({ first: ' Sam ', last: 'Lee', email: 'Sam@Gmail.com ', phone: '250 555 1234', instagram: '@Sam.Sings' });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(data, { first: 'Sam', last: 'Lee', email: 'sam@gmail.com', phone: '(250) 555-1234', instagram: 'sam.sings', nameKey: data.nameKey });
+  assert.equal(L.cleanInvite({ first: 'Sam', last: 'Lee', email: 'nope', phone: '12' }).errors.length, 2);
+  const rule = RULES.slice(RULES.indexOf('match /invitedMembers/{email}'), RULES.indexOf('match /pastRecords'));
+  for (const k of Object.keys(data)) assert.ok(rule.includes(`'${k}'`), `the rules don't allow ${k}`);
+  assert.match(rule, /allow create, update: if isClubOrganizer\(\)/);
+  assert.match(rule, /allow delete: if isClubOrganizer\(\) \|\| \(signedInEmail\(\) && request\.auth\.token\.email\.lower\(\) == email\)/);
+});

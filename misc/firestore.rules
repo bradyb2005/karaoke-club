@@ -187,6 +187,21 @@ service cloud.firestore {
         && request.resource.data.usedBy == request.auth.uid
         && request.resource.data.usedName is string && request.resource.data.usedName.size() <= 50);
     }
+    // invitedMembers/{email} { first, last, email, phone, instagram, nameKey, addedBy, addedAt }: someone an organizer
+    // added (All members → Add member) before they've signed in. The first time they sign in with that Google email,
+    // their profile form is filled in from it: they accept the terms and save, and the invite is removed.
+    match /invitedMembers/{email} {
+      allow read: if (signedInEmail() && request.auth.token.email.lower() == email) || isClubOrganizer();
+      allow create, update: if isClubOrganizer() && email == email.lower()
+        && request.resource.data.keys().hasOnly(['first', 'last', 'email', 'phone', 'instagram', 'nameKey', 'addedBy', 'addedAt'])
+        && request.resource.data.email == email
+        && request.resource.data.first is string && request.resource.data.first.size() > 0 && request.resource.data.first.size() <= 40
+        && request.resource.data.last is string && request.resource.data.last.size() > 0 && request.resource.data.last.size() <= 40
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.instagram is string && request.resource.data.instagram.size() <= 30
+        && request.resource.data.nameKey is string && request.resource.data.nameKey.size() <= 90;
+      allow delete: if isClubOrganizer() || (signedInEmail() && request.auth.token.email.lower() == email);
+    }
     // pastRecords/{email} { records: { key: { event, date, role, song?, artist?, place? } } }: The Voice UBCO history
     // the owner imports after a show, shown on that person's profile
     match /pastRecords/{email} {
