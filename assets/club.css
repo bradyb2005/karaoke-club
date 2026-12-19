@@ -6,6 +6,7 @@
    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"> */
 :root {
+  --page-color: var(--blue); /* the back-to-top button's colour (assets/totop.js); themed parts set their own */
   --blue: #2747bf; --blue-card: #2f50c9; --blue-deep: #1d2f86; --line: rgba(255, 255, 255, .16);
   --orange: #fe5614; --orange-2: #ff6309; --peach: #ffc495; --launch: #ffc696; --cream: #fff1e4;
   --maroon: #640b11; --pink: #ffeced; --text: #ffffff; --muted: #dfe5ff; --bad: #ffb4a8; --good: #9ff0c4;

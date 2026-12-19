@@ -17,11 +17,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=4">
+<link rel="stylesheet" href="/assets/club.css?v=5">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
 <style>
   body { line-height: 1.65; }
-  .wrap { max-width: 860px; }
   h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.08; margin: 28px 0 6px; }
   .updated { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
   .toc { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
@@ -47,7 +46,7 @@
   @media (max-width: 600px) { .jump:target { --pad: 12px; } }
   /* The Voice UBCO part: full width; the colour shifts from the blue to The Voice's black and red over the first and last stretch */
   body { overflow-x: clip; }
-  .voice-zone { --fade: 240px; --vz-bg: #07050a; position: relative; isolation: isolate;
+  .voice-zone { --fade: 240px; --vz-bg: #07050a; --page-color: #b0001f; position: relative; isolation: isolate;
     margin: 0 calc(50% - 50vw); padding: calc(var(--fade) - 40px) calc(50vw - 50%) calc(var(--fade) - 20px);
     background: linear-gradient(var(--blue), var(--vz-bg) var(--fade), var(--vz-bg) calc(100% - var(--fade)), var(--blue)); }
   /* The Voice page's red glow and neon streaks, held on screen while you scroll through, faded in and out with the colour */
@@ -274,5 +273,6 @@
   addEventListener('load', () => { const el = location.hash && document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ block: 'start' }); });
 </script>
 <script src="/assets/dots.js?v=1"></script>
+<script src="/assets/totop.js?v=1" defer></script>
 </body>
 </html>

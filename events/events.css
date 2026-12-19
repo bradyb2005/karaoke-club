@@ -73,7 +73,7 @@ textarea { min-height: 110px; resize: vertical; }
 
 /* An event's public page: its own colours and fonts */
 .event-page { --ev-primary: var(--orange); --ev-secondary: var(--peach); --ev-accent: var(--maroon); --ev-bg: var(--blue); --ev-text: var(--text); }
-body.themed { background: var(--ev-bg); color: var(--ev-text); }
+body.themed { background: var(--ev-bg); color: var(--ev-text); --page-color: var(--ev-primary); }
 body.themed .site-head .links a, body.themed .burger span { color: var(--ev-text); }
 body.themed .burger span { background: var(--ev-text); }
 body.themed .glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--ev-primary) 30%, transparent), transparent); }
