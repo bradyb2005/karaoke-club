@@ -321,5 +321,34 @@ export function accounts(c) {
     return { text: `Imported ${emails.length} people from ${event} (${sang} singers, ${emails.length - sang} audience). It shows on their profile once they sign in.` };
   }
 
-  return { showCheckin, showJoin, showProfile, importVoice };
+  // ---------------------------------------------------------------- all members (organizers only)
+  async function showMembers() {
+    document.title = 'Members | SUO Karaoke Club';
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading members…</span></p>';
+    let list;
+    try {
+      const snap = await fs.getDocs(fs.collection(db, 'members'));
+      list = snap.docs.map((d) => ({ uid: d.id, ...d.data() }))
+        .sort((a, b) => `${a.first} ${a.last}`.toLowerCase().localeCompare(`${b.first} ${b.last}`.toLowerCase()));
+    } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the members: ${esc(e.code || e.message)}</p>`; return; }
+    const joined = (m) => (m.createdAt?.toDate ? L.fmtDate(m.createdAt.toDate().toISOString().slice(0, 10)) : '');
+    const row = (m) => `<li class="mem-row" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''}`.toLowerCase())}">
+        ${avatar(m)}<div class="mem-who"><b>${esc(m.first)} ${esc(m.last)}</b>
+          <span class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.phone ? ` · ${esc(m.phone)}` : ''}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</span></div>
+        <div class="mem-tags">${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}${joined(m) ? `<span class="muted">Joined ${esc(joined(m))}</span>` : ''}</div></li>`;
+    const promo = list.filter((m) => m.promo).length;
+    main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events. Only organizers see this page.</p></div>
+        <a class="btn" href="#">← Events</a></div>
+      <input id="memSearch" type="search" placeholder="Search by name, email, phone or Instagram" aria-label="Search members" style="width:100%;margin:6px 0 14px">
+      <ul class="mem-list">${list.map(row).join('') || '<li class="muted">No one has made a profile yet.</li>'}</ul>
+      <p class="muted" id="memNone" hidden>No one matches that.</p>`;
+    $('memSearch').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      main.querySelectorAll('.mem-row').forEach((li) => { li.hidden = !!q && !li.dataset.q.includes(q); if (!li.hidden) shown++; });
+      $('memNone').hidden = !list.length || shown > 0;
+    });
+  }
+
+  return { showCheckin, showJoin, showProfile, importVoice, showMembers };
 }

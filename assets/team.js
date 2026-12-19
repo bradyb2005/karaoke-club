@@ -1,4 +1,4 @@
-// "Our Team" on the home page, plus the organizer sign-in in the footer.
+// "Our Team" on the home page, plus Sign in / your photo and its menu at the top right.
 // Everyone sees the team (Firestore clubTeam/{id} { name, title, photo, order }); the site owner signs in and edits it
 // right on the page: photos, names, titles, add, remove, and drag to reorder. Each member can also have a private
 // Google email and a Host tickbox: ticked members are club admins (site/admins), who host every new event and see the
@@ -12,7 +12,7 @@ import { toast, ask } from './ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const section = $('team'), grid = $('teamGrid'), tools = $('teamTools'), status = $('teamStatus'), orgEl = $('organizer');
+const section = $('team'), grid = $('teamGrid'), tools = $('teamTools'), status = $('teamStatus');
 
 let app, fs, db, authApi, auth, user = null;
 let team = [], editing = false, loaded = false;
@@ -243,28 +243,48 @@ function drawMe() {
   if (!meSlot) return;
   if (!user) { meSlot.innerHTML = '<button class="signin" type="button" data-o="in">Sign in</button>'; return; }
   const photo = bigPhoto(memberPhoto || user.photoURL || '', 192);
-  meSlot.innerHTML = `<a class="me" href="profile/" title="Your profile (${esc(user.email)})" aria-label="Your profile">${photo
-    ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</a>`;
+  meSlot.innerHTML = `<button class="me" type="button" data-o="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" title="${esc(user.email)}" aria-label="Your account">${photo
+    ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</button>
+    <div class="me-menu" id="meMenu" role="menu" hidden>
+      <div class="who">${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''}</div>
+      <a role="menuitem" href="profile/">My Profile</a>
+      ${isOrganizer() ? '<a role="menuitem" href="events/#members">All members</a>' : ''}
+      <button role="menuitem" type="button" data-o="out">Sign Out</button>
+    </div>`;
 }
-meSlot?.addEventListener('click', (e) => { if (e.target.closest('[data-o="in"]')) signInFromTop(); });
+function openMenu(open) {
+  const btn = meSlot?.querySelector('button.me'), menu = $('meMenu');
+  if (!btn || !menu) return;
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('[role="menuitem"]')?.focus();
+}
+meSlot?.addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-o]')?.dataset.o;
+  if (o === 'in') signInFromTop();
+  else if (o === 'menu') openMenu($('meMenu')?.hidden);
+  else if (o === 'out') { openMenu(false); await startAuth(); authApi.signOut(auth); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#meSlot')) openMenu(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('meMenu')?.hidden !== false) return;
+  openMenu(false);
+  meSlot.querySelector('button.me')?.focus();
+});
 async function signInFromTop() {
   try {
     await startAuth();
     const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
     // No club profile yet: take them to make one (organizers stay here)
     const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
-    if (m && !m.exists() && u.uid !== OWNER_UID) location.href = 'profile/';
+    if (!m || m.exists() || u.uid === OWNER_UID) return;
+    const hosts = await fs.getDoc(fs.doc(db, 'site', 'admins')).then((d) => d.data()?.hosts || []).catch(() => []);
+    if (!hosts.includes(String(u.email || '').toLowerCase())) location.href = 'profile/';
   } catch (err) {
     if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
   }
 }
 
-// ---- Organizer sign-in (footer) ----
-function drawOrganizer() {
-  orgEl.innerHTML = user
-    ? `Signed in as ${esc(user.email)}${isOwner() ? '' : isAdmin ? ' (club admin)' : " (this account can't edit the site)"} · <a href="#" data-o="out">Sign out</a>`
-    : '<a href="#" data-o="in">Organizer sign in</a>';
-}
 async function startAuth() {
   if (auth) return;
   await firebase();
@@ -275,7 +295,6 @@ async function startAuth() {
     if (u) { // their club profile's photo, if they made one
       try { const m = await fs.getDoc(fs.doc(db, 'members', u.uid)); memberPhoto = m.exists() ? m.data().photo || '' : ''; } catch { /* no profile */ }
     }
-    drawMe();
     if (!isOwner()) editing = false;
     admins = { members: {}, hosts: [] };
     isAdmin = false;
@@ -288,26 +307,9 @@ async function startAuth() {
     }
     const launch = document.getElementById('launchBtn');
     if (launch) launch.hidden = !isOrganizer();
-    drawOrganizer();
+    drawMe(); // after the admin check, so the menu knows whether to show All members
     render();
   });
 }
-orgEl.addEventListener('click', async (e) => {
-  const a = e.target.closest('[data-o]');
-  if (!a) return;
-  e.preventDefault();
-  try {
-    await startAuth();
-    if (a.dataset.o === 'in') {
-      await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
-      if (isOwner()) document.getElementById('team').scrollIntoView({ behavior: 'smooth' });
-      else if (isAdmin) window.scrollTo({ top: 0, behavior: 'smooth' }); // to the Launch event player button
-    } else await authApi.signOut(auth);
-  } catch (err) {
-    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
-  }
-});
-
-drawOrganizer();
 load();
 startAuth(); // to show your profile photo, or Sign in, at the top

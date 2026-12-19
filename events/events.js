@@ -8,7 +8,7 @@
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import * as L from './events-logic.js?v=5';
-import { accounts } from './accounts.js?v=7';
+import { accounts } from './accounts.js?v=8';
 import { night } from './night.js?v=5';
 import { toast, ask } from '../assets/ui.js?v=1';
 
@@ -111,6 +111,7 @@ async function route() {
   if (h === '#new') return openEditor(null);
   if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
   if (h.startsWith('#host/')) { draft = null; draftId = null; return nt.showHost(decodeURIComponent(h.slice(6))); }
+  if (h === '#members') { draft = null; draftId = null; return acc.showMembers(); }
   if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
   dirty = false; draft = null; draftId = null;
   return showList();
@@ -142,7 +143,7 @@ async function showList(msg) {
   try { await loadEvents(); } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the events: ${esc(e.code || e.message)}</p>`; return; }
   const { upcoming, past } = L.splitEvents(events);
   main.innerHTML = `<div class="head-row"><div><h1>Event player</h1><p class="muted" style="margin:0">Create an event here and publish it to list it under Upcoming events on the club's site.</p></div>
-      <a class="btn primary" href="#new">＋ Create event</a></div>
+      <div class="row"><a class="btn" href="#members">All members</a><a class="btn primary" href="#new">＋ Create event</a></div></div>
     ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
     <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
     ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}
