@@ -202,3 +202,19 @@ test('adding a member before they sign in: their details are cleaned and checked
   assert.match(rule, /allow create, update: if isClubOrganizer\(\)/);
   assert.match(rule, /allow delete: if isClubOrganizer\(\) \|\| \(signedInEmail\(\) && request\.auth\.token\.email\.lower\(\) == email\)/);
 });
+
+test('All members sorts by last active, name or account created, both ways, with no-date people last', () => {
+  const rows = [
+    { first: 'Cam', last: 'B', activeMs: 300, createdMs: 10 },
+    { first: 'Ann', last: 'Z', activeMs: 0, createdMs: 30 },
+    { first: 'Bea', last: 'C', activeMs: 100, createdMs: 0 },
+  ];
+  const names = (by, dir) => L.sortMembers(rows, by, dir).map((r) => r.first).join(',');
+  assert.equal(names('active', 'desc'), 'Cam,Bea,Ann');
+  assert.equal(names('active', 'asc'), 'Bea,Cam,Ann');
+  assert.equal(names('name', 'asc'), 'Ann,Bea,Cam');
+  assert.equal(names('name', 'desc'), 'Cam,Bea,Ann');
+  assert.equal(names('created', 'desc'), 'Ann,Cam,Bea');
+  assert.equal(names('created', 'asc'), 'Cam,Ann,Bea');
+  assert.ok(RULES.includes("'lastActive'") && RULES.includes("d.lastActive is timestamp"));
+});

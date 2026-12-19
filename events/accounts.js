@@ -4,7 +4,7 @@
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
 //   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
-import * as L from './events-logic.js?v=6';
+import * as L from './events-logic.js?v=7';
 import { cropImage } from '../assets/crop.js?v=1';
 import { ask, askText } from '../assets/ui.js?v=1';
 
@@ -191,7 +191,7 @@ export function accounts(c) {
     input.click();
   });
   // A member's doc as it's saved (createdAt the first time)
-  const memberDoc = (data, isNew) => ({ ...data, updatedAt: fs.serverTimestamp(), ...(isNew ? { createdAt: fs.serverTimestamp() } : {}) });
+  const memberDoc = (data, isNew) => ({ ...data, updatedAt: fs.serverTimestamp(), lastActive: fs.serverTimestamp(), ...(isNew ? { createdAt: fs.serverTimestamp() } : {}) });
   // Google's name and photo for someone signing up for the first time
   function fromGoogle(u) {
     const { first, last } = L.splitName(u.displayName);
@@ -324,80 +324,165 @@ export function accounts(c) {
   }
 
   // ---------------------------------------------------------------- all members (organizers only)
-  // Everyone with a profile, plus people an organizer added who haven't signed in yet (invitedMembers/{email})
+  // Everyone with a profile, plus people an organizer added who haven't signed in yet (invitedMembers/{email}).
+  // Click someone for their full profile (#member/UID, or #member/invite/EMAIL for someone added).
+  const ms = (t) => (t?.toMillis ? t.toMillis() : 0);
+  const when = (t) => (ms(t) ? new Date(ms(t)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''); // this device's time zone
+  const day = (t) => (ms(t) ? new Date(ms(t)).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
+  const SORTS = [['active-desc', 'Last active (newest first)'], ['active-asc', 'Last active (oldest first)'], ['name-asc', 'Name (A–Z)'], ['name-desc', 'Name (Z–A)'],
+    ['created-desc', 'Account created (newest first)'], ['created-asc', 'Account created (oldest first)']];
+  const memberHref = (m) => (m.invited ? `#member/invite/${encodeURIComponent(m.email)}` : `#member/${encodeURIComponent(m.uid)}`);
+
   async function showMembers(msg) {
     document.title = 'Members | SUO Karaoke Club';
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading members…</span></p>';
     let list, invites;
     try {
-      const [ms, is] = await Promise.all([fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] }))]);
-      list = ms.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      const [mSnap, iSnap] = await Promise.all([fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] }))]);
+      list = mSnap.docs.map((d) => ({ uid: d.id, ...d.data() }));
       const have = new Set(list.map((m) => m.email));
-      invites = is.docs.map((d) => ({ email: d.id, ...d.data(), invited: true }));
+      invites = iSnap.docs.map((d) => ({ email: d.id, ...d.data(), invited: true }));
       // Someone who has since made their profile: their invite is done
       invites.filter((i) => have.has(i.email)).forEach((i) => fs.deleteDoc(fs.doc(db, 'invitedMembers', i.email)).catch(() => {}));
       invites = invites.filter((i) => !have.has(i.email));
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the members: ${esc(e.code || e.message)}</p>`; return; }
-    const all = [...list, ...invites].sort((a, b) => `${a.first} ${a.last}`.toLowerCase().localeCompare(`${b.first} ${b.last}`.toLowerCase()));
-    const joined = (m) => (m.createdAt?.toDate ? L.fmtDate(m.createdAt.toDate().toISOString().slice(0, 10)) : '');
+    const all = [...list, ...invites].map((m) => ({ ...m, activeMs: ms(m.lastActive), createdMs: ms(m.createdAt) || ms(m.addedAt) }));
     const row = (m) => `<li class="mem-row${m.invited ? ' invited' : ''}" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''}`.toLowerCase())}">
-        ${avatar(m)}<div class="mem-who"><b>${esc(m.first)} ${esc(m.last)}</b>
+        ${avatar(m)}<div class="mem-who"><a class="mem-open" href="${memberHref(m)}"><b>${esc(m.first)} ${esc(m.last)}</b></a>
           <span class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.phone ? ` · ${esc(m.phone)}` : ''}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</span></div>
         <div class="mem-tags">${m.invited
-          ? `<span class="tag soft">Hasn't signed in yet</span><button class="linkish" type="button" data-mem="uninvite" data-email="${esc(m.email)}">Remove</button>`
-          : `${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}${joined(m) ? `<span class="muted">Joined ${esc(joined(m))}</span>` : ''}`}</div></li>`;
+          ? `<span class="tag soft">Hasn't signed in yet</span><span class="muted">Added ${esc(day(m.addedAt))}</span>`
+          : `${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}<span class="muted">${m.activeMs ? `Last active ${esc(when(m.lastActive))}` : 'Not active since this was added'}</span><span class="muted">Joined ${esc(day(m.createdAt))}</span>`}</div></li>`;
     const promo = list.filter((m) => m.promo).length;
+    const sortNow = SORTS.some(([v]) => v === localStorage.getItem('memSort')) ? localStorage.getItem('memSort') : 'active-desc';
     main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events${invites.length ? ` · ${invites.length} added and waiting to sign in` : ''}. Only organizers see this page.</p></div>
         <div class="row"><button class="btn primary" type="button" data-mem="add">＋ Add member</button><a class="btn" href="#">← Events</a></div></div>
       ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
-      <form class="panel mem-add" id="memAdd" hidden novalidate>
-        <h2>Add a member</h2>
-        <p class="muted" style="margin-top:0">They'll show here as "Hasn't signed in yet". The first time they sign in with this Google email, their profile is already filled in: they just accept the terms and privacy policy.</p>
-        <div class="grid2">
-          <label class="f">First name<input type="text" name="first" maxlength="40" required></label>
-          <label class="f">Last name<input type="text" name="last" maxlength="40" required></label>
-          <label class="f">Google email <small>the one they'll sign in with</small><input type="email" name="email" maxlength="120" autocapitalize="none" spellcheck="false" required></label>
-          <label class="f">Phone number<input type="tel" name="phone" maxlength="20" inputmode="tel" placeholder="(250) 555-1234" required></label>
-          <label class="f">Instagram <small>optional</small><input type="text" name="instagram" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="@username"></label>
-        </div>
-        <p class="bad" id="memAddMsg" role="status"></p>
-        <div class="row"><button class="btn primary" type="submit">Add member</button><button class="btn ghost" type="button" data-mem="cancel">Cancel</button></div>
-      </form>
-      <input id="memSearch" type="search" placeholder="Search by name, email, phone or Instagram" aria-label="Search members" style="width:100%;margin:6px 0 14px">
-      <ul class="mem-list">${all.map(row).join('') || '<li class="muted">No one has made a profile yet.</li>'}</ul>
+      ${inviteForm(null)}
+      <div class="mem-tools"><input id="memSearch" type="search" placeholder="Search by name, email, phone or Instagram" aria-label="Search members">
+        <label class="mem-sort">Sort by <select id="memSort">${SORTS.map(([v, t]) => `<option value="${v}"${v === sortNow ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <ul class="mem-list"></ul>
       <p class="muted" id="memNone" hidden>No one matches that.</p>`;
-    $('memSearch').addEventListener('input', (e) => {
-      const q = e.target.value.trim().toLowerCase();
+    const draw = () => {
+      const [by, dir] = $('memSort').value.split('-');
+      main.querySelector('.mem-list').innerHTML = L.sortMembers(all, by, dir).map(row).join('') || '<li class="muted">No one has made a profile yet.</li>';
+      filter();
+    };
+    const filter = () => {
+      const q = $('memSearch').value.trim().toLowerCase();
       let shown = 0;
       main.querySelectorAll('.mem-row').forEach((li) => { li.hidden = !!q && !li.dataset.q.includes(q); if (!li.hidden) shown++; });
       $('memNone').hidden = !all.length || shown > 0;
-    });
-    const formEl = $('memAdd');
+    };
+    $('memSearch').addEventListener('input', filter);
+    $('memSort').addEventListener('change', () => { localStorage.setItem('memSort', $('memSort').value); draw(); });
+    draw();
     main.querySelector('.head-row').addEventListener('click', (e) => {
-      if (e.target.closest('[data-mem="add"]')) { formEl.hidden = false; formEl.first.focus(); }
+      if (e.target.closest('[data-mem="add"]')) { $('memAdd').hidden = false; $('memAdd').first.focus(); }
     });
+    wireInviteForm(null, list, (data) => showMembers({ text: `Added ${data.first} ${data.last}. Their profile is ready for them the first time they sign in with ${data.email}.` }));
+  }
+
+  // The form to add someone, or to change the details of someone added who hasn't signed in yet (i: their invite)
+  function inviteForm(i) {
+    const v = (k) => esc(i?.[k] || '');
+    return `<form class="panel mem-add" id="memAdd" hidden novalidate>
+        <h2>${i ? 'Edit their details' : 'Add a member'}</h2>
+        ${i ? '' : '<p class="muted" style="margin-top:0">They\'ll show here as "Hasn\'t signed in yet". The first time they sign in with this Google email, their profile is already filled in: they just accept the terms and privacy policy.</p>'}
+        <div class="grid2">
+          <label class="f">First name<input type="text" name="first" maxlength="40" value="${v('first')}" required></label>
+          <label class="f">Last name<input type="text" name="last" maxlength="40" value="${v('last')}" required></label>
+          <label class="f">Google email <small>the one they'll sign in with</small><input type="email" name="email" maxlength="120" value="${v('email')}" autocapitalize="none" spellcheck="false" required></label>
+          <label class="f">Phone number<input type="tel" name="phone" maxlength="20" value="${v('phone')}" inputmode="tel" placeholder="(250) 555-1234" required></label>
+          <label class="f">Instagram <small>optional</small><input type="text" name="instagram" maxlength="40" value="${i?.instagram ? `@${v('instagram')}` : ''}" autocapitalize="none" spellcheck="false" placeholder="@username"></label>
+        </div>
+        <p class="bad" id="memAddMsg" role="status"></p>
+        <div class="row"><button class="btn primary" type="submit">${i ? 'Save' : 'Add member'}</button><button class="btn ghost" type="button" data-mem="cancel">Cancel</button></div>
+      </form>`;
+  }
+  function wireInviteForm(i, members, done) {
+    const formEl = $('memAdd');
     formEl.addEventListener('click', (e) => { if (e.target.closest('[data-mem="cancel"]')) { formEl.reset(); formEl.hidden = true; } });
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault();
       const out = $('memAddMsg');
       const { data, errors } = L.cleanInvite({ first: formEl.first.value, last: formEl.last.value, email: formEl.email.value, phone: formEl.phone.value, instagram: formEl.instagram.value });
-      if (!errors.length && list.some((m) => m.email === data.email)) errors.push(`${data.email} already has a profile.`);
+      const moved = i && data.email !== i.email;
+      if (!errors.length && (!i || moved)) {
+        if ((members || []).some((m) => m.email === data.email)) errors.push(`${data.email} already has a profile.`);
+        else if ((await fs.getDoc(fs.doc(db, 'invitedMembers', data.email)).catch(() => null))?.exists()) errors.push(`${data.email} has already been added.`);
+      }
       if (errors.length) { out.textContent = errors.join(' '); return; }
       e.submitter && (e.submitter.disabled = true);
       try {
-        await fs.setDoc(fs.doc(db, 'invitedMembers', data.email), { ...data, addedBy: c.user()?.email || '', addedAt: fs.serverTimestamp() });
-        showMembers({ text: `Added ${data.first} ${data.last}. Their profile is ready for them the first time they sign in with ${data.email}.` });
+        const batch = fs.writeBatch(db);
+        batch.set(fs.doc(db, 'invitedMembers', data.email), { ...data, addedBy: i?.addedBy || c.user()?.email || '', addedAt: i?.addedAt || fs.serverTimestamp() });
+        if (moved) batch.delete(fs.doc(db, 'invitedMembers', i.email)); // a new email is a new invite
+        await batch.commit();
+        done(data);
       } catch (err) {
         out.textContent = /permission/.test(err.code || '') ? "Couldn't save: the club's database rules need updating first (ask Brady)." : `Couldn't save: ${err.code || err.message}`;
         e.submitter && (e.submitter.disabled = false);
       }
     });
-    main.querySelector('.mem-list').addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-mem="uninvite"]');
-      if (!b) return;
-      if (!(await ask(`Remove ${b.dataset.email}? They can still make a profile themselves.`, { ok: 'Remove' }))) return;
-      try { await fs.deleteDoc(fs.doc(db, 'invitedMembers', b.dataset.email)); showMembers({ text: 'Removed.' }); } catch (err) { showMembers({ text: `Couldn't remove: ${err.code || err.message}`, bad: true }); }
-    });
+  }
+
+  // ---------------------------------------------------------------- one member's full profile (organizers only)
+  async function showMember(id, msg) {
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading…</span></p>';
+    const back = '<p><a class="btn sm" href="#members">← All members</a></p>';
+    if (id.startsWith('invite/')) {
+      const email = id.slice(7), i = await inviteFor(email);
+      if (!i) { main.innerHTML = `<div class="narrow">${back}<h1>Not found</h1><p class="muted">${esc(email)} isn't waiting to sign in any more. If they've made their profile, find them in All members.</p></div>`; return; }
+      document.title = `${i.first} ${i.last} | SUO Karaoke Club`;
+      main.innerHTML = `<div class="narrow profile">${back}
+        <div class="profile-head">${avatar(i, 'avatar big')}<div><h1>${esc(i.first)} ${esc(i.last)}</h1>
+          <p class="muted">${esc(i.email)} · ${esc(i.phone)}${i.instagram ? ` · @${esc(i.instagram)}` : ''}</p>
+          <p><span class="tag soft">Hasn't signed in yet</span></p>
+          <div class="row"><button class="btn sm" type="button" data-mem="edit">Edit details</button><button class="btn sm danger" type="button" data-mem="uninvite">Remove</button></div></div></div>
+        ${msg ? `<p class="muted">${esc(msg)}</p>` : ''}
+        ${inviteForm(i)}
+        <section class="panel"><h2>Details</h2><dl class="mem-dl">
+          <dt>Added</dt><dd>${esc(when(i.addedAt)) || '—'}${i.addedBy ? ` by ${esc(i.addedBy)}` : ''}</dd>
+          <dt>Signing in</dt><dd>The first time they sign in with ${esc(i.email)}, their profile is filled in from these details and they accept the terms.</dd></dl></section></div>`;
+      main.querySelector('.profile-head').addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-mem]')?.dataset.mem;
+        if (act === 'edit') { $('memAdd').hidden = false; $('memAdd').first.focus(); }
+        if (act === 'uninvite' && await ask(`Remove ${i.first} ${i.last} (${i.email})? They can still make a profile themselves.`, { ok: 'Remove' })) {
+          try { await fs.deleteDoc(fs.doc(db, 'invitedMembers', email)); location.hash = '#members'; } catch (err) { showMember(id, `Couldn't remove: ${err.code || err.message}`); }
+        }
+      });
+      const members = (await fs.getDocs(fs.collection(db, 'members')).catch(() => ({ docs: [] }))).docs.map((d) => d.data());
+      wireInviteForm(i, members, (data) => {
+        const next = `#member/invite/${encodeURIComponent(data.email)}`;
+        if (location.hash === next) showMember(`invite/${data.email}`, 'Saved.'); else location.hash = next;
+      });
+      return;
+    }
+    let m, attended = [], past = {};
+    try {
+      const snap = await fs.getDoc(fs.doc(db, 'members', id));
+      if (!snap.exists()) { main.innerHTML = `<div class="narrow">${back}<h1>Not found</h1><p class="muted">This profile doesn't exist any more.</p></div>`; return; }
+      m = snap.data();
+      const [as, ps] = await Promise.all([fs.getDocs(fs.collection(db, 'members', id, 'attended')), fs.getDoc(fs.doc(db, 'pastRecords', m.email)).catch(() => null)]);
+      attended = as.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      past = ps?.exists() ? ps.data().records || {} : {};
+    } catch (e) { main.innerHTML = `<p class="bad">Couldn't load this profile: ${esc(e.code || e.message)}</p>`; return; }
+    document.title = `${m.first} ${m.last} | SUO Karaoke Club`;
+    const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    main.innerHTML = `<div class="narrow profile">${back}
+      <div class="profile-head">${avatar(m, 'avatar big')}<div><h1>${esc(m.first)} ${esc(m.last)}</h1>
+        <p class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a> · ${esc(m.phone)}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</p></div></div>
+      <section class="panel"><h2>Details</h2><dl class="mem-dl">
+        <dt>Last active</dt><dd>${esc(when(m.lastActive)) || 'Not since this was added'}</dd>
+        <dt>Account created</dt><dd>${esc(when(m.createdAt)) || '—'}</dd>
+        <dt>Last updated</dt><dd>${esc(when(m.updatedAt)) || '—'}</dd>
+        <dt>Event emails</dt><dd>${m.promo ? 'Yes, they want emails about future events' : 'No'}</dd>
+        <dt>Terms accepted</dt><dd>${m.terms ? `Version of ${esc(L.fmtDate(m.terms))}${m.terms === L.TERMS_VERSION ? '' : ' (not the current terms: they\'ll accept again next time)'}` : '—'}</dd></dl></section>
+      <section class="panel"><h2>Events they've been to (${attended.length + pastList.length})</h2>
+        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date))}</span></li>`).join('')}
+          ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
+        ${attended.length + pastList.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
   }
 
   // The details an organizer added for this person, if any (invitedMembers/{their email}); null if none
@@ -407,5 +492,5 @@ export function accounts(c) {
   const fromInvite = (i) => (i ? { first: i.first, last: i.last, phone: i.phone, instagram: i.instagram } : {});
   const doneInvite = (email) => fs.deleteDoc(fs.doc(db, 'invitedMembers', email)).catch(() => {});
 
-  return { showCheckin, showJoin, showProfile, importVoice, showMembers };
+  return { showCheckin, showJoin, showProfile, importVoice, showMembers, showMember };
 }

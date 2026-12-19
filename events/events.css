@@ -279,3 +279,19 @@ body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line
 body.desk-mode .site-foot { display: none; }
 body.themed .site-foot { color: var(--ev-text); border-top-color: color-mix(in srgb, var(--ev-text) 20%, transparent); }
 body.themed .site-foot a { color: var(--ev-secondary); }
+
+/* All members: search and sort; click a row for the full profile */
+.mem-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 6px 0 14px; }
+.mem-tools input[type=search] { flex: 1 1 280px; }
+.mem-sort { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.mem-row { position: relative; transition: transform .15s var(--ease), box-shadow .15s var(--ease); }
+.mem-row:hover { transform: translateY(-1px); box-shadow: var(--shadow-up); }
+.mem-open { color: var(--text) !important; text-decoration: none; }
+.mem-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; } /* the whole row opens the profile */
+.mem-who .muted a, .mem-tags { position: relative; z-index: 1; } /* email and Instagram links still work */
+.mem-add { margin: 0 0 14px; }
+.mem-dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
+.mem-dl dt { color: var(--peach); font-weight: 600; }
+.mem-dl dd { margin: 0; color: var(--muted); }
+@media (max-width: 560px) { .mem-dl { grid-template-columns: 1fr; gap: 2px; } .mem-dl dd { margin-bottom: 8px; } }
+.profile > p:first-child { margin-top: 0; }

@@ -108,7 +108,7 @@ service cloud.firestore {
     // members/{uid}: a guest's profile. They make it themselves (with their own Google email) and accept the terms;
     // only they and the organizers can read it (the check-in desk searches names).
     function okMember(d) {
-      return d.keys().hasOnly(['first', 'last', 'email', 'phone', 'instagram', 'photo', 'promo', 'terms', 'nameKey', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['first', 'last', 'email', 'phone', 'instagram', 'photo', 'promo', 'terms', 'nameKey', 'createdAt', 'updatedAt', 'lastActive'])
         && d.first is string && d.first.size() > 0 && d.first.size() <= 40
         && d.last is string && d.last.size() > 0 && d.last.size() <= 40
         && d.email is string && d.email.size() <= 120
@@ -117,7 +117,8 @@ service cloud.firestore {
         && d.get('photo', '') is string && d.get('photo', '').size() <= 300000
         && d.get('promo', false) is bool
         && d.terms is string && d.terms.size() > 0 && d.terms.size() <= 20
-        && d.get('nameKey', '') is string && d.get('nameKey', '').size() <= 90;
+        && d.get('nameKey', '') is string && d.get('nameKey', '').size() <= 90
+        && (!('lastActive' in d) || d.lastActive is timestamp); // when they last used the site signed in (assets/header.js)
     }
     // A new guest checks themselves in with the one-time code from the desk: in the same write they mark the code
     // used by themselves, so it's only good once, and only for that code's event

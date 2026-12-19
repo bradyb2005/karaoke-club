@@ -4,7 +4,7 @@
 // (tests/pages.test.js checks it); this script only fills in the sign-in part and opens and closes the menus.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
-import { bigPhoto } from '../events/events-logic.js?v=6';
+import { bigPhoto } from '../events/events-logic.js?v=7';
 import { initials } from './team-logic.js?v=1';
 import { toast } from './ui.js?v=1';
 
@@ -25,7 +25,7 @@ function fit() {
 new ResizeObserver(fit).observe(head);
 document.fonts?.ready.then(fit);
 
-let fs, db, authApi, auth, user = null, memberPhoto = '', isAdmin = false;
+let fs, db, authApi, auth, user = null, memberPhoto = '', memberFirst = '', isAdmin = false;
 const isOwner = () => !!user && user.uid === OWNER_UID;
 const isOrganizer = () => isOwner() || isAdmin;
 
@@ -35,7 +35,7 @@ function drawMe() {
   meSlot.innerHTML = `<button class="me" type="button" data-o="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu" title="${esc(user.email)}" aria-label="Your account">${photo
     ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(initials(user.displayName || user.email))}</span>`}</button>
     <div class="me-menu" id="meMenu" role="menu" hidden>
-      <div class="who">${esc(user.email)}${isOwner() ? '' : isAdmin ? ' · club admin' : ''}</div>
+      <div class="who" title="${esc(user.email)}">Hello, ${esc(memberFirst || String(user.displayName || '').trim().split(/\s+/)[0] || 'there')}</div>
       <a role="menuitem" href="/profile/">My Profile</a>
       ${isOrganizer() ? '<a role="menuitem" href="/events/#members">All members</a>' : ''}
       <button role="menuitem" type="button" data-o="out">Sign Out</button>
@@ -65,12 +65,17 @@ async function startAuth() {
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
     memberPhoto = '';
+    memberFirst = '';
     isAdmin = false;
     if (u) {
       const [m, a] = await Promise.all([ // their club profile's photo; whether they're a club admin (only admins can read it)
         fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null),
         isOwner() ? null : fs.getDoc(fs.doc(db, 'site', 'admins')).catch(() => null)]);
       memberPhoto = m?.exists() ? m.data().photo || '' : '';
+      memberFirst = m?.exists() ? m.data().first || '' : ''; // "Hello, …" in the menu: their club profile's first name, else Google's
+      // "Last active" on All members: noted when they use the site signed in, at most every 30 minutes
+      const last = m?.exists() ? m.data().lastActive?.toMillis?.() || 0 : null;
+      if (last !== null && Date.now() - last > 30 * 60 * 1000) fs.updateDoc(fs.doc(db, 'members', u.uid), { lastActive: fs.serverTimestamp() }).catch(() => {});
       isAdmin = !!a?.exists() && (a.data().hosts || []).includes(String(u.email || '').toLowerCase());
     }
     drawMe();

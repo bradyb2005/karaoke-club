@@ -7,9 +7,9 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
-import * as L from './events-logic.js?v=6';
-import { accounts } from './accounts.js?v=9';
-import { night } from './night.js?v=6';
+import * as L from './events-logic.js?v=7';
+import { accounts } from './accounts.js?v=10';
+import { night } from './night.js?v=7';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -107,6 +107,7 @@ async function route() {
   if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
   if (h.startsWith('#host/')) { draft = null; draftId = null; return nt.showHost(decodeURIComponent(h.slice(6))); }
   if (h === '#members') { draft = null; draftId = null; return acc.showMembers(); }
+  if (h.startsWith('#member/')) { draft = null; draftId = null; return acc.showMember(decodeURIComponent(h.slice(8))); }
   if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
   dirty = false; draft = null; draftId = null;
   return showList();

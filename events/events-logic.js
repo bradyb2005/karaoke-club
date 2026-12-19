@@ -190,6 +190,21 @@ export function cleanInvite(m = {}) {
   if (data.instagram && !IG.test(data.instagram)) errors.push("That Instagram username doesn't look right.");
   return { data, errors };
 }
+// All members' order. by: 'active' (last active), 'name' or 'created' (account created; for someone added who hasn't
+// signed in yet, when they were added); dir: 'asc' or 'desc'. Rows give { first, last, activeMs, createdMs }.
+// Anyone with no date sorts last either way; ties go by name.
+export function sortMembers(rows, by = 'active', dir = 'desc') {
+  const name = (m) => `${m.first || ''} ${m.last || ''}`.trim().toLowerCase();
+  const byName = (a, b) => name(a).localeCompare(name(b));
+  const sign = dir === 'asc' ? 1 : -1;
+  if (by === 'name') return [...rows].sort((a, b) => sign * byName(a, b));
+  const key = by === 'created' ? 'createdMs' : 'activeMs';
+  return [...rows].sort((a, b) => {
+    const x = a[key] || 0, y = b[key] || 0;
+    if (!x !== !y) return x ? -1 : 1;
+    return (x === y ? 0 : sign * (x - y)) || byName(a, b);
+  });
+}
 // Google gives a 96 px profile photo ("…=s96-c"): ask for a bigger one, so it's sharp on the check-in desk
 export function bigPhoto(url, size = 512) {
   if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url || '')) return url || '';
