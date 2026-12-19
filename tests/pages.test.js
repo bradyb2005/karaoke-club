@@ -13,7 +13,8 @@ test('the-voice: scripts, styles and imports exist', () => {
   const allAssets = [...html.matchAll(/(?:src|href)="([^"#:?]+\.(?:js|css))(?:\?[^"]*)?"/g)].map((m) => m[1]);
   const imports = [...js.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1].replace(/\?.*$/, ''));
   assert.ok(versioned.includes('voice.js'), "voice.js isn't loaded with a ?v= version");
-  for (const r of [...allAssets, ...imports]) assert.ok(existsSync(new URL(r, dir)), `the-voice/${r} is missing`);
+  // A path starting with / is from the site root (this repo's folder)
+  for (const r of [...allAssets, ...imports]) assert.ok(existsSync(r.startsWith('/') ? new URL(r.slice(1), repo) : new URL(r, dir)), `the-voice/${r} is missing`);
 });
 
 for (const page of ['index.html', 'privacy/index.html', 'terms/index.html', 'contact/index.html']) {
