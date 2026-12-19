@@ -40,3 +40,18 @@ test('only the owner can change the team; everyone can read it', () => {
   assert.match(block, /allow create, update: if isOwner\(\)/);
   assert.match(block, /size\(\) <= 300000/);
 });
+
+test('the home logo images: only cropped images or the site\'s own files, in the order shown', async () => {
+  const H = await import('../assets/hero-logic.js');
+  assert.ok(H.validLogoSrc('img/kc-square.webp'));
+  assert.ok(H.validLogoSrc('data:image/jpeg;base64,AAAA'));
+  assert.ok(!H.validLogoSrc('javascript:alert(1)'));
+  assert.ok(!H.validLogoSrc('https://example.com/x.png'));
+  const out = H.cleanLogos([{ src: 'img/b.webp', alt: ' ' }, { src: 'bad' }, { id: 'x', src: 'img/a.png', alt: 'A' }]);
+  assert.deepEqual(out.map((l) => [l.src, l.alt, l.order]), [['img/b.webp', 'SUO Karaoke Club logo', 0], ['img/a.png', 'A', 1]]);
+  assert.equal(out[1].id, 'x');
+  const rules = (await import('node:fs')).readFileSync(new URL('../misc/firestore.rules', import.meta.url), 'utf8');
+  const block = rules.slice(rules.indexOf('match /heroLogos/{id}'), rules.indexOf('match /site/admins'));
+  assert.match(block, /allow read: if true;/);
+  assert.match(block, /allow create, update: if isClubOrganizer\(\)/);
+});

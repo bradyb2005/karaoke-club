@@ -52,6 +52,21 @@
     transition: opacity .18s ease, transform .18s ease; }
   .photo img.pic.swap { opacity: 0; transform: scale(.94); }
   button.photo:active img.pic { transform: scale(.97); }
+  /* Admins only, after they click the circle: the pencil sits on the circle's edge at its bottom right (45°) */
+  .photo-wrap { position: relative; }
+  .photo-edit { position: absolute; z-index: 2; right: calc(14.6% - 25px); bottom: calc(14.6% - 25px); width: 50px; height: 50px; border-radius: 50%;
+    display: grid; place-items: center; padding: 0; cursor: pointer; background: var(--peach); color: var(--blue); border: 4px solid var(--blue);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .3); transition: transform .15s ease; }
+  .photo-edit[hidden] { display: none; }
+  .photo-edit:hover { transform: scale(1.08); }
+  .photo-edit:focus-visible { outline: 3px solid var(--peach); outline-offset: 3px; }
+  .hero-ed { width: min(560px, calc(100vw - 32px)); }
+  .hero-ed h2 { margin: 0 0 6px; }
+  .hero-list { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 12px; max-height: 50vh; overflow: auto; }
+  .hero-list li { display: grid; grid-template-columns: 64px 1fr; gap: 6px 14px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+  .hero-list img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 3px solid var(--orange); grid-row: span 2; }
+  .hero-list label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+  .hero-moves { display: flex; gap: 6px; flex-wrap: wrap; }
   .eyebrow { color: var(--peach); font-weight: 700; letter-spacing: .02em; margin: 0 0 6px; }
   h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.02; margin: 0 0 14px; }
   .lede { font-size: 19px; color: var(--muted); margin: 0 0 26px; max-width: 46ch; }
@@ -221,9 +236,14 @@
 
   <main>
   <section class="hero">
-    <button class="photo" type="button" title="Click me!" aria-label="Show another version of the club logo">
-      <img class="pic" src="img/kc-square.webp" alt="SUO Karaoke Club logo">
-    </button>
+    <div class="photo-wrap">
+      <button class="photo" type="button" title="Click me!" aria-label="Show another version of the club logo">
+        <img class="pic" src="img/kc-square.webp" alt="SUO Karaoke Club logo">
+      </button>
+      <button class="photo-edit" type="button" hidden title="Change the logo images" aria-label="Change the logo images">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </button>
+    </div>
     <div>
       <p class="eyebrow">UBC Okanagan's</p>
       <h1>SUO Karaoke Club</h1>
@@ -359,6 +379,14 @@
     ];
     logos.slice(1).forEach(function (p) { new Image().src = p[0]; });
     var btn = document.querySelector('button.photo'), img = btn.querySelector('img.pic'), i = 0;
+    // assets/hero-logos.js hands over the images the admins chose: [[src, alt], …]
+    btn.kcLogos = function (list) {
+      if (!list.length) return;
+      logos = list;
+      i = 0;
+      if (img.getAttribute('src') !== list[0][0]) { img.src = list[0][0]; img.alt = list[0][1]; }
+      logos.slice(1).forEach(function (p) { new Image().src = p[0]; });
+    };
     btn.addEventListener('click', function () {
       i = (i + 1) % logos.length;
       var next = logos[i];
@@ -388,6 +416,7 @@
   })();
 </script>
 <script type="module" src="assets/team.js?v=20"></script>
+<script type="module" src="/assets/hero-logos.js?v=1"></script>
 <script type="module" src="assets/home-events.js?v=9"></script>
 <script src="/assets/totop.js?v=1" defer></script>
 </body>
