@@ -1,6 +1,6 @@
 /* The event player. The club's look (colours, fonts, headings, buttons, cards, text boxes, tags) is in /assets/club.css,
    loaded first; this file is only the event player's own pieces. */
-body { padding-bottom: 60px; }
+body { padding-bottom: 0; } /* the footer ends the page */
 .glow { position: fixed; inset: -20vh -20vw auto auto; width: 70vw; height: 70vh; z-index: -1; pointer-events: none;
   background: radial-gradient(closest-side, rgba(255, 99, 9, .28), transparent); }
 .glow.two { inset: auto auto -25vh -25vw; width: 60vw; height: 60vh; background: radial-gradient(closest-side, rgba(255, 196, 149, .18), transparent); }
