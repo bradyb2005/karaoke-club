@@ -7,9 +7,9 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
-import * as L from './events-logic.js?v=7';
-import { accounts } from './accounts.js?v=10';
-import { night } from './night.js?v=7';
+import * as L from './events-logic.js?v=8';
+import { accounts } from './accounts.js?v=11';
+import { night } from './night.js?v=8';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);

@@ -220,3 +220,12 @@ test('All members sorts by last active, name or account created, both ways, with
   assert.equal(names('created', 'asc'), 'Cam,Ann,Bea');
   assert.ok(RULES.includes("'lastActive'") && RULES.includes("d.lastActive is timestamp"));
 });
+
+test('deleting a profile turns them into "Deleted user" in song queues and keeps the other singers', () => {
+  const r = { performers: ['a', 'gone', 'b'], names: ['Ann Z.', 'Gus O.', 'Bea C.'], by: 'gone' };
+  assert.deepEqual(L.scrubRequest(r, 'gone', 'deleted-x'), { performers: ['a', 'deleted-x', 'b'], names: ['Ann Z.', 'Deleted user', 'Bea C.'], by: 'deleted-x' });
+  assert.equal(L.scrubRequest(r, 'a', 'deleted-y').by, 'gone');
+  assert.ok(L.isDeletedId('deleted-x') && !L.isDeletedId('gone'));
+  const members = RULES.slice(RULES.indexOf('match /members/{uid}'), RULES.indexOf('match /attended/{eid}'));
+  assert.match(members, /allow delete: if isOwner\(\);/);
+});

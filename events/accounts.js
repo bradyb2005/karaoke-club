@@ -4,7 +4,7 @@
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
 //   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
-import * as L from './events-logic.js?v=7';
+import * as L from './events-logic.js?v=8';
 import { cropImage } from '../assets/crop.js?v=1';
 import { ask, askText } from '../assets/ui.js?v=1';
 
@@ -498,7 +498,9 @@ export function accounts(c) {
     const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     main.innerHTML = `<div class="narrow profile">${back}
       <div class="profile-head">${avatar(m, 'avatar big')}<div><h1>${esc(m.first)} ${esc(m.last)}</h1>
-        <p class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a> · ${esc(m.phone)}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</p></div></div>
+        <p class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a> · ${esc(m.phone)}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</p>
+        ${c.isOwner() ? '<div class="row"><button class="btn sm danger" type="button" data-mem="delete">Delete profile</button></div>' : ''}</div></div>
+      ${msg ? `<p class="bad">${esc(msg)}</p>` : ''}
       <section class="panel"><h2>Details</h2><dl class="mem-dl">
         <dt>Last active</dt><dd>${esc(when(m.lastActive)) || 'Not since this was added'}</dd>
         <dt>Account created</dt><dd>${esc(when(m.createdAt)) || '—'}</dd>
@@ -509,6 +511,41 @@ export function accounts(c) {
         <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date))}</span></li>`).join('')}
           ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
         ${attended.length + pastList.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
+    main.querySelector('[data-mem="delete"]')?.addEventListener('click', async (e) => {
+      if (!(await ask(`Delete ${m.first} ${m.last}'s profile? This removes their details, photo, check-ins and event history, and shows them as "${L.DELETED_NAME}" in song queues. It can't be undone.`, { ok: 'Delete profile' }))) return;
+      e.target.disabled = true;
+      e.target.textContent = 'Deleting…';
+      try { await deleteMember(id, m); location.hash = '#members'; } catch (err) { showMember(id, `Couldn't delete everything: ${err.code || err.message}. Try again.`); }
+    });
+  }
+
+  // Delete a profile and every reference to it: check-ins at each event (and the check-in codes they used), their
+  // songs in each event's queue (they become "Deleted user"), their event history, The Voice UBCO history kept for
+  // their profile, anything an organizer added for them, then the profile itself. Only the owner can (the rules).
+  async function deleteMember(uid, m) {
+    const stand = `deleted-${Math.random().toString(36).slice(2, 10)}`;
+    const ops = []; // (batch) => void
+    const events = await fs.getDocs(fs.collection(db, 'clubEvents'));
+    for (const ev of events.docs) {
+      const [ci, reqs] = await Promise.all([fs.getDoc(fs.doc(db, 'clubEvents', ev.id, 'checkins', uid)),
+        fs.getDocs(fs.query(fs.collection(db, 'clubEvents', ev.id, 'requests'), fs.where('performers', 'array-contains', uid)))]);
+      if (ci.exists()) ops.push((b) => b.delete(ci.ref));
+      reqs.docs.forEach((r) => ops.push((b) => b.update(r.ref, L.scrubRequest(r.data(), uid, stand))));
+    }
+    const [att, codes] = await Promise.all([fs.getDocs(fs.collection(db, 'members', uid, 'attended')),
+      fs.getDocs(fs.query(fs.collection(db, 'checkinTokens'), fs.where('usedBy', '==', uid)))]);
+    att.docs.forEach((d) => ops.push((b) => b.delete(d.ref)));
+    codes.docs.forEach((d) => ops.push((b) => b.delete(d.ref)));
+    if (m.email) {
+      ops.push((b) => b.delete(fs.doc(db, 'pastRecords', m.email)));
+      ops.push((b) => b.delete(fs.doc(db, 'invitedMembers', m.email)));
+    }
+    for (let i = 0; i < ops.length; i += 400) { // a batch holds up to 500 writes
+      const b = fs.writeBatch(db);
+      ops.slice(i, i + 400).forEach((op) => op(b));
+      await b.commit();
+    }
+    await fs.deleteDoc(fs.doc(db, 'members', uid)); // last, so a failure part-way can be tried again from their page
   }
 
   // The details an organizer added for this person, if any (invitedMembers/{their email}); null if none

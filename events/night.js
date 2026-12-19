@@ -4,7 +4,7 @@
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins.
 import * as Q from './queue-logic.js?v=1';
-import * as L from './events-logic.js?v=7';
+import * as L from './events-logic.js?v=8';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
@@ -280,14 +280,14 @@ export function night(c) {
     // Performers: everyone in tonight's queue, with their details and songs
     function peopleHtml(st) {
       const uids = [...new Set(st.reqs.flatMap((r) => r.performers))];
-      const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-'));
+      const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-') && !L.isDeletedId(x));
       if (need.length) {
         Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((s) => members.set(x, s.data() || {})).catch(() => members.set(x, {})))).then(draw);
         return '<p class="loading"><i></i><i></i><i></i><span>Loading the performers…</span></p>';
       }
       const order = Q.queueOrder(st.reqs);
       return `<section class="panel"><h2>Performers (${uids.length})</h2><ul class="people">${uids.map((x) => {
-        const h = st.here.find((y) => y.uid === x) || {}, m = { first: h.first, last: h.last, ...(members.get(x) || {}) }, songs = st.reqs.filter((r) => r.performers.includes(x));
+        const h = st.here.find((y) => y.uid === x) || {}, m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h.first, last: h.last, ...(members.get(x) || {}) }, songs = st.reqs.filter((r) => r.performers.includes(x));
         const photo = m.photo ? `<img class="avatar" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar none">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
         return `<li>${photo}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b>
           <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>

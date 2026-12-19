@@ -206,6 +206,16 @@ export function sortMembers(rows, by = 'active', dir = 'desc') {
     return (x === y ? 0 : sign * (x - y)) || byName(a, b);
   });
 }
+// ---- Deleting a profile (the owner, on a member's page) ----
+// In song queues a deleted person becomes "Deleted user" under a stand-in id (deleted-…), so the queue's order and
+// the other singers stay as they were and nothing points at their account any more.
+export const DELETED_NAME = 'Deleted user';
+export const isDeletedId = (id) => String(id || '').startsWith('deleted-');
+export function scrubRequest(r, uid, stand) {
+  const performers = (r.performers || []).map((p) => (p === uid ? stand : p));
+  const names = (r.names || []).map((n, i) => ((r.performers || [])[i] === uid ? DELETED_NAME : n));
+  return { performers, names, by: r.by === uid ? stand : r.by };
+}
 // Google gives a 96 px profile photo ("…=s96-c"): ask for a bigger one, so it's sharp on the check-in desk
 export function bigPhoto(url, size = 512) {
   if (!/^https:\/\/lh\d\.googleusercontent\.com\//.test(url || '')) return url || '';
