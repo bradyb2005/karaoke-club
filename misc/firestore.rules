@@ -86,14 +86,15 @@ service cloud.firestore {
         && request.resource.data.get('photo', '') is string && request.resource.data.get('photo', '').size() <= 300000;
     }
 
-    // heroLogos/{id} { src, alt, order, updatedAt }: the images the round logo on the home page goes through when
-    // clicked. Everyone reads them; organizers change them (assets/hero-logos.js). src is a cropped JPEG's data URL or
+    // heroLogos/{id} { src, alt, order, hidden?, updatedAt }: the images the round logo on the home page goes through when
+    // clicked (hidden ones are kept but skipped). Everyone reads them; organizers change them (assets/hero-logos.js). src is a cropped JPEG's data URL or
     // one of the site's own img/ files.
     match /heroLogos/{id} {
       allow read: if true;
       allow delete: if isClubOrganizer();
       allow create, update: if isClubOrganizer()
-        && request.resource.data.keys().hasOnly(['src', 'alt', 'order', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['src', 'alt', 'order', 'hidden', 'updatedAt'])
+        && request.resource.data.get('hidden', false) is bool
         && request.resource.data.src is string && request.resource.data.src.size() <= 300000
         && request.resource.data.src.matches('(data:image/(jpeg|png|webp);base64,|img/).*')
         && request.resource.data.alt is string && request.resource.data.alt.size() <= 120

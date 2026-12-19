@@ -11,4 +11,6 @@ export const validLogoSrc = (s) => typeof s === 'string' && s.length <= HERO_SRC
   && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) || /^img\/[\w.-]+\.(webp|png|jpe?g)$/.test(s));
 // Saved order: what the list shows, top to bottom; blank descriptions get a plain one
 export const cleanLogos = (list) => list.filter((l) => validLogoSrc(l.src)).slice(0, HERO_MAX)
-  .map((l, i) => ({ ...l, src: l.src, alt: String(l.alt || '').trim().slice(0, 120) || 'SUO Karaoke Club logo', order: i }));
+  .map((l, i) => ({ ...l, src: l.src, alt: String(l.alt || '').trim().slice(0, 120) || 'SUO Karaoke Club logo', order: i, hidden: !!l.hidden }));
+// What the circle goes through: the ones not hidden (an admin's "Hide" keeps an image saved but off the page)
+export const publicLogos = (list) => list.filter((l) => !l.hidden);

@@ -50,6 +50,7 @@ test('the home logo images: only cropped images or the site\'s own files, in the
   const out = H.cleanLogos([{ src: 'img/b.webp', alt: ' ' }, { src: 'bad' }, { id: 'x', src: 'img/a.png', alt: 'A' }]);
   assert.deepEqual(out.map((l) => [l.src, l.alt, l.order]), [['img/b.webp', 'SUO Karaoke Club logo', 0], ['img/a.png', 'A', 1]]);
   assert.equal(out[1].id, 'x');
+  assert.deepEqual(H.publicLogos([{ src: 'a' }, { src: 'b', hidden: true }]).map((l) => l.src), ['a']);
   const rules = (await import('node:fs')).readFileSync(new URL('../misc/firestore.rules', import.meta.url), 'utf8');
   const block = rules.slice(rules.indexOf('match /heroLogos/{id}'), rules.indexOf('match /site/admins'));
   assert.match(block, /allow read: if true;/);

@@ -5,7 +5,7 @@ import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
 import { cropImage } from './crop.js?v=1';
 import { toast } from './ui.js?v=1';
-import { HERO_DEFAULTS, HERO_MAX, HERO_SRC_MAX, cleanLogos } from './hero-logic.js?v=1';
+import { HERO_DEFAULTS, HERO_MAX, HERO_SRC_MAX, cleanLogos, publicLogos } from './hero-logic.js?v=2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const btn = document.querySelector('button.photo'), pencil = document.querySelector('.photo-edit');
@@ -13,7 +13,7 @@ let fs, db, saved = []; // saved: [{ id, src, alt, order }]; empty means the bui
 let admin = false;
 
 const shown = () => (saved.length ? saved : HERO_DEFAULTS);
-const apply = () => btn?.kcLogos?.(shown().map((l) => [l.src, l.alt]));
+const apply = () => btn?.kcLogos?.(publicLogos(shown()).map((l) => [l.src, l.alt]));
 
 async function load() {
   ({ fs, db } = await fb());
@@ -45,13 +45,14 @@ function edit() {
     d.innerHTML = `<form method="dialog">
       <h2>Logo images</h2>
       <p class="muted">A click on the circle goes to the next one, in this order. The first is the one people see first.</p>
-      <ol class="hero-list">${list.map((l, i) => `<li>
+      <ol class="hero-list">${list.map((l, i) => `<li${l.hidden ? ' class="off"' : ''}>
         <img src="${esc(l.src)}" alt="">
-        <label>Description <small>for screen readers</small><input type="text" data-alt="${i}" maxlength="120" value="${esc(l.alt)}"></label>
+        <label>Description <small>for screen readers${l.hidden ? ' · <b class="hid">Hidden from the public</b>' : ''}</small><input type="text" data-alt="${i}" maxlength="120" value="${esc(l.alt)}"></label>
         <div class="hero-moves">
           <button type="button" class="btn sm" data-up="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button>
           <button type="button" class="btn sm" data-down="${i}" aria-label="Move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button>
-          <button type="button" class="btn sm danger" data-del="${i}"${list.length > 1 ? '' : ' disabled title="Keep at least one"'}>Remove</button></div></li>`).join('')}</ol>
+          <button type="button" class="btn sm" data-hide="${i}"${!l.hidden && publicLogos(list).length < 2 ? ' disabled title="Keep at least one showing"' : ''}>${l.hidden ? 'Show' : 'Hide'}</button>
+          <button type="button" class="btn sm danger" data-del="${i}"${list.length > 1 && (l.hidden || publicLogos(list).length > 1) ? '' : ' disabled title="Keep at least one showing"'}>Remove</button></div></li>`).join('')}</ol>
       ${list.length < HERO_MAX ? '<p><button type="button" class="btn" data-add>＋ Add an image</button></p>' : `<p class="muted">Up to ${HERO_MAX} images.</p>`}
       <p class="bad" role="status">${esc(msg)}</p>
       <div class="row"><button type="button" class="btn ghost" data-cancel>Cancel</button><button type="button" class="btn primary" data-save>Save</button></div></form>`;
@@ -65,6 +66,7 @@ function edit() {
     if (t.dataset.up !== undefined) { const i = n('up'); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); }
     if (t.dataset.down !== undefined) { const i = n('down'); [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); }
     if (t.dataset.del !== undefined && list.length > 1) { list.splice(n('del'), 1); draw(); }
+    if (t.dataset.hide !== undefined) { const l = list[n('hide')]; l.hidden = !l.hidden; draw(); }
     if (t.dataset.add !== undefined) {
       const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
       input.onchange = async () => {
@@ -94,7 +96,7 @@ function edit() {
         next.forEach((l) => {
           const ref = l.id ? fs.doc(db, 'heroLogos', l.id) : fs.doc(fs.collection(db, 'heroLogos'));
           l.id = ref.id;
-          batch.set(ref, { src: l.src, alt: l.alt, order: l.order, updatedAt: fs.serverTimestamp() });
+          batch.set(ref, { src: l.src, alt: l.alt, order: l.order, ...(l.hidden ? { hidden: true } : {}), updatedAt: fs.serverTimestamp() });
         });
         await batch.commit();
         saved = next;
