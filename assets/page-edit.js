@@ -39,7 +39,7 @@ async function loadFirebase() {
   fs = f; db = f.getFirestore(app);
   authApi = au; auth = au.getAuth(app);
   au.onAuthStateChanged(auth, (u) => {
-    if (isEditor(u)) { localStorage.setItem('pageEditor', '1'); renderBar(); return; }
+    if (isEditor(u)) { localStorage.setItem('pageEditor', '1'); if (askedSignIn) { askedSignIn = false; startEditing(); } return; }
     localStorage.removeItem('pageEditor');
     stopEditing(); bar.hidden = true;
     if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
@@ -61,14 +61,18 @@ async function signIn() {
   });
 }
 
+// The bar only shows while editing (Save, Cancel), or for a few seconds after, to say how saving went. To start editing,
+// use Edit in the footer; to sign out, the menu under your photo at the top.
+let hideTimer;
 function renderBar(status = '') {
+  clearTimeout(hideTimer);
+  if (!editing && !status) { bar.hidden = true; return; }
   bar.hidden = false;
-  const who = escHtml(auth.currentUser?.email || '');
   bar.innerHTML = editing
     ? `<span>Editing: click any text to change it</span>${status ? ` <span>${status}</span>` : ''}
        <button class="primary" data-ed="save">Save</button><button data-ed="cancel">Cancel</button>`
-    : `<span>Signed in as ${who}</span>${status ? ` <span>${status}</span>` : ''}
-       <button class="primary" data-ed="edit">Edit this page</button><button data-ed="out">Sign out</button>`;
+    : `<span>${status}</span>`;
+  if (!editing && !/Saving/.test(status)) hideTimer = setTimeout(() => { bar.hidden = true; }, 6000);
 }
 
 function startEditing() {
@@ -147,7 +151,6 @@ bar.addEventListener('click', async (e) => {
   if (act === 'edit') startEditing();
   else if (act === 'save') save();
   else if (act === 'cancel') { stopEditing(); main.innerHTML = before; renderBar(); }
-  else if (act === 'out') { stopEditing(); await authApi.signOut(auth); }
 });
 document.getElementById('edSignIn').addEventListener('click', signIn);
 // Ask before leaving with unsaved edits
