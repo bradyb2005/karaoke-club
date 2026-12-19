@@ -7,6 +7,7 @@ import * as Q from './queue-logic.js?v=1';
 import * as L from './events-logic.js?v=5';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
+import { toast, ask } from '../assets/ui.js?v=1';
 
 let songsP = null;
 const loadSongs = () => (songsP ||= fetch('/the-voice/karafun-songs.txt').then((r) => (r.ok ? r.text() : '')).then(parseSongList).catch(() => []));
@@ -127,8 +128,8 @@ export function night(c) {
       if (!b) return;
       if (b.dataset.g === 'unwith') { form.with = form.with.filter((w) => w.uid !== b.dataset.uid); draw(true); }
       else if (b.dataset.g === 'cancel') {
-        if (!confirm('Take this song out of the queue?')) return;
-        try { await live.lf.deleteDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'requests', b.dataset.id)); } catch (err) { alert(`Couldn't: ${err.code || err.message}`); }
+        if (!await ask('Take this song out of the queue?', { ok: 'Take it out', cancel: 'Keep it' })) return;
+        try { await live.lf.deleteDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'requests', b.dataset.id)); } catch (err) { toast(`Couldn't: ${err.code || err.message}`, 'bad'); }
       }
     });
     box.addEventListener('submit', async (e) => {
@@ -164,7 +165,7 @@ export function night(c) {
   // ---------------------------------------------------------------- hosts: #host/ID
   async function showHost(eid, tab = 'queue') {
     stop();
-    main.innerHTML = '<p class="muted">Loading the night…</p><p class="night-err bad"></p>';
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the night…</span></p><p class="night-err bad"></p>';
     let ev;
     try { ev = (await fs.getDoc(fs.doc(db, 'clubEvents', eid))).data(); } catch (e) { main.innerHTML = `<p class="bad">${esc(e.code || e.message)}</p>`; return; }
     if (!ev) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p>'; return; }
@@ -282,7 +283,7 @@ export function night(c) {
       const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-'));
       if (need.length) {
         Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((s) => members.set(x, s.data() || {})).catch(() => members.set(x, {})))).then(draw);
-        return '<p class="muted">Loading the performers…</p>';
+        return '<p class="loading"><i></i><i></i><i></i><span>Loading the performers…</span></p>';
       }
       const order = Q.queueOrder(st.reqs);
       return `<section class="panel"><h2>Performers (${uids.length})</h2><ul class="people">${uids.map((x) => {
@@ -321,7 +322,7 @@ export function night(c) {
         } else if (b.dataset.h === 'done') await lf.updateDoc(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
         else if (b.dataset.h === 'back') await lf.updateDoc(ref(id), { status: 'queued', pinAfter: '', startedAt: lf.deleteField() });
         else if (b.dataset.h === 'clear') {
-          if (!confirm('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles) are deleted, and requests close.')) return;
+          if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles) are deleted, and requests close.', { ok: 'Clear it all' })) return;
           b.disabled = true;
           const docs = [...st.reqs.map((r) => ref(r.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
             lf.doc(live.ldb, 'clubEventLive', eid)];
@@ -329,7 +330,7 @@ export function night(c) {
         } else if (b.dataset.h === 'unpin') await lf.updateDoc(ref(id), { pinAfter: lf.deleteField() });
         else if (b.dataset.h === 'remove') {
           const r = st.reqs.find((x) => x.id === id);
-          if (confirm(`Remove “${r?.song}” from the queue? (Someone can request it again.)`)) await lf.deleteDoc(ref(id));
+          if (await ask(`Remove “${r?.song}” from the queue? (Someone can request it again.)`, { ok: 'Remove' })) await lf.deleteDoc(ref(id));
         }
       } catch (ex) { err(ex); }
     };

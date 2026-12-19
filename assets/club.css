@@ -1,0 +1,131 @@
+/* The Karaoke Club's look, shared by every club page (home, privacy, terms, profile, the event player).
+   Taken from the club's Canva designs (hiring posts, roll-up banner): the club blue, headings in white heavy Poppins,
+   peach for labels and small headings, orange for the main action, maroon blocks for tags. Flat like the posters, with
+   a little depth (soft shadows) so cards sit above the page. An event in its own theme (body.themed) keeps its colours.
+   Load it before a page's own styles, with Poppins:
+   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"> */
+:root {
+  --blue: #2747bf; --blue-card: #2f50c9; --blue-deep: #1d2f86; --line: rgba(255, 255, 255, .16);
+  --orange: #fe5614; --orange-2: #ff6309; --peach: #ffc495; --launch: #ffc696; --cream: #fff1e4;
+  --maroon: #640b11; --pink: #ffeced; --text: #ffffff; --muted: #dfe5ff; --bad: #ffb4a8; --good: #9ff0c4;
+  --font: Poppins, ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* depth: a soft blue-black shadow under raised things, and a faint light edge along their top */
+  --shadow: 0 1px 0 rgba(255, 255, 255, .10) inset, 0 10px 30px rgba(10, 20, 80, .30);
+  --shadow-up: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 16px 40px rgba(10, 20, 80, .42);
+  --ease: cubic-bezier(.2, .9, .3, 1.15);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { overscroll-behavior-y: none; }
+body {
+  margin: 0; background: var(--blue); color: var(--text); overflow-x: hidden;
+  min-height: 100vh; min-height: 100dvh;
+  font: 16px/1.6 var(--font);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+a { color: var(--peach); }
+b, strong { font-weight: 700; }
+
+/* Headings: white and heavy, no shadow (as on the posts); peach is for labels and small headings */
+h1, h2, h3 { font-family: var(--font); color: var(--text); }
+h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; letter-spacing: -.02em; font-weight: 800; margin: 10px 0 14px; text-shadow: none; }
+h2 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; letter-spacing: -.01em; font-weight: 800; margin: 0 0 14px; }
+h3 { font-size: 18px; line-height: 1.3; font-weight: 700; margin: 0; }
+.eyebrow, .label { color: var(--peach); font-weight: 700; letter-spacing: .01em; }
+.label { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px; }
+.muted { color: var(--muted); }
+.bad { color: var(--bad); font-weight: 600; }
+
+/* The top bar stays at the top as you scroll, over a blurred strip of the blue */
+.wrap > nav { position: sticky; top: 0; z-index: 40; margin: calc(-1 * env(safe-area-inset-top)) -32px 0;
+  padding: calc(12px + env(safe-area-inset-top)) 32px 12px;
+  background: rgba(39, 71, 191, .82); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom: 1px solid rgba(255, 255, 255, .07); }
+@media (max-width: 680px) { .wrap > nav { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; } }
+
+/* Buttons: flat solid colours like the posts; they lift a little on hover */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: 12px;
+  font: inherit; font-weight: 600; font-size: 15px; line-height: 1.3; text-decoration: none; cursor: pointer; touch-action: manipulation;
+  color: var(--text); background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .18);
+  transition: transform .15s, background .15s, border-color .15s, box-shadow .15s;
+}
+.btn:hover:not(:disabled) { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .32); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10, 20, 80, .3); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.98); box-shadow: none; }
+.btn:focus-visible { outline: 3px solid var(--peach); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 700; box-shadow: 0 4px 14px rgba(254, 86, 20, .35); }
+.btn.primary:hover:not(:disabled) { background: var(--orange-2); border-color: var(--orange-2); box-shadow: 0 8px 22px rgba(254, 86, 20, .45); }
+.btn.launch { background: var(--launch); border-color: var(--launch); color: var(--blue-deep); font-weight: 700; }
+.btn.launch:hover:not(:disabled) { background: #ffd6b3; border-color: #ffd6b3; }
+.btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, .08); box-shadow: none; }
+.btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+.btn.sm { padding: 6px 12px; font-size: 14px; border-radius: 10px; }
+.btn.big { font-size: 18px; padding: 14px 26px; border-radius: 14px; }
+.btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* Cards and panels: a touch lighter than the page, with a soft shadow under them */
+.card, .panel {
+  background: linear-gradient(180deg, #3356d2, #2d4dc6); border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+/* Text boxes (in :where(), so a page's own rule for a box always wins) */
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), textarea, select) {
+  font: inherit; font-size: 15px; color: var(--text); background: rgba(16, 28, 100, .55); border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 10px; padding: 10px 12px; width: 100%; transition: border-color .15s, background .15s;
+}
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), textarea, select):focus {
+  outline: 2px solid var(--peach); outline-offset: 0; border-color: transparent; background: rgba(16, 28, 100, .75); }
+::placeholder { color: rgba(223, 229, 255, .6); }
+input[type=checkbox], input[type=radio] { accent-color: var(--orange); }
+/* Phones zoom the page in when you tap a box with text under 16px, so on touch screens boxes are 16px */
+@media (pointer: coarse) {
+  :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), textarea, select) { font-size: 16px; }
+}
+
+/* Tags: the posts' maroon blocks ("DEADLINE: JULY 3RD") */
+.tag, .badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; line-height: 1.5;
+  padding: 3px 9px; border-radius: 4px; background: var(--maroon); color: var(--pink); vertical-align: 3px; }
+.tag.soft, .badge.draft { background: rgba(255, 255, 255, .14); color: var(--muted); }
+.tag.peach, .badge.test { background: var(--peach); color: var(--blue-deep); }
+.tag.live, .badge.live { background: var(--orange); color: #fff; }
+.tag.live::before, .badge.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  margin-right: 6px; vertical-align: 1px; animation: club-pulse 1.6s ease-in-out infinite; }
+@keyframes club-pulse { 50% { opacity: .35; } }
+
+/* Loading: three dots instead of a blank page */
+.loading { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 30vh; color: var(--muted); font-weight: 500; }
+.loading i { width: 10px; height: 10px; border-radius: 50%; background: var(--peach); opacity: .3; animation: club-dot 1.1s ease-in-out infinite; }
+.loading i:nth-child(2) { animation-delay: .18s; } .loading i:nth-child(3) { animation-delay: .36s; }
+.loading span { margin-left: 6px; }
+@keyframes club-dot { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
+
+/* Messages drop in from the top of the screen (assets/ui.js toast) */
+.club-toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 90; width: max-content; max-width: calc(100vw - 24px);
+  padding: 12px 18px; border-radius: 14px; background: var(--blue-deep); color: #fff; font-weight: 600; font-size: 15px; white-space: pre-line;
+  border: 1px solid rgba(255, 255, 255, .14); border-left: 4px solid var(--peach); box-shadow: 0 14px 40px rgba(5, 10, 50, .55); cursor: pointer;
+  transform: translate(-50%, calc(-100% - 24px - env(safe-area-inset-top))); transition: transform .45s var(--ease); }
+.club-toast.in { transform: translate(-50%, 0); }
+.club-toast.bad { border-left-color: var(--orange); }
+.club-toast.good { border-left-color: var(--good); }
+
+/* "Are you sure?" and "Type a value" boxes (assets/ui.js ask) */
+.club-ask { border: 0; padding: 0; background: none; color: var(--text); max-width: min(440px, calc(100vw - 32px)); width: 100%; overflow: visible; }
+.club-ask::backdrop { background: rgba(8, 14, 50, .6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.club-ask form { padding: 22px; border-radius: 20px; background: var(--blue); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 24px 60px rgba(5, 10, 50, .6); }
+.club-ask[open] form { animation: club-pop .25s var(--ease); }
+.club-ask p { margin: 0 0 16px; font-size: 17px; font-weight: 500; white-space: pre-line; }
+.club-ask label { display: grid; gap: 6px; margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--peach); }
+.club-ask .row { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+@keyframes club-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .club-toast { transition: none; } .club-ask[open] form { animation: none; }
+  .loading i, .tag.live::before, .badge.live::before { animation: none; opacity: .8; }
+  .btn { transition: none; }
+}

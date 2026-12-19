@@ -8,6 +8,7 @@ import { fb, fbAuth } from './fb.js?v=2';
 import { adminHosts, validEmail, bigPhoto } from '../events/events-logic.js?v=5';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
 import { cropImage } from './crop.js?v=1';
+import { toast, ask } from './ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,7 +146,7 @@ grid.addEventListener('click', async (e) => {
   if (b.dataset.t === 'photo') pickPhoto(m);
   else if (b.dataset.t === 'nophoto') { m.photo = ''; render(); save(id, { photo: '' }).catch(() => {}); }
   else if (b.dataset.t === 'remove') {
-    if (!confirm(`Remove ${m.name || 'this member'} from the team? This can't be undone.`)) return;
+    if (!await ask(`Remove ${m.name || 'this member'} from the team? This can't be undone.`, { ok: 'Remove' })) return;
     try {
       await fs.deleteDoc(fs.doc(db, 'clubTeam', id));
       team = team.filter((x) => x.id !== id);
@@ -254,7 +255,7 @@ async function signInFromTop() {
     const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
     if (m && !m.exists() && u.uid !== OWNER_UID) location.href = 'profile/';
   } catch (err) {
-    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') alert(`Sign-in didn't work: ${err.code || err.message}`);
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
   }
 }
 
@@ -303,7 +304,7 @@ orgEl.addEventListener('click', async (e) => {
       else if (isAdmin) window.scrollTo({ top: 0, behavior: 'smooth' }); // to the Launch event player button
     } else await authApi.signOut(auth);
   } catch (err) {
-    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') alert(`Sign-in didn't work: ${err.code || err.message}`);
+    if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
   }
 });
 

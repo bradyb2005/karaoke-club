@@ -9,8 +9,12 @@
 <link rel="icon" href="/img/favicon.svg">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/layout.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/club.css?v=1">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
-<link rel="stylesheet" href="/events/events.css?v=10">
+<link rel="stylesheet" href="/events/events.css?v=11">
 </head>
 <body data-view="me">
 <div class="glow"></div>
@@ -20,10 +24,10 @@
     <a class="brand" href="/"><img src="/img/kc-line.png" alt="SUO Karaoke Club" width="640" height="132"></a>
     <div class="who" id="who"></div>
   </nav>
-  <main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
+  <main id="app" aria-live="polite"><p class="loading"><i></i><i></i><i></i><span>Loading…</span></p></main>
 </div>
 <dialog id="fontDialog" class="font-dialog"></dialog>
-<script type="module" src="/events/events.js?v=9"></script>
+<script type="module" src="/events/events.js?v=10"></script>
 <script src="/assets/dots.js?v=1"></script>
 </body>
 </html>

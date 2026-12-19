@@ -8,8 +8,9 @@
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import * as L from './events-logic.js?v=5';
-import { accounts } from './accounts.js?v=6';
-import { night } from './night.js?v=4';
+import { accounts } from './accounts.js?v=7';
+import { night } from './night.js?v=5';
+import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,7 +56,7 @@ function drawWho() {
 }
 async function signIn() {
   try { await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider()); } catch (e) {
-    if (!/popup-closed|cancelled-popup/.test(e.code || '')) alert(`Sign-in didn't work: ${e.code || e.message}`);
+    if (!/popup-closed|cancelled-popup/.test(e.code || '')) toast(`Sign-in didn't work: ${e.code || e.message}`, 'bad');
   }
 }
 document.addEventListener('click', (e) => {
@@ -137,7 +138,7 @@ function evCard(e) {
     </div></article>`;
 }
 async function showList(msg) {
-  main.innerHTML = '<p class="muted">Loading events…</p>';
+  main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading events…</span></p>';
   try { await loadEvents(); } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the events: ${esc(e.code || e.message)}</p>`; return; }
   const { upcoming, past } = L.splitEvents(events);
   main.innerHTML = `<div class="head-row"><div><h1>Event player</h1><p class="muted" style="margin:0">Create an event here and publish it to list it under Upcoming events on the club's site.</p></div>
@@ -162,7 +163,7 @@ main.addEventListener('click', async (e) => {
     if (b.dataset.l === 'pub') {
       if (!ev.published) {
         const { errors } = L.cleanEvent(ev);
-        if (errors.length) { alert(`Fix these first (Edit):\n• ${errors.join('\n• ')}`); return; }
+        if (errors.length) { toast(`Fix these first (Edit):\n• ${errors.join('\n• ')}`, 'bad'); return; }
       }
       b.disabled = true;
       await fs.updateDoc(fs.doc(db, 'clubEvents', id), { published: !ev.published, testing: false, updatedAt: fs.serverTimestamp(), updatedBy: user.email });
@@ -173,7 +174,7 @@ main.addEventListener('click', async (e) => {
       showList({ text: ev.testing ? `“${ev.name}” is a plain draft again: only organizers can open it.`
         : `“${ev.name}” is in test mode: anyone with its link can check in and request songs, any day. It's not on the club's site. Use “Clear test data” in Run the night to start over.` });
     } else if (b.dataset.l === 'del') {
-      if (!confirm(`Delete “${ev.name || 'this event'}” for good? This can't be undone.`)) return;
+      if (!await ask(`Delete “${ev.name || 'this event'}” for good? This can't be undone.`, { ok: 'Delete' })) return;
       await fs.deleteDoc(fs.doc(db, 'clubEvents', id));
       showList({ text: 'Deleted.' });
     }
@@ -185,7 +186,7 @@ async function openEditor(id) {
   if (draft && draftId === id) return; // already open (the hash changed back)
   isNew = !id;
   if (id) {
-    main.innerHTML = '<p class="muted">Loading…</p>';
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading…</span></p>';
     try {
       const snap = await fs.getDoc(fs.doc(db, 'clubEvents', id));
       if (!snap.exists()) { main.innerHTML = '<p class="bad">That event doesn\'t exist (it may have been deleted).</p><p><a class="btn" href="#">← Events</a></p>'; return; }
@@ -315,7 +316,7 @@ main.addEventListener('change', (e) => {
     drawEditor();
   } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; }
 });
-main.addEventListener('click', (e) => {
+main.addEventListener('click', async (e) => {
   if (!draft || !$('evForm')) return;
   const b = e.target.closest('[data-e], [data-font], [data-all]');
   if (!b) return;
@@ -328,7 +329,7 @@ main.addEventListener('click', (e) => {
   const act = b.dataset.e;
   if (act === 'back') {
     e.preventDefault();
-    if (dirty && !confirm('Leave without saving your changes?')) return;
+    if (dirty && !await ask('Leave without saving your changes?', { ok: 'Leave', cancel: 'Keep editing' })) return;
     dirty = false; draft = null; draftId = null;
     if (location.hash) location.hash = ''; else route();
   } else if (act === 'logo') pickLogo();

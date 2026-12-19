@@ -6,6 +6,7 @@
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
 import * as L from './events-logic.js?v=5';
 import { cropImage } from '../assets/crop.js?v=1';
+import { ask, askText } from '../assets/ui.js?v=1';
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 let qrReady;
@@ -31,7 +32,7 @@ export function accounts(c) {
   let desk = null; // { id, ev, members, here: Map(uid -> checkin), timer }
   async function showCheckin(id) {
     clearTimeout(desk?.timer);
-    main.innerHTML = '<p class="muted">Loading the check-in desk…</p>';
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the check-in desk…</span></p>';
     try {
       const [evSnap, mem, here] = await Promise.all([
         fs.getDoc(fs.doc(db, 'clubEvents', id)), fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'clubEvents', id, 'checkins'))]);
@@ -136,7 +137,7 @@ export function accounts(c) {
     else if (act === 'yes') { const m = desk.members.find((x) => x.uid === b.dataset.uid); if (m) { b.disabled = true; checkIn(m); } }
     else if (act === 'undo') {
       const uid = b.closest('[data-uid]').dataset.uid, h = desk.here.get(uid);
-      if (!confirm(`Undo ${h.first} ${h.last}'s check-in?`)) return;
+      if (!await ask(`Undo ${h.first} ${h.last}'s check-in?`, { ok: 'Undo check-in' })) return;
       try {
         const batch = fs.writeBatch(db);
         batch.delete(fs.doc(db, 'clubEvents', desk.id, 'checkins', uid));
@@ -254,7 +255,7 @@ export function accounts(c) {
       main.innerHTML = `<div class="center-box"><h1>Your profile</h1><p class="muted">Sign in with the Google account you checked in with to see the events you've been to.</p><p>${c.signInButton('Sign in with Google')}</p></div>`;
       return;
     }
-    main.innerHTML = '<p class="muted">Loading your profile…</p>';
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading your profile…</span></p>';
     const email = (u.email || '').toLowerCase();
     let member = null, attended = [], past = {};
     try {
@@ -300,9 +301,9 @@ export function accounts(c) {
 
   // ---------------------------------------------------------------- The Voice UBCO history (owner, after a show)
   async function importVoice() {
-    const event = prompt('Which show is this? (shown on profiles)', 'The Voice UBCO 2027');
+    const event = await askText('Which show is this? (shown on profiles)', 'The Voice UBCO 2027');
     if (!event) return null;
-    const date = prompt('Its date (YYYY-MM-DD)', '2027-04-01');
+    const date = await askText('Its date (YYYY-MM-DD)', '2027-04-01');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { text: 'Not imported: the date should look like 2027-04-01.', bad: true };
     const [singers, results, audience] = await Promise.all(['voiceSingers', 'voiceSingerResults', 'voiceAudience'].map((n) => fs.getDocs(fs.collection(db, n))));
     const list = singers.docs.map((d) => ({ pid: d.id, ...d.data() }));

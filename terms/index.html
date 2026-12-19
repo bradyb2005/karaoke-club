@@ -10,30 +10,22 @@
 <link rel="icon" href="/img/favicon.svg">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/layout.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/assets/club.css?v=1">
 <link rel="stylesheet" href="/assets/dots.css?v=1">
 <style>
   /* The privacy page's look */
-  :root {
-    --blue: #2747bf; --blue-card: #2f50c9; --line: rgba(255, 255, 255, .16);
-    --orange: #fe5614; --peach: #ffc495; --cream: #fff1e4; --text: #fff7ef; --muted: #dfe5ff;
-    color-scheme: dark;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--blue); color: var(--text);
-    font: 16px/1.65 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
-  }
+  body { line-height: 1.65; }
   .wrap { max-width: 860px; }
-  nav { padding: 22px 0; }
   .brand img { height: 36px; width: auto; display: block; }
   @media (min-width: 681px) { .brand img { height: 52px; } }
-  h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.08; letter-spacing: -.02em; margin: 28px 0 6px; font-weight: 900; color: var(--peach);
-    text-shadow: 3px 3px 0 var(--orange); }
+  h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.08; margin: 28px 0 6px; }
   .updated { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
-  h2 { font-size: 22px; margin: 40px 0 6px; color: var(--peach); font-weight: 900; }
+  h2 { font-size: 22px; margin: 40px 0 6px; color: var(--text); font-weight: 800; }
   p, li { color: var(--muted); }
-  b { color: var(--cream); }
+  b { color: var(--text); }
   ul { padding-left: 22px; }
   li { margin: 4px 0; }
   a { color: var(--peach); }
