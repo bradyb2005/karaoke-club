@@ -22,11 +22,11 @@
 <meta name="theme-color" content="#2747bf">
 <link rel="icon" href="img/favicon.svg">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/layout.css">
+<link rel="stylesheet" href="assets/layout.css?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=1">
+<link rel="stylesheet" href="/assets/club.css?v=2">
 <script>document.documentElement.classList.add('js');</script>
 <style>
   /* Colours from the club's Canva designs (roll-up banner, hiring posts) */
@@ -71,8 +71,10 @@
   nav .links button.signin:hover { background: var(--cream); }
   @media (min-width: 681px) { nav .links button.signin { font-size: 17px; padding: 9px 18px; } }
   @media (max-width: 680px) { nav .links button.me { width: 36px; height: 36px; border-width: 2px; } nav .links button.signin { font-size: 13px; padding: 6px 10px; } }
+  /* The home page's top bar has no background and scrolls away with the page */
+  .wrap > nav { position: static; margin: 0; padding: 22px 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; }
   @media (min-width: 681px) {
-    .wrap > nav { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: 16px; }
+    .wrap > nav { padding: 33px 0; }
     .brand img { height: 48px; }
     nav .links { gap: 33px; }
     nav .links a { font-size: 20px; }
