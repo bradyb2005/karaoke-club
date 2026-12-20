@@ -298,7 +298,8 @@ body.themed .site-foot a { color: var(--ev-secondary); }
 .profile > .panel + .panel, .profile > section + section { margin-top: 18px; } /* a member's page: space between the boxes */
 
 /* KaraFun box in the host view (phase 3b) */
-.kf-panel pre.cmd { white-space: pre-wrap; word-break: break-all; background: #f3f5fc; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+.kf-panel pre.cmd { white-space: pre-wrap; word-break: break-all; background: rgba(10, 20, 70, .45); border: 1px solid rgba(255, 255, 255, .18); border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+.kf-panel pre.cmd, .kf-panel pre.cmd code { color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 1; }
 .kf-panel h3 { font-size: 16px; margin: 16px 0 4px; }
 .kf-panel .q-list .row { gap: 12px; }
 .q-tag.kf-in { color: #1d7a3a; }
