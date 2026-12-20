@@ -389,3 +389,44 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .scr-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
 .panel.now-panel > p.hint { margin: 12px 0 0; } /* the projector hint: .panel > p.hint pulls it up against the buttons */
 .now-panel > .bad { margin-top: 8px; }
+/* ---- Best performance voting (phase 3c piece 2) ---- */
+/* Event form: voting time, weights and judges under Best performance */
+.judging { margin: 6px 0 14px; display: grid; gap: 10px; }
+.judging h3 { margin: 6px 0 0; font-size: 15px; color: var(--peach); }
+.judging h3 small { display: block; font-weight: 500; color: var(--muted); font-size: 13px; }
+.w-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.w-row input { width: 84px; }
+.pct { color: var(--muted); font-weight: 700; min-width: 3em; }
+.judge-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.judge-pick li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.judge-pick .check { margin: 0; }
+/* Host view: the vote under On stage, the queue's vote tag, the Scores tab */
+.vote-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .15); }
+.panel.now-panel > p.hint.vote-ctl { margin: 14px 0 0; }
+.vote-left { font-variant-numeric: tabular-nums; }
+.q-tag.vote { color: var(--peach); }
+.table-wrap { overflow-x: auto; }
+.score-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.score-table th, .score-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, .12); vertical-align: top; }
+.score-table th { color: var(--peach); font-size: 13px; }
+.score-table td small { display: block; color: var(--muted); font-size: 13px; }
+.score-table tr.now td { background: rgba(255, 198, 150, .08); }
+.j-notes { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; }
+/* Event page: the vote card and the judge's panel */
+.vote-card { border-color: var(--ev-secondary); }
+.vote-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 12px; }
+.vote-btns button { font: inherit; font-size: 20px; font-weight: 800; padding: 12px 0; border-radius: 14px; cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--ev-text) 30%, transparent); background: none; color: var(--ev-text); }
+.vote-btns button.on { background: var(--ev-secondary); border-color: var(--ev-secondary); color: var(--ev-bg); }
+.judge-card { margin-bottom: 16px; }
+.judge-song { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--ev-text) 15%, transparent); }
+.judge-song.now { border-top-color: var(--ev-secondary); }
+.j-row { display: flex; gap: 8px; align-items: flex-start; }
+.j-row input { width: 72px; flex: none; font-size: 18px; text-align: center; }
+.j-row textarea { flex: 1; min-width: 0; min-height: 40px; resize: vertical; }
+.j-state { color: var(--muted); }
+/* Big screen: the vote */
+.scr-vote .scr-info ul { margin-top: 2vh; }
+.scr-count { margin: 3vh 0 0; font-size: 4.4vh; font-weight: 700; } .scr-count b { font-variant-numeric: tabular-nums; color: var(--ev-secondary); font-size: 6vh; }
+.scr-qr.vote { position: static; flex-direction: column; text-align: center; font-size: 2.6vh; flex: none; }
+.scr-qr.vote .qr { width: 34vh; height: 34vh; } .scr-qr.vote b { font-size: 3.4vh; }

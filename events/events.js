@@ -4,12 +4,14 @@
 //   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
 //   /events/#checkin/ID, ?join=CODE   check-in desk, a new guest's sign-up; /profile/ (this script too) your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
-//   /events/#host/ID, #screen/ID  running the night (queue, KaraFun) and the big screen on the KaraFun Mac (night.js)
+//   /events/#host/ID, #screen/ID  running the night (queue, KaraFun, voting) and the big screen on the KaraFun Mac (night.js)
+// Best performance voting: the form's voting time and judges (club execs on Our Team with an email), vote-logic.js.
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=15';
+import { night } from './night.js?v=16';
+import * as V from './vote-logic.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -189,9 +191,37 @@ async function openEditor(id) {
     draft = L.blankEvent();
     draftId = fs.doc(fs.collection(db, 'clubEvents')).id; // known now, so fonts can be uploaded before the first save
   }
+  draft.voting = V.cleanVoting(draft.voting);
+  draft.judges = V.cleanJudges(draft.judges);
   dirty = false;
   drawEditor();
+  loadExecs().then(() => { if (draft) drawJudging(); });
 }
+// The club execs (Our Team cards) and their private emails (site/admins members): who can judge Best performance
+let execs = null;
+async function loadExecs() {
+  if (execs) return;
+  try {
+    const snap = await fs.getDocs(fs.collection(db, 'clubTeam'));
+    execs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.name).localeCompare(String(b.name)))
+      .map((m) => ({ id: m.id, name: m.name || '', title: m.title || '', email: L.validEmail(admins?.members?.[m.id]?.email || '') ? admins.members[m.id].email.trim().toLowerCase() : '' }));
+  } catch (e) { console.warn(e); execs = []; }
+}
+// Voting time, the audience's weight and the judges, under Best performance
+function judgingHtml() {
+  const d = draft, sh = V.weightShares(d.voting, d.judges), on = new Map(d.judges.map((j) => [j.id, j]));
+  const gone = d.judges.filter((j) => execs?.length && !execs.some((x) => x.id === j.id)); // ticked, then taken off Our Team
+  return `<div class="judging"><div class="grid2">
+      <label class="f">Voting time <small>seconds after each voted song; 0 keeps it open until you close it</small><input type="number" min="0" max="${V.MAX_VOTE_SECS}" step="5" data-v="secs" value="${d.voting.secs}"></label>
+      <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${d.voting.audience}"><span class="pct" data-pct="audience">${sh.audience}%</span></span></label></div>
+    <p class="hint">Voting opens by itself when the host marks a singer's first solo song Done. Duets and later songs aren't voted on.</p>
+    <h3>Judges <small>optional: club execs score each voted song 0-10 on their phone and can skip any</small></h3>
+    ${!execs ? '<p class="muted">Loading the team…</p>' : `<ul class="judge-pick">${execs.map((x) => { const j = on.get(x.id); return `<li>
+      <label class="check"><input type="checkbox" data-j="${esc(x.id)}"${j ? ' checked' : ''}${x.email ? '' : ' disabled'}><span>${esc(x.name || 'No name')}<small>${esc(x.title)}${x.email ? '' : `${x.title ? ' · ' : ''}needs their Google email on Our Team first${isOwner() ? '' : ' (the owner adds it)'}`}</small></span></label>
+      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${j.weight}" aria-label="${esc(x.name)}'s weight"><span class="pct" data-pct="${esc(x.id)}">${sh[x.id]}%</span></span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
+      ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
+}
+function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
 const inp = (k, label, type = 'text', extra = '') => `<label class="f">${label}<input type="${type}" data-k="${k}" value="${esc(draft[k])}" ${extra}></label>`;
 function drawEditor() {
   const d = draft, hasPrizes = d.prizes.performance || d.prizes.bestDressed;
@@ -242,6 +272,7 @@ function drawEditor() {
       <label class="check"><input type="checkbox" data-x="prizes"${hasPrizes ? ' checked' : ''}><span>This event has prizes</span></label>
       <div class="sub"${hasPrizes ? '' : ' hidden'} id="prizeOpts">
         <label class="check"><input type="checkbox" data-x="performance"${d.prizes.performance ? ' checked' : ''}><span>Best performance<small>From the audience's votes (and judges', if there are any).</small></span></label>
+        ${d.prizes.performance ? `<div class="sub" id="judging">${judgingHtml()}</div>` : ''}
         <label class="check"><input type="checkbox" data-x="bestDressed"${d.prizes.bestDressed ? ' checked' : ''}><span>Best dressed<small>Guests upload one photo of themselves; hosts shortlist, and the audience votes after the show.</small></span></label>
       </div>
     </section>
@@ -285,6 +316,13 @@ main.addEventListener('input', (e) => {
     const m = $('mapCheck');
     if (m) m.href = L.mapLinks(draft)?.link || '#';
   }
+  else if (t.dataset.v || t.dataset.jw) {
+    if (t.dataset.v) draft.voting[t.dataset.v] = t.value;
+    else { const j = draft.judges.find((x) => x.id === t.dataset.jw); if (j) j.weight = t.value; }
+    dirty = true;
+    const sh = V.weightShares(draft.voting, draft.judges);
+    main.querySelectorAll('[data-pct]').forEach((el) => { el.textContent = `${sh[el.dataset.pct] ?? 0}%`; });
+  }
   else if (t.dataset.c) {
     const v = t.value.trim().toLowerCase(), k = t.dataset.c;
     if (!L.isHex(v)) return;
@@ -306,7 +344,14 @@ main.addEventListener('change', (e) => {
     draft.prizes = t.checked ? { performance: true, bestDressed: draft.prizes.bestDressed } : { performance: false, bestDressed: false };
     dirty = true;
     drawEditor();
-  } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; }
+  } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; if (t.dataset.x === 'performance') drawEditor(); }
+  else if (t.dataset.j) {
+    const x = execs?.find((m) => m.id === t.dataset.j);
+    draft.judges = draft.judges.filter((j) => j.id !== t.dataset.j);
+    if (t.checked && x) draft.judges.push({ id: x.id, name: x.name, weight: 1 });
+    draft.judges = V.cleanJudges(draft.judges);
+    dirty = true; drawJudging();
+  }
 });
 main.addEventListener('click', async (e) => {
   if (!draft || !$('evForm')) return;
@@ -334,18 +379,35 @@ main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 
 async function save(publish) {
   const { data, errors } = L.cleanEvent({ ...draft, published: publish || draft.published });
+  if (draft.voting.secs !== '' && !(Number(draft.voting.secs) >= 0 && Number(draft.voting.secs) <= V.MAX_VOTE_SECS)) errors.push(`The voting time should be 0 to ${V.MAX_VOTE_SECS} seconds.`);
   if (errors.length) { say(errors.join(' '), true); return; }
+  // Judges: only execs still on Our Team with an email (if the team didn't load, keep them as they are)
+  if (data.prizes.performance) await loadExecs();
+  if (execs?.length) draft.judges = draft.judges.filter((j) => execs.some((x) => x.id === j.id && x.email));
+  // Only events with Best performance (or that had judges to clear) save these, so the rest save as before
+  const judging = data.prizes.performance || draft.judges.length > 0;
+  if (judging) Object.assign(data, { voting: V.cleanVoting(draft.voting), judges: data.prizes.performance ? V.cleanJudges(draft.judges) : [] });
   say('Saving…');
   try {
     const meta = { updatedAt: fs.serverTimestamp(), updatedBy: user.email };
     if (isNew) Object.assign(meta, { createdAt: fs.serverTimestamp(), createdBy: user.email });
     await fs.setDoc(fs.doc(db, 'clubEvents', draftId), { ...data, ...meta }, { merge: true });
+    if (judging && execs?.length) await saveJudgeAccess(draftId, data.judges);
     dirty = false;
     const name = data.name;
     draft = null; draftId = null;
     location.hash = '';
     showList({ text: publish ? `“${name}” is saved and on the club's site.` : `“${name}” is saved${data.published ? '' : ' as a draft'}.` });
   } catch (err) { say(`Couldn't save: ${err.code || err.message}`, true); }
+}
+
+// Who may judge: clubEvents/{id}/judges/{email} { id, name }, private (judges find theirs when they open the event page)
+async function saveJudgeAccess(id, judges) {
+  const col = fs.collection(db, 'clubEvents', id, 'judges'), have = await fs.getDocs(col), batch = fs.writeBatch(db);
+  const want = new Map(judges.map((j) => [execs.find((x) => x.id === j.id)?.email, j]).filter(([em]) => em));
+  have.docs.forEach((d) => { if (!want.has(d.id)) batch.delete(d.ref); });
+  want.forEach((j, em) => batch.set(fs.doc(col, em), { id: j.id, name: j.name }));
+  await batch.commit();
 }
 
 // ---- Logo: shrunk to 600 px (kept see-through), saved with the event
