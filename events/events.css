@@ -387,4 +387,5 @@ body.scr-idle { cursor: none; }
 body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; }
 /* Host view: the projector controls under On stage */
 .scr-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
-.scr-ctl + .hint, .now-panel > .bad { margin-top: 8px; }
+.panel.now-panel > p.hint { margin: 12px 0 0; } /* the projector hint: .panel > p.hint pulls it up against the buttons */
+.now-panel > .bad { margin-top: 8px; }
