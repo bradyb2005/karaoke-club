@@ -238,14 +238,30 @@ def sync_queue(want):
         ax.close()
 
 
-KEY_DELETE = 51
+KEY_ESCAPE = 53
 
 
-def remove_from_queue(title, singer='', ways=('menu', 'key'), back=None):
-    """Take a song out of KaraFun's queue. First in the background: select its row and use Edit > Delete (only once
-    the queue table really has the focus and the row is selected, so nothing else gets deleted); else with KaraFun in
-    front: click the row's title and press Delete. Checks the queue got one shorter. Never the song playing now.
-    Returns (how, message); back() puts the show's browser back in front afterwards."""
+def right_click(ax, x, y):
+    """A real right-click (two-finger click) at (x, y): the app in front gets it."""
+    pt = NP.CGPoint(round(x), round(y))
+    for kind in (5, 3, 4):  # moved, right down, right up
+        ax.post(ax.CG.CGEventCreateMouseEvent(None, kind, pt, 1))
+        time.sleep(0.05)
+
+
+def menu_item_named(ax, name):
+    """The open context menu's item with exactly this name, or None (the menu bar's menus don't have queue items)."""
+    for n in ax.walk(ax.app, 12000):
+        if n['role'] == 'AXMenuItem' and NP.text_of(n) == name and n['enabled'] is not False:
+            return n
+    return None
+
+
+def remove_from_queue(title, singer='', back=None):
+    """Take a song out of KaraFun's queue the way a person does: right-click its row (KaraFun comes to the front for
+    that) and choose "Remove from Queue", exactly that item, nothing else; if it isn't there, Esc closes the menu.
+    Checks the queue got one shorter. Never the song playing now. Returns (how, message); back() puts the show's
+    browser back in front afterwards."""
     ax = NP.Ax(NP.kf_pid())
     try:
         rows = read_queue(ax)
@@ -254,42 +270,27 @@ def remove_from_queue(title, singer='', ways=('menu', 'key'), back=None):
             return 'gone', f'"{title}" isn\'t in KaraFun\'s queue.'
         if i == 0 and NP.kf_playing():
             return '', f'"{title}" is playing in KaraFun right now, so I left it.'
-        n = len(rows)
-        gone = lambda: len(read_queue(ax)) == n - 1
-        tried = []
-        if 'menu' in ways:
-            r = rows[i]
-            ax.AS.AXUIElementSetAttributeValue(r['table'], ax.s('AXFocused'), ax.true)
-            ax.AS.AXUIElementSetAttributeValue(r['el'], ax.s('AXSelected'), ax.true)
-            time.sleep(0.2)
-            item = {NP.text_of(m): m for m in ax.menu_items('Edit')}.get('Delete')
-            if ax.get(r['el'], 'AXSelected') is True and ax.get(r['table'], 'AXFocused') is True and item and item['enabled'] is not False:
-                ax.press(item['el'])
-                time.sleep(0.6)
-                if gone():
-                    return 'menu', f'Took "{title}" out of KaraFun\'s queue.'
-                tried.append('Edit > Delete')
-            else:
-                tried.append("selecting it in the background (KaraFun didn't let me)")
-        if 'key' in ways:
-            rows = read_queue(ax)
-            i = find_row(rows, title, singer)
-            if i is None:
-                return 'gone', f'"{title}" isn\'t in KaraFun\'s queue.'
-            r = rows[i]
-            NP.kf_in_front()
-            try:
-                ax.click(r['x'] + r['w'] * 0.45, r['y'] + r['h'] / 2)  # the title column, away from the # and singer boxes
-                time.sleep(0.3)
-                ax.key(KEY_DELETE)
-                time.sleep(0.6)
-                if gone():
-                    return 'key', f'Took "{title}" out of KaraFun\'s queue.'
-                tried.append('clicking it and pressing Delete')
-            finally:
-                if back:
-                    back()
-        return '', f'Couldn\'t take "{title}" out of KaraFun\'s queue ({" and ".join(tried)} didn\'t work). Remove it in KaraFun.'
+        n, r = len(rows), rows[i]
+        NP.kf_in_front()
+        try:
+            right_click(ax, r['x'] + r['w'] * 0.45, r['y'] + r['h'] / 2)  # the title column, away from the # and singer boxes
+            item = None
+            for _ in range(10):
+                time.sleep(0.15)
+                item = menu_item_named(ax, 'Remove from Queue')
+                if item:
+                    break
+            if not item:
+                ax.key(KEY_ESCAPE)
+                return '', f'Couldn\'t take "{title}" out of KaraFun\'s queue (no "Remove from Queue" in its right-click menu). Remove it in KaraFun.'
+            ax.press(item['el'])
+            time.sleep(0.6)
+        finally:
+            if back:
+                back()
+        if len(read_queue(ax)) == n - 1:
+            return 'menu', f'Took "{title}" out of KaraFun\'s queue.'
+        return '', f'Chose "Remove from Queue" for "{title}", but KaraFun\'s queue didn\'t get shorter. Check KaraFun.'
     finally:
         ax.close()
 
@@ -630,7 +631,7 @@ def main():
             if '--remove' in sys.argv:
                 rest = sys.argv[sys.argv.index('--remove') + 1:]
                 how, msg = remove_from_queue(rest[0], rest[1] if len(rest) > 1 else '')
-                print(msg + (f' (by {"Edit > Delete in the background" if how == "menu" else "clicking it and pressing Delete"})' if how in ('menu', 'key') else ''))
+                print(msg)
             if '--move' in sys.argv:
                 rest = sys.argv[sys.argv.index('--move') + 1:]
                 print(move_in_queue(rest[0], rest[1], rest[2] if len(rest) > 2 else '')[1])
