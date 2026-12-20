@@ -218,9 +218,39 @@ export const kfGone = (before, reqs) => [...before.values()].filter((x) => !reqs
 export function screenScene(reqs, live = {}, slides = []) {
   const cur = reqs.find((r) => r.status === 'now') || null, next = queueOrder(reqs)[0] || null;
   if (cur) return { kind: 'now', cur, next };
-  if (live.preshow && slides.length && !reqs.some((r) => r.status === 'sung')) return { kind: 'preshow', next };
+  // The host's Live tab picks the show's section (clubEventLive.section, as The Voice's Live tab): Pre-show cycles the
+  // pre-show slides, Show intro steps through its slides, Show is the night itself
+  if (live.section === 'intro') return { kind: 'intro', next };
+  if (live.preshow && slides.length && (live.section === 'preshow' || !reqs.some((r) => r.status === 'sung'))) return { kind: 'preshow', next };
   return { kind: 'between', next };
 }
+// The show's section on the host's Live tab: Pre-show, Show intro, Show or Results finale (the winner reveal)
+export function liveSection(live = {}) {
+  if (live.reveal?.on) return 'finale';
+  if (live.section === 'intro') return 'intro';
+  if (live.section === 'preshow' || (live.preshow && !live.section)) return 'preshow';
+  return 'show';
+}
+// The show intro's slides, in order: the event's ticked ones (events-logic.js SLIDE_GROUPS intro) that have something
+// to show. judges: how many judges there are; the judges slide reveals them one click at a time, as The Voice does.
+export function introSteps(ev = {}, judges = 0) {
+  const on = ev.slides?.intro || [];
+  return ['intro', 'singers', 'prizes', 'judges', 'scan'].filter((id) => on.includes(id)
+    && (id !== 'prizes' || !!(ev.prizes?.performance || ev.prizes?.bestDressed)) && (id !== 'judges' || judges > 0));
+}
+// One click on the intro: the next slide, or on the judges slide the next judge. Returns { step, shown } or null at an end.
+export function introMove(steps, judges, step, shown, dir) {
+  const items = (id) => (id === 'judges' ? judges : 0);
+  let i = Math.min(step || 0, Math.max(0, steps.length - 1)), k = shown || 0;
+  if (!steps.length) return null;
+  if (dir > 0) {
+    if (k < items(steps[i])) k++;
+    else if (i + 1 < steps.length) { i++; k = 0; } else return null;
+  } else if (k > 0) k--;
+  else if (i > 0) { i--; k = items(steps[i]); } else return null;
+  return { step: i, shown: k };
+}
+export const INTRO_LABEL = { intro: 'Welcome', singers: 'Singers', prizes: 'Prize pool', judges: 'Judges', scan: 'Voting instructions' };
 // The pre-show slides a regular night shows, in order: the event's ticked ones that have something to show
 export function preshowSlides(ev = {}) {
   const on = ev.slides?.preshow || [];
@@ -228,6 +258,17 @@ export function preshowSlides(ev = {}) {
 }
 export const SLIDE_SECS = 10;
 export const slideAt = (list, now) => (list.length ? list[Math.floor(now / (SLIDE_SECS * 1000)) % list.length] : null);
+// Every pre-show slide a regular night can show, for the host's slide switch (the ones not ticked are greyed out)
+export const PRESHOW_ALL = [['welcome', 'Welcome'], ['prizes', 'Prize pool'], ['scan', 'Request a song']];
+// The pre-show slide right now: { id, into (0-1 of its time), paused }. slide: clubEventLive.slide { id, at, paused },
+// where the host jumped to (and paused on); without it, the slides go round by the clock.
+export function slideNow(list, now, slide) {
+  if (!list.length) return null;
+  const ms = SLIDE_SECS * 1000, i0 = slide?.id ? list.indexOf(slide.id) : -1;
+  if (i0 >= 0 && slide.paused) return { id: slide.id, into: 0, paused: true };
+  const t = i0 >= 0 ? Math.max(0, now - Number(slide.at || now)) : now, k = Math.floor(t / ms);
+  return { id: list[((i0 >= 0 ? i0 : 0) + k) % list.length], into: (t % ms) / ms, paused: false };
+}
 // The singer's name on the big screen: long names start smaller (in vh)
 export const nameVh = (text) => Math.min(11, Math.max(5, 150 / Math.max(10, String(text || '').length)));
 // Which app the KaraFun Mac shows on the projector: clubEventLive/{eid}.screen { kf: KaraFun (true) or the big screen,

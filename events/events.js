@@ -13,8 +13,8 @@ import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=17';
-import { night } from './night.js?v=23';
-import * as V from './vote-logic.js?v=4';
+import { night } from './night.js?v=24';
+import * as V from './vote-logic.js?v=5';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FE from './feedback-logic.js?v=2';
@@ -93,7 +93,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 
 async function route() {
   if (!authKnown) return;
-  document.body.classList.remove('desk-mode', 'screen-mode'); // the check-in desk and the big screen set them again
+  document.body.classList.remove('desk-mode', 'screen-mode', 'run-mode'); // the check-in desk, the big screen and the night's host page set them again
   nt.stop(); // the queue's live updates
   if (location.hash !== '#look') look.revert(); // left the site look editor: the saved look again
   if (publicId) return showPublic(publicId);

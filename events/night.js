@@ -19,8 +19,8 @@
 //   /outfits, /dressedVotes, /feedback, /feedbackDone.
 //   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
-import * as Q from './queue-logic.js?v=5';
-import * as V from './vote-logic.js?v=4';
+import * as Q from './queue-logic.js?v=6';
+import * as V from './vote-logic.js?v=5';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -168,6 +168,7 @@ export function night(c) {
       if (!qb) return;
       const order = Q.queueOrder(st.reqs), cur = nowReq(st.reqs);
       const times = Q.startTimes(order, { now: Date.now(), current: cur, lens: Q.lensOf(st.reqs) });
+      if (st.live.queueShown === false) { qb.innerHTML = `<h2>Tonight's queue</h2>${cur ? `<p class="now-line">🎤 Now: <b>${esc(cur.song)}</b> · ${esc(cur.names.join(' & '))}</p>` : ''}<p class="muted">The hosts are keeping the order a surprise. Your own songs are above.</p>`; return; }
       qb.innerHTML = `<h2>Tonight's queue (${order.length})</h2>
         ${cur ? `<p class="now-line">🎤 Now: <b>${esc(cur.song)}</b> · ${esc(cur.names.join(' & '))}</p>` : ''}
         <ol class="q-list">${order.map((r, i) => `<li class="${r.performers.includes(u.uid) ? 'me' : ''}"><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))} · ~${Q.fmtClock(times[i])}</small></li>`).join('') || '<li class="muted">No songs yet. Be the first!</li>'}</ol>`;
@@ -405,14 +406,16 @@ export function night(c) {
   }
 
   // ---------------------------------------------------------------- hosts: #host/ID
-  async function showHost(eid, tab = sessionStorage.getItem(`hostTab:${eid}`) || 'queue') {
+  async function showHost(eid, tab = sessionStorage.getItem(`hostTab:${eid}`) || 'live') {
     stop();
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the night…</span></p><p class="night-err bad"></p>';
     let ev;
     try { ev = (await fs.getDoc(fs.doc(db, 'clubEvents', eid))).data(); } catch (e) { main.innerHTML = `<p class="bad">${esc(e.code || e.message)}</p>`; return; }
     if (!ev) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p>'; return; }
     if (!location.hash.startsWith('#host/')) return; // they left while it loaded
-    c.theme(ev); // the night's pages in the event's own colours, fonts and logo
+    if (tab === 'checkin') tab = 'live'; // (an old tab: the check-in desk is a link now)
+    c.theme(ev);
+    document.body.classList.add('run-mode'); // the night's own header, like The Voice's host page // the night's pages in the event's own colours, fonts and logo
     let last = null, dragging = null;
     // The host's own "Add a song" form (for anyone checked in), and in test mode, pretend guests to play with.
     // It's drawn once and kept, so live updates don't wipe what's being typed.
@@ -426,7 +429,7 @@ export function night(c) {
       el.innerHTML = `<h2>Add a song</h2><p class="hint">For anyone who's checked in. Hosts can add songs even when requests are closed.</p>
         ${ev.testing ? `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm launch" data-h="fake" data-n="1">Add a test guest</button>
           <button type="button" class="btn sm launch" data-h="fake" data-n="5">Add 5 test guests</button>
-          <span class="muted">Pretend people, no Google account. <b>Clear test data</b> removes them.</span></div>` : ''}
+          <span class="muted">Pretend people, no Google account. <b>Setup → Clear test data</b> removes them.</span></div>` : ''}
         <form id="hostAddForm" class="req-form" autocomplete="off">
           <div class="grid2"><label class="f">Song<input type="text" name="song" value="${esc(add.song)}" placeholder="Start typing a song title"></label>
             <label class="f">Artist<input type="text" name="artist" value="${esc(add.artist)}"></label></div>
@@ -471,6 +474,7 @@ export function night(c) {
       drawAdd();
     }
     main.oninput = (e) => {
+      if (e.target.id === 'voteSeconds') { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n >= 0 && n <= 600) voteSeconds = n; return; }
       const fm = e.target.closest('#hostAddForm');
       if (!fm) return;
       if (e.target.name === 'song') {
@@ -498,13 +502,6 @@ export function night(c) {
     const nameOfRid = (rid) => { const r = last.reqs.find((x) => x.id === rid); return r ? r.names.join(' & ') : '?'; };
     const votesOf = (rid) => V.voteCounts(sc.votes, rid, new Set(last.here.map((h) => h.uid))).reduce((a, b) => a + b, 0);
     const scoreOf = (rid) => V.scoreFor(rid, { ...sc, judges, voting: ev.voting, voters: new Set(last.here.map((h) => h.uid)) });
-    // The live-doc change when a song ends: voting on it opens (a singer's first solo song)
-    function voteOnEnd(r, st, upd) {
-      if (!voting || !r || V.voteFor(r, st.reqs, st.live.voted || []) !== 'ok') return upd;
-      const ends = V.voteEnds(V.cleanVoting(ev.voting).secs, Date.now()), lf = live.lf;
-      return { ...upd, voted: lf.arrayUnion(r.id), vote: { rid: r.id, open: true, endsAt: ends ? lf.Timestamp.fromMillis(ends) : null, at: lf.serverTimestamp() } };
-    }
-
     // ---- KaraFun on this computer (events/tools/karafun-helper.py). Only after a host connects it on this computer
     // (remembered), so tablets at the door never ask for local network access.
     const kf = { on: localStorage.getItem('kfHelper') === '1', ok: null, seq: 0, st: null, sent: new Set(), err: '', shown: '', toRemove: [] };
@@ -688,6 +685,211 @@ export function night(c) {
     }
     pollHelper();
 
+    // ---- The Live tab, as The Voice's: the show's section, who's on stage, the voting controls, Next and Clear stage,
+    // then the Music and KaraFun rows; the scores under it. Voting opens by hand ("Song's over: open audience voting").
+    const vsecs = V.cleanVoting(ev.voting).secs;
+    let timerOn = vsecs > 0, voteSeconds = vsecs || 60;
+    const jlist = judges; // the event's judges (their scores and the intro's judges slide)
+    const isteps = () => Q.introSteps(ev, jlist.length);
+    const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/></svg>';
+    const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.8v14.4c0 .9 1 1.4 1.7.9l10.4-7.2c.6-.4.6-1.4 0-1.8L9.7 3.9C9 3.4 8 3.9 8 4.8z"/></svg>';
+    const PHASE_LABEL = { performing: 'Performing', voting: 'Voting open', closed: 'Voting closed', finale: 'Results finale', intro: 'Show intro' };
+    const timerLabel = (on, act = 'vtimer') => `<span class="timer-lbl">Timer<button type="button" class="timer-onoff" data-h="${act}" aria-pressed="${on}" aria-label="Voting timer ${on ? 'on' : 'off'}: switch it ${on ? 'off' : 'on'}"><span${on ? ' class="on"' : ''}>ON</span>/<span${on ? '' : ' class="on"'}>OFF</span></button></span>`;
+    const voteTimerText = () => (!timerOn ? 'no timer: you close it' : voteSeconds ? 'then voting closes itself' : 'no timer: you close it');
+    const timerPick = () => `<span class="break-group"><span class="break-len">${timerLabel(timerOn)} <input id="voteSeconds" type="number" inputmode="numeric" min="0" max="600" step="5" value="${voteSeconds}" aria-label="Voting timer in seconds"${timerOn ? '' : ' disabled'}> sec</span>
+      <span class="break-ends">${voteTimerText()}</span></span>`;
+    const phaseOf = (st, cur) => (!cur ? '' : st.live.vote?.rid === cur.id ? (V.voteState(st.live.vote, Date.now()).open ? 'voting' : 'closed') : 'performing');
+    const avatarOf = (uid, name, size) => {
+      const m = members.get(uid);
+      if (m === undefined && !uid.startsWith('test-') && !L.isDeletedId(uid)) { members.set(uid, null); fs.getDoc(fs.doc(db, 'members', uid)).then((s) => { members.set(uid, s.data() || {}); draw(); }).catch(() => members.set(uid, {})); }
+      const ini = esc(String(name || '?').replace(/\./g, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase());
+      return m?.photo ? `<img class="avatar ${size}" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar ${size}">${ini}</span>`;
+    };
+    const actAvatar = (r, size) => `<span class="act-pics">${r.performers.slice(0, 4).map((uid, i) => avatarOf(uid, r.names[i], size)).join('')}</span>`;
+    // The big screen's pre-show slide right now (the screen works it out the same way: Q.slideNow)
+    function preshowControls(st) {
+      const on = Q.slideNow(slides, Date.now(), st.live.slide), paused = !!st.live.slide?.paused;
+      return `<div class="ps-row">
+          <button class="ps-play" data-h="slpause" aria-label="${paused ? 'Play the slides' : 'Pause on this slide'}" title="${paused ? 'Play' : 'Pause'}">${paused ? ICON_PLAY : ICON_PAUSE}</button>
+          <div class="seg slide-seg" data-seg="slide" role="group" aria-label="Jump to a slide"><span class="seg-pill" aria-hidden="true"><i data-ps-bar></i></span>
+            ${Q.PRESHOW_ALL.map(([id, label]) => `<button class="${id === on?.id ? 'on' : ''}" data-h="slgo" data-id="${id}"${slides.includes(id) ? '' : ' disabled title="Not ticked in the event form, or nothing to show on it"'}>${esc(label)}</button>`).join('')}
+          </div></div>${slides.length ? '' : '<p class="muted">No pre-show slides are ticked for this event (Edit event → Big screen slides).</p>'}`;
+    }
+    function introControls(st) {
+      const steps = isteps(), it = st.live.intro || {}, i = Math.min(it.step || 0, Math.max(0, steps.length - 1)), k = it.shown || 0;
+      if (!steps.length) return '<p class="muted">No show intro slides are ticked for this event (Edit event → Big screen slides).</p>';
+      const nx = Q.introMove(steps, jlist.length, i, k, 1), bk = Q.introMove(steps, jlist.length, i, k, -1);
+      const label = !nx ? '' : nx.step === i ? `Reveal ${jlist[k]?.name || 'the next judge'}` : `Next: ${Q.INTRO_LABEL[steps[nx.step]]}`;
+      const on = steps[i] === 'judges' ? `Judges (${k} of ${jlist.length} shown)` : Q.INTRO_LABEL[steps[i]];
+      return `<p class="fin-now">On screen: <b>${esc(on)}</b></p>
+        ${nx ? `<button class="btn primary big-btn" data-h="inext">${esc(label)} ▶</button>` : '<p class="muted">That\'s the end of the show intro. Go to <b>Show</b> when you\'re ready.</p>'}
+        <button class="btn" data-h="iback"${bk ? '' : ' disabled'}>◀ Back</button>
+        <div class="ps-row fin-row"><div class="seg slide-seg" data-seg="intro" role="group" aria-label="Jump to a show intro slide"><span class="seg-pill" aria-hidden="true"></span>
+          ${steps.map((id, j) => `<button class="${j === i ? 'on' : ''}" data-h="igo" data-step="${j}">${esc(Q.INTRO_LABEL[id])}</button>`).join('')}</div></div>`;
+    }
+    const FIN_SHORT = { soon: 'Coming shortly', top10: 'Top 10', top5: 'Top 5', p3: '3rd', p2: '2nd', p1: '1st', thanks: 'Thank you', bd: 'Best dressed' };
+    function finaleControls(st) {
+      const rv = st.live.reveal || {}, steps = V.revealSteps(sc.lock), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0;
+      const nxt = V.revealNext(sc.lock, i, k, nameOfRid);
+      const upRid = k < (/^p\d$/.test(steps[i]) ? 1 : 0) ? V.revealRid(sc.lock, steps[i]) : null, up = upRid && last.reqs.find((x) => x.id === upRid);
+      const upCard = up ? `<div class="fin-up">${actAvatar(up, 'md')}<div><span class="k">Next reveal · ${V.PLACE[steps[i][1]]} place</span><b class="fin-up-name">${esc(up.names.join(' & '))}</b><span class="fin-up-song">“${esc(up.song)}” by ${esc(up.artist)}</span></div></div>` : '';
+      return `<p class="fin-now">On screen: <b>${esc(V.revealNow(sc.lock, i, k, nameOfRid))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>${upCard}
+        ${nxt ? `<button class="btn primary big-btn" data-h="rnext">${esc(nxt)} ▶</button>` : '<p class="muted">That\'s the end of the finale.</p>'}
+        <button class="btn" data-h="rback"${i === 0 && k === 0 ? ' disabled' : ''}>◀ Back</button>
+        <div class="ps-row fin-row"><div class="seg slide-seg" data-seg="fin" role="group" aria-label="Jump to a finale slide"><span class="seg-pill" aria-hidden="true"></span>
+          ${steps.map((s, j) => `<button class="${j === i ? 'on' : ''}" data-h="rgo" data-step="${j}">${esc(FIN_SHORT[s] || s)}</button>`).join('')}</div></div>
+        <button class="btn${!nxt && !ev.feedbackOpen ? ' primary' : ''}" data-h="fbopen" title="Everyone checked in sees it on the event page">${ev.feedbackOpen ? 'Close the feedback form' : '📝 Open the feedback form'}</button>
+        ${V.winnerOut(sc.lock, i, k) ? `<button class="btn" data-h="rmusic">${rv.music === 'off' ? '▶ Play celebration music' : 'Fade out celebration music'}</button>` : ''}`;
+    }
+    // ♪ The Music app on the big screen's Mac (the big screen passes the host's buttons on to the helper, as The Voice does)
+    function musicStatus(st) {
+      const m = st.live.music, seen = msOf(m?.seen) || 0;
+      return m && m.seen && Date.now() - seen < 75000 ? m : null;
+    }
+    function musicRow(st) {
+      const m = musicStatus(st), mc = st.live.musicCmd?.cmd;
+      const note = (t) => `<div class="music-row"><span class="np-mini muted">♪ ${t}</span></div>`;
+      const copy = '<button class="btn sm" data-h="kfcopy">Copy command (paste in Terminal)</button>';
+      if (!m) return `<div class="music-row"><span class="np-mini muted">♪ Music: open the big screen on the Mac to connect.</span>${copy}</div>`;
+      if (!m.helper) return `<div class="music-row"><span class="np-mini muted">♪ Music: the helper isn't running on the big-screen Mac.</span>${copy}</div>`;
+      if (m.error) return note(`Music: the helper is running but can't read the Music app. ${esc(m.error)}`);
+      if (!m.title) return note('Music: connected. Nothing playing in the Music app.');
+      return m.playing
+        ? `<div class="music-row"><span class="np-mini">♪ <b>${esc(m.title)}</b>${m.artist ? ` · ${esc(m.artist)}` : ''}</span>
+          <button class="btn" data-h="mu" data-c="next"${m.fading ? ' disabled' : ''}>${m.fading && mc === 'next' ? 'Skipping…' : 'Skip song ⏭'}</button>
+          <button class="btn" data-h="mu" data-c="fade-out"${m.fading ? ' disabled' : ''}>${m.fading ? ({ 'fade-in': 'Fading in…', next: 'Fade out music' })[mc] || 'Fading out…' : 'Fade out music'}</button></div>`
+        : `<div class="music-row"><span class="np-mini muted">♪ Paused: ${esc(m.title)}</span>
+          <button class="btn" data-h="mu" data-c="next">Skip song ⏭</button>
+          <button class="btn" data-h="mu" data-c="fade-in">Fade music in</button></div>`;
+    }
+    // 🎤 KaraFun: the projector switch, Play, and Update KaraFun's queue (the KaraFun helper on this Mac)
+    function kfRow(st, order, cur) {
+      const onKf = !!st.live.screen?.kf, todo = kf.ok ? Q.toKaraFun(order, cur, kfBusy()).length : 0;
+      const state = !kf.on ? '<span class="muted">· not connected on this computer</span>' : kf.ok ? `${kf.st?.running ? '' : ' · <b class="bad">KaraFun isn\'t open</b>'}${kf.st?.busy ? ' <span class="muted">· working…</span>' : ''}` : ' <span class="muted">· the helper isn\'t running on this computer</span>';
+      return `<div class="music-row kf-row"><span class="np-mini">🎤 KaraFun${state} · projector: <b>${onKf ? 'KaraFun' : 'event screen'}</b></span>
+        <div class="seg scr-seg" data-seg="scr" role="group" aria-label="What the projector shows"><span class="seg-pill" aria-hidden="true"></span>
+          <button class="${onKf ? '' : 'on'}" data-h="scr" data-kf="">Event screen</button><button class="${onKf ? 'on' : ''}" data-h="scr" data-kf="1">KaraFun</button></div>
+        ${cur ? '<button class="btn" data-h="scr" data-kf="1" data-play="1" title="Shows KaraFun on the projector and plays the song">▶ Play in KaraFun</button>' : ''}
+        ${!kf.on ? '<button class="btn sm" data-h="kfon">Connect on this computer</button>' : kf.ok ? `<button class="btn" data-h="kfall"${todo ? '' : ' disabled'}>Update KaraFun queue${todo ? ` (${todo})` : ''}</button>` : '<button class="btn sm" data-h="kfcopy">Copy command (paste in Terminal)</button>'}
+        ${kf.scrErr ? `<p class="kf-last err">⚠ ${esc(kf.scrErr)}</p>` : ''}</div>`;
+    }
+    function liveHtml(st, order, cur) {
+      const sec = Q.liveSection(st.live), phase = phaseOf(st, cur), next = order[0] || null;
+      const elig = cur && voting ? V.voteFor(cur, st.reqs, (st.live.voted || []).filter((x) => x !== cur.id)) : null;
+      const segBtn = (id, label, extra = '') => `<button class="${sec === id ? 'on' : ''}" data-h="sec" data-s="${id}" aria-pressed="${sec === id}"${extra}>${label}</button>`;
+      const noFinale = !(st.live.voted || []).length ? 'Once someone has been voted on' : phase === 'voting' ? 'Close voting first' : '';
+      const modeSeg = `<div class="seg mode-seg" data-seg="mode" role="group" aria-label="Show section"><span class="seg-pill" aria-hidden="true"></span>
+        ${segBtn('preshow', 'Pre-show')}${segBtn('intro', 'Show intro')}${segBtn('show', 'Show')}${voting ? segBtn('finale', 'Results finale', noFinale && sec !== 'finale' ? ` disabled title="${noFinale}"` : '') : ''}</div>`;
+      const why = closedWhy(ev, st, Q.startTimes(order, { now: Date.now(), current: cur, lens: Q.lensOf(st.reqs) }));
+      const pills = `${sec === 'show' ? `<span class="phase phase-${phase || 'empty'}">${cur ? PHASE_LABEL[phase] : 'Stage empty'}</span>` : sec === 'intro' || sec === 'finale' ? `<span class="phase phase-finale">${PHASE_LABEL[sec]}</span>` : ''}
+        <span class="phase ${why ? '' : 'phase-closed'}">Requests ${why === 'closed' ? 'closed' : why === 'full' ? 'full' : 'open'}</span>${ev.testing ? '<span class="phase test-pill">Test mode</span>' : ''}`;
+      let controls = '';
+      if (sec === 'preshow') controls = preshowControls(st);
+      else if (sec === 'intro') controls = introControls(st);
+      else if (sec === 'finale') controls = finaleControls(st);
+      else if (!cur) controls = order.length ? '<p class="muted">Nobody\'s on stage. Start with the first song in the queue when you\'re ready.</p>' : '<p class="muted">No songs in the queue yet. Add songs in <b>Queue</b>, or open requests.</p>';
+      else if (!voting) controls = '';
+      else if (elig !== 'ok' && phase === 'performing') controls = `<p class="muted">${esc(V.VOTE_WHY[elig])}</p>`;
+      else if (phase === 'performing') controls = `<button class="btn primary big-btn" data-h="vopen">Song's over: open audience voting</button>${timerPick()}`;
+      else if (phase === 'voting') {
+        const vs = V.voteState(st.live.vote, Date.now());
+        controls = `<button class="btn danger big-btn" data-h="vclose">Close voting</button>
+          ${vs.left != null ? `<span class="countdown big-count vote-left">${V.clock(vs.left)}</span>` : ''}
+          <span class="break-group">${timerLabel(vs.left != null, 'vleftoff')}<label class="break-len">Time left <input id="setLeft" type="number" inputmode="numeric" min="0" max="600" step="5" placeholder="${vs.left != null ? 'sec' : 'none'}" aria-label="Set voting time left in seconds"> sec</label>
+            <button class="btn sm" data-h="setleft" title="Restart the countdown from this many seconds (0 = no timer: you close it)">Set</button></span><button class="btn ghost" data-h="vback" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>
+          ${ev.testing ? '<button class="btn sm launch" data-h="vfake">Pretend votes</button>' : ''}`;
+      } else if (phase === 'closed') controls = `<button class="btn" data-h="vreopen">Reopen voting</button>${timerPick()}<button class="btn ghost" data-h="vback" title="The big screen goes back to the singer's slide from before voting opened. Votes already in are kept.">◀ Back to performing</button>`;
+      const nextBtn = next ? `<button class="btn ${cur && phase !== 'closed' && !(phase === 'performing' && elig !== 'ok') ? '' : 'primary'}" data-h="up" data-id="${esc(next.id)}">Next: ${esc(next.names.join(' & '))} ▶</button>` : '';
+      const clearBtn = cur ? '<button class="btn ghost" data-h="stageclear" title="The big screen shows the logo and who\'s next">Clear stage</button><button class="btn ghost" data-h="back" data-id="' + esc(cur.id) + '" title="Puts the song back in the queue">◀ Back to the queue</button>'
+        : sec === 'finale' ? '<button class="btn ghost" data-h="sec" data-s="show" title="Back to the show with an empty stage">End finale</button>' : '';
+      const who = sec === 'show' ? `<div class="now-who">${cur ? actAvatar(cur, 'lg') : ''}<h2 class="now-name">${cur ? esc(cur.names.join(' & ')) : next ? `Next up: ${esc(next.names.join(' & '))}` : '—'}</h2></div>
+          ${cur ? `<p class="now-song">“${esc(cur.song)}” · ${esc(cur.artist)}${kfMark(cur)}</p>` : ''}`
+        : sec === 'intro' ? '<div class="now-who"><h2 class="now-name">Show intro</h2></div>' : sec === 'finale' ? '<div class="now-who"><h2 class="now-name">The results</h2></div>' : '';
+      let stats = '';
+      if (sec === 'show' && cur && voting && (elig === 'ok' || phase !== 'performing')) {
+        const s = scoreOf(cur.id), here = st.here.filter((h) => !cur.performers.includes(h.uid)).length;
+        const counts = V.voteCounts(sc.votes, cur.id, voters()), max = Math.max(1, ...counts);
+        stats = `<article class="card live-card"><div class="stats">
+          <div class="stat"><span class="k">Audience</span><span class="v">${V.fmtScore(s.audienceAvg, 2)}</span><span class="d">${s.audienceVotes} of ${here} voted</span></div>
+          ${s.judges.map((j) => `<div class="stat"><span class="k">${esc(j.name)}</span><span class="v">${V.fmtScore(j.score)}</span><span class="d">${j.score == null ? 'not scored yet' : `weight ${j.weight}`}</span></div>`).join('')}
+          <div class="stat total"><span class="k">Final</span><span class="v">${V.fmtScore(s.final, 2)}</span><span class="d">${s.judges.every((j) => j.score != null) && s.audienceVotes ? 'all in' : 'so far'}</span></div></div>
+          <div class="hist" aria-label="Audience votes by score">${counts.slice(1).map((n, i) => `<div class="bar" title="${n} voted ${i + 1}"><span style="height:${(n / max) * 100}%"></span><em>${i + 1}</em></div>`).join('')}</div></article>`;
+      }
+      return `<article class="card live-card now">
+          <div class="now-head">${modeSeg}${pills}</div>
+          ${who}
+          <div class="actions${sec === 'preshow' ? ' ps-actions' : ''}">${controls}</div>
+          ${sec === 'show' ? `<div class="actions sub-actions">${nextBtn}${clearBtn}</div>` : sec === 'finale' ? `<div class="actions sub-actions">${clearBtn}</div>` : ''}
+          ${musicRow(st)}${kfRow(st, order, cur)}
+        </article>${stats}`;
+    }
+    // ---- The Queue tab (The Voice's Show order): the queue, shown to or hidden from guests, KaraFun, and Add a song
+    function queueHtml(st, order, cur, times, tier, sung, voteTag, why) {
+      const shown = st.live.queueShown !== false, todo = kf.ok ? Q.toKaraFun(order, cur, kfBusy()).length : 0;
+      return `<article class="card live-card"><div class="q-top"><div>
+          <p class="${why ? 'bad' : 'muted'}" style="margin:0">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
+          <p class="muted" style="margin:4px 0 0">${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''} · ${shown ? 'guests can see the queue' : 'the queue is <b>hidden</b> from guests (they still see their own songs)'}</p></div>
+          <div class="row"><button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button>
+            <button class="btn" data-h="qshow">${shown ? 'Hide the queue from guests' : 'Show the queue to guests'}</button>
+            ${kf.ok ? `<button class="btn" data-h="kfall"${todo ? '' : ' disabled'}>Update KaraFun queue${todo ? ` (${todo})` : ''}</button>` : ''}</div></div></article>
+        <section class="panel"><h2>Queue</h2><p class="hint">Drag ⠿ to move a song: it stays under the song you put it under. New requests slot in by the rules (first songs first).</p>
+          <ol class="q-host" id="qHost">${order.map((r, i) => `<li class="q-row" data-id="${esc(r.id)}">
+            <button class="q-handle" aria-label="Drag to move" title="Drag to move">⠿</button>
+            <span class="q-pos">${i + 1}</span>${actAvatar(r, 'sm')}
+            <div class="q-main"><b>${esc(r.names.join(' & '))}</b> <span class="muted">· ${esc(r.song)} · ${esc(r.artist)}</span>
+              <div><small class="q-tag">${esc(Q.tierLabel(tier.get(r.id)))}${r.pinAfter != null ? ' · moved' : ''}</small>${kfMark(r)}${voteTag(r)}</div></div>
+            <span class="q-time">~${Q.fmtClock(times[i])}</span>
+            <div class="row"><button class="btn sm" data-h="up" data-id="${esc(r.id)}">Start</button>
+              ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
+              <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
+        ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}
+        ${kfHtml(order, cur)}`;
+    }
+    // ---- Setup: links, the helper, community songs, test data
+    function setupHtml() {
+      const E = encodeURIComponent(eid);
+      return `<section class="panel"><h2>Links</h2><div class="row"><a class="btn" href="./?e=${E}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn" href="#checkin/${E}">Check-in desk</a><a class="btn" href="#screen/${E}" target="_blank" rel="noopener">Big screen ↗</a><a class="btn" href="#edit/${E}">Edit event</a></div></section>
+        <section class="panel"><h2>Helper on the KaraFun Mac</h2><p class="hint">One helper does KaraFun (queue, song lengths, community songs, the projector switch) and the Music app (the big screen's Now playing card, Fade out / Fade in / Skip song). On the Mac with KaraFun and the big screen, open Terminal, paste this and press Return. The first time, switch on Terminal in System Settings › Privacy &amp; Security › Accessibility and Automation (Music). If the browser asks to reach devices on your local network, allow it.</p>
+          <pre class="cmd"><code>${esc(helperCmd())}</code></pre><div class="row"><button class="btn sm" data-h="kfcopy">Copy command</button>${kf.on ? '<button class="linkish" data-h="kfoff">This computer isn\'t the KaraFun Mac</button>' : '<button class="btn sm" data-h="kfon">This is the KaraFun Mac: connect</button>'}</div></section>
+        <section class="panel"><h2>KaraFun community songs</h2><p class="hint">Songs the helper found among KaraFun's community versions, for every event so far.</p><button class="btn" data-h="kftxt">Download the list (.txt)</button></section>
+        ${ev.testing ? '<section class="panel"><h2>Test mode</h2><p class="hint">Clears every song, check-in, vote, score, photo and feedback answer from this test, and closes requests.</p><button class="btn danger" data-h="clear">Clear test data</button></section>' : ''}`;
+    }
+    // Inputs keep what's being typed across redraws (live updates redraw the tab)
+    function keepInputs(root, fn) {
+      const vals = [...root.querySelectorAll('input[id]')].map((x) => [x.id, x.value]), foc = document.activeElement?.id;
+      fn();
+      for (const [id, v] of vals) { const x = root.querySelector(`#${id}`); if (x && id !== 'voteSeconds') x.value = v; }
+      if (foc) root.querySelector(`#${foc}`)?.focus();
+    }
+    // The pill behind a switch's chosen button (The Voice's placeSegs)
+    const segAt = {};
+    function placeSegs(root = main) {
+      for (const seg of root.querySelectorAll('.seg[data-seg]')) {
+        const pill = seg.querySelector('.seg-pill'), on = seg.querySelector('button.on');
+        if (!pill) continue;
+        if (!on || !seg.offsetWidth) { pill.style.opacity = '0'; continue; }
+        const to = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }, from = segAt[seg.dataset.seg];
+        const put = (r) => { pill.style.transform = `translate(${r.x}px, ${r.y}px)`; pill.style.width = `${r.w}px`; pill.style.height = `${r.h}px`; };
+        pill.style.opacity = '1';
+        if (from && (from.x !== to.x || from.y !== to.y || from.w !== to.w)) { pill.style.transition = 'none'; put(from); void pill.offsetWidth; pill.style.transition = ''; put(to); }
+        else { pill.style.transition = 'none'; put(to); void pill.offsetWidth; pill.style.transition = ''; }
+        segAt[seg.dataset.seg] = to;
+      }
+    }
+    // Every second: the pre-show slide the screen is on (and how far into it), and the vote's clock
+    const clockT = setInterval(() => {
+      if (!last || tab !== 'live') return;
+      const seg = main.querySelector('[data-seg="slide"]');
+      if (seg && Q.liveSection(last.live) === 'preshow') {
+        const on = Q.slideNow(slides, Date.now(), last.live.slide);
+        const b = on && seg.querySelector(`button[data-id="${on.id}"]`);
+        if (b && !b.classList.contains('on')) { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); placeSegs(seg.parentElement); }
+        const bar = seg.querySelector('[data-ps-bar]');
+        if (bar) bar.style.width = `${(on && !on.paused ? on.into : 0) * 100}%`;
+      }
+    }, 1000);
+    stops.push(() => clearInterval(clockT));
+
     function draw() {
       if (!location.hash.startsWith('#host/') || dragging) return;
       const st = last, order = Q.queueOrder(st.reqs), cur = nowReq(st.reqs), tier = Q.tiers(st.reqs);
@@ -695,74 +897,32 @@ export function night(c) {
       const why = closedWhy(ev, st, times);
       const sung = st.reqs.filter((r) => r.status === 'sung').sort((a, b) => msOf(b.sungAt) - msOf(a.sungAt));
       const votes = voting ? V.willVote([cur, ...order], st.reqs, st.live.voted || []) : new Set();
-      const voteTag = (r) => (votes.has(r.id) ? ' <small class="q-tag vote" title="A singer\'s first solo song: voted on when it ends">🗳️ vote</small>' : '');
-      if (!$('hostView')) main.innerHTML = '<div id="hostView"></div><section class="panel" id="hostAdd"></section>';
+      const voteTag = (r) => (votes.has(r.id) ? ' <small class="q-tag vote" title="A singer\'s first solo song: voted on">🗳️ vote</small>' : '');
+      if (!$('hostView')) {
+        const u = c.user() || {};
+        main.innerHTML = `<header class="run-top"><a class="run-logo" href="#" title="All events">${ev.logo ? `<img src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : `<b>${esc(ev.name)}</b>`}</a>
+            <div class="run-me">${u.photoURL ? `<img class="run-pic" src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(u.displayName || '')}</b><small>${esc(u.email || '')}</small></div>
+              <a class="linkish" href="#">All events</a><button class="linkish" data-a="signout">Sign out</button></div></header>
+          <div id="runTabs"></div><div id="hostView"></div><section class="panel" id="hostAdd"></section>`;
+      }
+      const E = encodeURIComponent(eid), tb = (t, label) => `<button role="tab" aria-selected="${tab === t}" class="${tab === t ? 'on' : ''}" data-h="tab" data-t="${t}">${label}</button>`;
+      $('runTabs').innerHTML = `<div class="tabs run-tabs" role="tablist">${tb('live', 'Live')}${tb('queue', `Queue <span class="count">${order.length || ''}</span>`)}${tb('people', 'Performers')}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || ''}</span>`)}${tb('setup', 'Setup')}
+          <span class="tablinks"><a class="tablink" href="#checkin/${E}">Check-in desk <span class="count">${st.here.length || ''}</span></a><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink gold" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>`;
       $('hostAdd').hidden = tab !== 'queue';
       if (!$('hostAdd').dataset.drawn) drawAdd();
       else drawWho();
-      const E = encodeURIComponent(eid), tb = (t, label) => `<button role="tab" aria-selected="${tab === t}" class="${tab === t ? 'on' : ''}" data-h="tab" data-t="${t}">${label}</button>`;
-      $('hostView').innerHTML = `<div class="run-head">${ev.logo ? `<img src="${esc(ev.logo)}" alt="">` : ''}<div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
-          <p class="muted" style="margin:0">${esc(L.eventWhen(ev))} · ${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div></div>
-        <div class="tabs run-tabs" role="tablist">${tb('queue', 'Live')}${tb('checkin', `Check-in <span class="count">${st.here.length || ''}</span>`)}${tb('people', 'Performers')}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || (ev.feedbackOpen ? 'open' : '')}</span>`)}
-          <span class="tablinks"><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink" href="./?e=${E}" target="_blank" rel="noopener">Guest page ↗</a><a class="tablink" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>
-        <p class="night-err bad"></p>
-        ${st.live.reveal?.on ? revealHtml(st) : ''}
-        ${tab === 'queue' ? `
-        <div class="run-reqs"><p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${E}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
-          <div class="row">${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}<button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
-        <section class="panel now-panel"><h2>On stage</h2>${cur ? `<div class="q-row now"><div><b>${esc(cur.song)}</b> <span class="muted">${esc(cur.artist)}</span><div>${esc(cur.names.join(' & '))}${kfMark(cur)}${voteTag(cur)}</div></div>
-            <div class="row">${kfOne(cur)}<button class="btn primary" data-h="done" data-id="${esc(cur.id)}">Done ✓</button><button class="btn sm" data-h="back" data-id="${esc(cur.id)}">Back to the queue</button></div></div>`
-          : `<p class="muted">No one yet.${order.length ? ' Press <b>Up now</b> on the first song when they go up.' : ''}</p>`}
-          ${screenHtml(st, cur)}${voteHtml(st)}</section>
-        ${kfHtml(order, cur)}
-        <section class="panel"><h2>Queue</h2><p class="hint">Drag ⠿ to move a song: it stays under the song you put it under. New requests slot in by the rules (first songs first).</p>
-          <ol class="q-host" id="qHost">${order.map((r, i) => `<li class="q-row" data-id="${esc(r.id)}">
-            <button class="q-handle" aria-label="Drag to move" title="Drag to move">⠿</button>
-            <span class="q-pos">${i + 1}</span>
-            <div class="q-main"><b>${esc(r.song)}</b> <span class="muted">${esc(r.artist)}</span>
-              <div>${esc(r.names.join(' & '))} <small class="q-tag">${esc(Q.tierLabel(tier.get(r.id)))}${r.pinAfter != null ? ' · moved' : ''}</small>${kfMark(r)}${voteTag(r)}</div></div>
-            <span class="q-time">~${Q.fmtClock(times[i])}</span>
-            <div class="row">${i === 0 || !cur ? `<button class="btn sm primary" data-h="up" data-id="${esc(r.id)}">Up now</button>` : ''}
-              ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
-              <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
-        ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
-        : tab === 'checkin' ? checkinHtml(st) : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
-    }
-    // Check-in: open the desk on the tablet at the door, and who's in so far
-    function checkinHtml(st) {
-      const here = [...st.here].sort((a, b) => msOf(b.at) - msOf(a.at));
-      return `<section class="panel"><h2>Check-in desk</h2><p class="hint">Open it on the tablet at the door: guests type their name, or scan a code to sign up on their phone. It fills the screen in this event's look.</p>
-          <a class="btn primary big" href="#checkin/${encodeURIComponent(eid)}">Open the check-in desk</a></section>
-        <section class="panel"><h2>Checked in (${here.length})</h2><p class="hint">Undo a check-in on the desk, under <b>Who's here</b>.</p>
-          <ul class="here-list">${here.map((h) => `<li><b>${esc(`${h.first || ''} ${h.last || ''}`.trim() || '?')}</b>${h.test ? ' 🧪' : ''} <span class="muted">${h.at ? Q.fmtClock(msOf(h.at)) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span></li>`).join('') || '<li class="muted">No one yet.</li>'}</ul></section>`;
-    }
-    // The projector on the KaraFun Mac: KaraFun or the big screen, and the pre-show slides before the first song
-    function screenHtml(st, cur) {
-      const onKf = !!st.live.screen?.kf, started = cur || st.reqs.some((r) => r.status === 'sung');
-      return `<div class="scr-ctl"><span class="muted">Projector: <b>${onKf ? 'KaraFun' : 'big screen'}</b></span>
-        ${cur ? '<button class="btn sm primary" data-h="scr" data-kf="1" data-play="1" title="Shows KaraFun on the projector and plays the song">▶ Play in KaraFun</button>' : ''}
-        <button class="btn sm" data-h="scr" data-kf="${onKf ? '' : '1'}">${onKf ? 'Show the big screen' : 'Show KaraFun'}</button>
-        ${!started && slides.length ? `<label class="switch-row"><input type="checkbox" data-h="preshow"${st.live.preshow ? ' checked' : ''}> Pre-show slides until the first song</label>` : ''}</div>
-        ${kf.scrErr ? `<p class="bad">${esc(kf.scrErr)}</p>` : ''}
-        <p class="hint">Open <b>Big screen</b> on the KaraFun Mac and put it full screen on the projector. <b>Up now</b> shows the singer there; <b>Play in KaraFun</b> switches to KaraFun and starts the song; <b>Done ✓</b> switches back.${kf.ok ? '' : ' The switching needs the KaraFun helper connected on that Mac (KaraFun box below).'}</p>`;
-    }
-    // Voting on the song that just ended: time left and votes in, close early or reopen
-    function voteHtml(st) {
-      if (!voting) return '';
-      const vs = V.voteState(st.live.vote, Date.now()), r = st.reqs.find((x) => x.id === vs.rid);
-      if (!r) return `<p class="hint vote-ctl">🗳️ Voting opens by itself when a singer's first solo song ends (<b>Done ✓</b>), for ${V.cleanVoting(ev.voting).secs ? `${V.cleanVoting(ev.voting).secs} seconds` : 'as long as you like'}. Duets and later songs aren't voted on.</p>`;
-      const n = votesOf(r.id), s = scoreOf(r.id), fake = ev.testing ? '<button class="btn sm launch" data-h="vfake">Pretend votes</button>' : '';
-      return `<div class="vote-ctl">${vs.open
-        ? `<span>🗳️ Voting on <b>${esc(r.names.join(' & '))}</b> · ${esc(r.song)}: ${vs.left != null ? `<b class="vote-left">${V.clock(vs.left)}</b> left · ` : ''}<b>${n}</b> vote${n === 1 ? '' : 's'}</span>
-          <button class="btn sm" data-h="vclose">Close voting</button>${fake}`
-        : `<span class="muted">Voting closed on <b>${esc(r.names.join(' & '))}</b> · ${esc(r.song)}: ${n} vote${n === 1 ? '' : 's'}${n ? `, average ${V.fmtScore(s.audienceAvg, 2)}` : ''}.</span>
-          <button class="btn sm" data-h="vreopen">Reopen voting</button>`}</div>`;
+      const view = $('hostView');
+      keepInputs(view, () => {
+        view.innerHTML = `<p class="night-err bad"></p>${tab === 'live' ? liveHtml(st, order, cur) : tab === 'queue' ? queueHtml(st, order, cur, times, tier, sung, voteTag, why)
+          : tab === 'setup' ? setupHtml() : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
+      });
+      placeSegs();
     }
     // Scores: every voted song, best first, with the audience's average, each judge's score and the final score
     function scoresHtml(st) {
       const ranked = V.ranking(st.live.voted || [], st.reqs, scoreOf), sh = V.weightShares(ev.voting, judges);
       const notes = ranked.flatMap(({ r, s }) => s.judges.filter((j) => j.note).map((j) => `<li><b>${esc(j.name)}</b> on ${esc(r.names.join(' & '))}: ${esc(j.note)}</li>`));
-      return `${st.live.reveal?.on ? '' : revealHtml(st)}<section class="panel"><h2>Best performance</h2>
+      return `<section class="panel"><h2>Best performance</h2>
         <p class="hint">Each singer's first solo song. Final score = the weighted average of the audience's average (${sh.audience}%)${judges.map((j) => ` and ${esc(j.name)} (${sh[j.id]}%)`).join('')}; a judge who skipped a song doesn't count for it. Only votes from people still checked in count.</p>
         ${ranked.length ? `<div class="table-wrap"><table class="score-table"><thead><tr><th>#</th><th>Singer</th><th>Audience</th>${judges.map((j) => `<th>${esc(j.name)}</th>`).join('')}<th>Final</th></tr></thead>
           <tbody>${ranked.map(({ r, s }, i) => `<tr${r.status === 'now' ? ' class="now"' : ''}><td>${s.final == null ? '' : i + 1}</td><td><b>${esc(r.names.join(' & '))}</b><small>${esc(r.song)}${r.status === 'now' ? ' · on stage' : ''}</small></td>
@@ -770,24 +930,6 @@ export function night(c) {
             ${s.judges.map((j) => `<td${j.note ? ` title="${esc(j.note)}"` : ''}>${V.fmtScore(j.score)}${j.note ? ' 💬' : ''}</td>`).join('')}<td><b>${V.fmtScore(s.final, 2)}</b></td></tr>`).join('')}</tbody></table></div>`
           : '<p class="muted">No songs voted on yet.</p>'}
         ${notes.length ? `<details><summary>Judges' notes (${notes.length})</summary><ul class="j-notes">${notes.join('')}</ul></details>` : ''}</section>`;
-    }
-    // The winner reveal: start it (Scores tab), then step the big screen through it (at the top of every tab while it's on)
-    function revealHtml(st) {
-      if (!voting && !dressing) return '';
-      const rv = st.live.reveal || {};
-      if (!rv.on) {
-        return `<section class="panel reveal-panel"><h2>Winner reveal 🏆</h2>
-          <p class="hint">On the big screen: “${esc(S.screenText(ev, 'soon'))}”, then ${[dressing && 'best dressed', voting && '3rd, 2nd and 1st place'].filter(Boolean).join(', then ')} (one click shows the slide, the next who won it), with confetti and The Voice's celebration song for the last winner, then a thank-you slide. Starting it locks in the winners as they are now and closes any open voting.</p>
-          <button class="btn primary" data-h="rstart">Start the winner reveal</button></section>`;
-      }
-      const steps = V.revealSteps(sc.lock), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, nxt = V.revealNext(sc.lock, i, k, nameOfRid);
-      return `<section class="panel reveal-panel live"><h2>Winner reveal 🏆</h2>
-        <p>On the big screen: <b>${esc(V.revealNow(sc.lock, i, k, nameOfRid))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>
-        <div class="row">${nxt ? `<button class="btn primary" data-h="rnext">${esc(nxt)} ▶</button>` : '<span class="muted">That\'s the end of the reveal.</span>'}
-          <button class="btn sm" data-h="rback"${i || k ? '' : ' disabled'}>◀ Back</button>
-          ${V.winnerOut(sc.lock, i, k) ? `<button class="btn sm" data-h="rmusic">${rv.music === 'off' ? '▶ Play the celebration song' : 'Fade out the celebration song'}</button>` : ''}
-          <button class="btn sm" data-h="rend">End the reveal</button></div>
-        <p class="hint">The celebration song plays from the big screen's computer. Click the big screen once first (⛶ Full screen does it), or the browser won't let it play sound.</p></section>`;
     }
     // Best dressed: everyone's photo (only hosts see them all), the shortlist, and the voting
     function dressedHtml(st) {
@@ -797,8 +939,8 @@ export function night(c) {
       const ctl = vs.open ? `<span>🗳️ Best dressed voting is open: <b>${total}</b> vote${total === 1 ? '' : 's'}.</span><button class="btn sm" data-h="dclose">Close voting</button>`
         : d.locked ? `<span class="muted">Voting closed: ${total} vote${total === 1 ? '' : 's'}.</span><button class="btn sm" data-h="dopen">Reopen voting</button><button class="linkish" data-h="dunlock">Let guests change photos again</button>`
         : `<button class="btn primary" data-h="dopen"${short.length < 2 ? ' disabled title="Shortlist at least 2 photos first"' : ''}>Open best dressed voting</button>`;
-      return `${st.live.reveal?.on ? '' : revealHtml(st)}<section class="panel"><h2>Best dressed</h2>
-        <p class="hint">Checked-in guests upload one photo on the event page; only hosts see them. ⭐ the ones for the shortlist (at least 2), then open voting whenever you like (after the show is best): guests pick one favourite, not themselves, until you close it. Photos can't change once voting opens.</p>
+      return `<section class="panel"><h2>Best dressed</h2>
+        <p class="hint">Checked-in guests upload one photo on the event page; only hosts see them. ⭐ the ones for the shortlist (at least 2), then open voting after the show: guests who checked in pick one favourite, not themselves, until you close it. Photos can't change once voting opens. The winner isn't revealed on the big screen: announce it yourself.</p>
         <div class="vote-ctl">${ctl}${test}</div>
         ${sc.outfits.length ? `<p class="muted">${sc.outfits.length} photo${sc.outfits.length === 1 ? '' : 's'} · ${short.length} on the shortlist</p>
         <ul class="dress-host">${sc.outfits.map((o) => `<li class="${o.shortlisted ? 'on' : ''}"><img src="${esc(o.photo)}" alt="" loading="lazy">
@@ -835,6 +977,17 @@ export function night(c) {
       }).join('') || '<li class="muted">No one has requested a song yet.</li>'}</ul></section>`;
     }
 
+    // Results finale: lock in the results as they are now (organizers only can read them), then the big screen steps
+    // through the event's ticked finale slides
+    async function startFinale(st) {
+      const lf = live.lf, ranked = V.ranking(st.live.voted || [], st.reqs, scoreOf), places = V.revealPlaces(ranked);
+      if (!places.length) { toast('No one has votes or scores yet.', 'bad'); return; }
+      const top = ranked.filter((x) => x.s.final != null).slice(0, 10).map((x) => x.r.id);
+      const warn = V.revealWarnings(ranked, V.voteState(st.live.vote, Date.now()).open);
+      if (!await ask(`Start the results finale? This locks in the top ${places.length} as they are now, closes any open voting and switches the projector to the big screen.${warn.length ? ` ${warn.join(' ')}` : ''}`, { ok: 'Start the finale' })) return;
+      await lf.setDoc(revealRef(), { places, top, slides: ev.slides?.finale || V.FINALE_ORDER, dressed: null, dressedName: '', at: lf.serverTimestamp() });
+      await lf.setDoc(liveRef(), { reveal: { on: true, step: 0, shown: 0, music: null }, section: 'show', preshow: false, vote: { open: false }, screen: Q.screenState(false) }, { merge: true });
+    }
     const err = (e) => { const el = main.querySelector('.night-err'); if (el) el.textContent = `Couldn't save: ${e.code || e.message}`; };
     main.onclick = async (e) => {
       const li = e.target.closest('#hostSuggest li');
@@ -864,29 +1017,57 @@ export function night(c) {
           drawWho();
         } else if (b.dataset.h === 'fake') { b.disabled = true; await addFakes(Number(b.dataset.n)); b.disabled = false; }
         else if (b.dataset.h === 'open') await lf.setDoc(lf.doc(live.ldb, 'clubEventLive', eid), { requestsOpen: !st.live.requestsOpen }, { merge: true });
-        else if (b.dataset.h === 'up') {
+        else if (b.dataset.h === 'up') { // Next ▶ / Start: whoever's on stage is done, this song goes on (as The Voice's Next)
           const batch = lf.writeBatch(live.ldb), cur = nowReq(st.reqs), r = st.reqs.find((x) => x.id === id);
-          let upd = {};
-          if (cur) { batch.update(ref(cur.id), { status: 'sung', sungAt: lf.serverTimestamp() }); upd = voteOnEnd(cur, st, upd); } // skipped Done: voting on it opens now
+          const upd = { section: 'show', preshow: false };
+          if (cur) batch.update(ref(cur.id), { status: 'sung', sungAt: lf.serverTimestamp() });
+          if (V.voteState(st.live.vote, Date.now()).open) upd.vote = { open: false };
           batch.update(ref(id), { status: 'now', startedAt: lf.serverTimestamp(), pinAfter: lf.deleteField() });
           if (st.live.screen?.kf) upd.screen = Q.screenState(false); // the big screen shows who's up
-          // a singer's first solo song: judges can score it from now
-          const ending = upd.vote ? [cur.id] : [], after = [...(st.live.voted || []), ...ending];
-          if (voting && r && V.voteFor(r, st.reqs, after) === 'ok') upd.voted = lf.arrayUnion(...new Set([...ending, id]));
-          if (Object.keys(upd).length) batch.set(liveRef(), upd, { merge: true });
+          if (voting && r && V.voteFor(r, st.reqs, st.live.voted || []) === 'ok') upd.voted = lf.arrayUnion(id); // a singer's first solo song: judges can score it from now
+          batch.set(liveRef(), upd, { merge: true });
           await batch.commit();
-        } else if (b.dataset.h === 'done') {
-          const batch = lf.writeBatch(live.ldb), r = st.reqs.find((x) => x.id === id);
-          batch.update(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
-          batch.set(liveRef(), voteOnEnd(r, st, { screen: Q.screenState(false) }), { merge: true }); // back to the big screen, and the vote opens
+        } else if (b.dataset.h === 'stageclear') {
+          const cur = nowReq(st.reqs), batch = lf.writeBatch(live.ldb);
+          if (cur) batch.update(ref(cur.id), { status: 'sung', sungAt: lf.serverTimestamp() });
+          batch.set(liveRef(), { screen: Q.screenState(false), ...(V.voteState(st.live.vote, Date.now()).open ? { vote: { open: false } } : {}) }, { merge: true });
           await batch.commit();
-        } else if (b.dataset.h === 'dshort') {
+        } else if (b.dataset.h === 'sec') { // the show's section (The Voice's Pre-show / Show intro / Show / Results finale)
+          const to = b.dataset.s, from = Q.liveSection(st.live);
+          if (to === from) return;
+          if (to === 'finale') { await startFinale(st); return; }
+          if (from === 'finale' && !await ask('End the results finale? The big screen goes back to the night.', { ok: 'End it' })) return;
+          await lf.setDoc(liveRef(), { section: to, preshow: to === 'preshow', ...(to === 'intro' ? { intro: { step: 0, shown: 0 } } : {}), ...(from === 'finale' ? { reveal: { on: false } } : {}),
+            ...(to !== 'show' && st.live.screen?.kf ? { screen: Q.screenState(false) } : {}) }, { merge: true });
+        } else if (b.dataset.h === 'slgo') await lf.setDoc(liveRef(), { slide: { id: b.dataset.id, at: Date.now(), paused: !!st.live.slide?.paused } }, { merge: true });
+        else if (b.dataset.h === 'slpause') {
+          const on = Q.slideNow(slides, Date.now(), st.live.slide);
+          if (on) await lf.setDoc(liveRef(), { slide: { id: on.id, at: Date.now(), paused: !st.live.slide?.paused } }, { merge: true });
+        } else if (b.dataset.h === 'inext' || b.dataset.h === 'iback') {
+          const it = st.live.intro || {}, m = Q.introMove(isteps(), jlist.length, it.step, it.shown, b.dataset.h === 'inext' ? 1 : -1);
+          if (m) await lf.setDoc(liveRef(), { intro: m }, { merge: true });
+        } else if (b.dataset.h === 'igo') await lf.setDoc(liveRef(), { intro: { step: Number(b.dataset.step), shown: 0 } }, { merge: true });
+        else if (b.dataset.h === 'rgo') await lf.setDoc(liveRef(), { reveal: { step: Number(b.dataset.step), shown: 0, music: null } }, { merge: true });
+        else if (b.dataset.h === 'vopen' || b.dataset.h === 'vreopen') { // Song's over: open audience voting (with the timer, or until closed)
+          const cur = nowReq(st.reqs);
+          if (!cur) return;
+          const ends = timerOn && voteSeconds > 0 ? lf.Timestamp.fromMillis(Date.now() + voteSeconds * 1000) : null;
+          await lf.setDoc(liveRef(), { vote: { rid: cur.id, open: true, endsAt: ends, at: lf.serverTimestamp() }, voted: lf.arrayUnion(cur.id), screen: Q.screenState(false) }, { merge: true });
+        } else if (b.dataset.h === 'vback') await lf.setDoc(liveRef(), { vote: lf.deleteField() }, { merge: true }); // the singer's slide again; their votes are kept
+        else if (b.dataset.h === 'setleft' || b.dataset.h === 'vleftoff') {
+          const n = b.dataset.h === 'vleftoff' ? (V.voteState(st.live.vote, Date.now()).left != null ? 0 : voteSeconds) : Math.round(Number($('setLeft')?.value));
+          if (!Number.isFinite(n) || n < 0 || n > 600) { toast('Type 0 to 600 seconds.', 'bad'); return; }
+          await lf.setDoc(liveRef(), { vote: { endsAt: n ? lf.Timestamp.fromMillis(Date.now() + n * 1000) : null } }, { merge: true });
+        } else if (b.dataset.h === 'vtimer') { timerOn = !timerOn; draw(); }
+        else if (b.dataset.h === 'qshow') await lf.setDoc(liveRef(), { queueShown: st.live.queueShown === false }, { merge: true });
+        else if (b.dataset.h === 'mu') await lf.setDoc(liveRef(), { musicCmd: { cmd: b.dataset.c, seconds: b.dataset.c === 'next' ? 1 : 3, at: lf.serverTimestamp() } }, { merge: true });
+        else if (b.dataset.h === 'dshort') {
           const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
           if (o) await lf.updateDoc(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid), { shortlisted: !o.shortlisted });
         } else if (b.dataset.h === 'ddrop') {
           const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
           if (o && await ask(`Remove ${o.name}'s best dressed photo? They can upload another until voting opens.`, { ok: 'Remove' })) await lf.deleteDoc(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid));
-        } else if (b.dataset.h === 'dopen') await lf.setDoc(liveRef(), { dressed: { open: true, locked: true, endsAt: null }, screen: Q.screenState(false) }, { merge: true });
+        } else if (b.dataset.h === 'dopen') await lf.setDoc(liveRef(), { dressed: { open: true, locked: true, endsAt: null } }, { merge: true });
         else if (b.dataset.h === 'dclose') await lf.setDoc(liveRef(), { dressed: { open: false } }, { merge: true });
         else if (b.dataset.h === 'dunlock') await lf.setDoc(liveRef(), { dressed: { open: false, locked: false } }, { merge: true });
         else if (b.dataset.h === 'dfakeimg') { // test mode: photos for the pretend guests who don't have one
@@ -901,15 +1082,6 @@ export function night(c) {
             if (opts.length) batch.set(lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', h.uid), { pick: opts[Math.floor(Math.random() * opts.length)].uid, at: lf.serverTimestamp() });
           });
           await batch.commit();
-        } else if (b.dataset.h === 'rstart') {
-          const ranked = voting ? V.ranking(st.live.voted || [], st.reqs, scoreOf) : [], places = V.revealPlaces(ranked);
-          const dr = dressing ? dressedRank() : [], best = dr[0]?.n ? dr[0].o : null;
-          if (!places.length && !best) { toast('No one has votes or scores yet.', 'bad'); return; }
-          const warn = [...(voting ? V.revealWarnings(ranked, V.voteState(st.live.vote, Date.now()).open) : []), ...(dressing ? V.dressedWarnings(dr, dressVs(st).open) : [])];
-          const what = [best && 'best dressed', places.length && `the top ${places.length}`].filter(Boolean).join(' and ');
-          if (!await ask(`Start the winner reveal? This locks in ${what} as they are now, closes any open voting and switches the projector to the big screen.${warn.length ? ` ${warn.join(' ')}` : ''}`, { ok: 'Start the reveal' })) return;
-          await lf.setDoc(revealRef(), { places, dressed: best?.uid || null, dressedName: best?.name || '', at: lf.serverTimestamp() });
-          await lf.setDoc(liveRef(), { reveal: { on: true, step: 0, shown: 0, music: null }, ...(voting ? { vote: { open: false } } : {}), ...(dressing ? { dressed: { open: false } } : {}), screen: Q.screenState(false) }, { merge: true });
         } else if (b.dataset.h === 'rnext' || b.dataset.h === 'rback') {
           const rv = st.live.reveal || {}, r = V.revealMove(sc.lock, rv.step, rv.shown, b.dataset.h === 'rnext' ? 1 : -1);
           if (r) await lf.setDoc(liveRef(), { reveal: { ...r, music: null } }, { merge: true }); // the song plays again if 1st is revealed again
@@ -1078,6 +1250,11 @@ export function night(c) {
       if (step === 'soon' || step === 'thanks') {
         return `<div class="scr scr-rev rev-${step}${entering ? ' enter' : ''}"><div class="scr-center">${logo('scr-logo')}<h1 class="rev-big">${T(step)}</h1></div></div>`;
       }
+      if (step === 'top10' || step === 'top5') { // everyone in it at once, by name (not in order: the places come next)
+        const rs = V.revealTop(lock, step).map((rid) => last.reqs.find((x) => x.id === rid)).filter(Boolean).sort((a, b) => names(a).localeCompare(names(b)));
+        return `<div class="scr scr-rev rev-top${entering ? ' enter' : ''}">${logo('scr-corner')}<h1 class="scr-head">${step === 'top10' ? 'Top 10' : 'Top 5'}</h1>
+          <div class="rev-grid n${rs.length}">${rs.map((r) => `<div class="rev-cell">${pics(r, 'md')}<span class="rev-cell-name">${names(r)}</span></div>`).join('')}</div></div>`;
+      }
       if (step === 'bd') { // best dressed: their outfit photo
         const o = outfits.find((x) => x.uid === lock.dressed), last1 = !steps.includes('p1');
         return `<div class="scr scr-rev rev-place rev-bd${last1 ? ' place-1' : ''}${entering ? ' enter' : ''}${last1 && fresh ? ' win-shake' : ''}">
@@ -1093,6 +1270,25 @@ export function night(c) {
           ${k && r ? `${pics(r, 'lg')}<span class="rev-name">${names(r)}</span><span class="rev-song">${esc(r.song)} · ${esc(r.artist)}</span>` : '<span class="rev-q">?</span>'}</div>
         ${k && (n === 1 || fresh) ? `<i class="confetti-mark" data-level="${n}" hidden></i>` : ''}</div>`;
     }
+    // The show intro (the host steps through it): welcome, tonight's singers, the prizes, the judges one at a time, how to vote
+    const judgesList = V.cleanJudges(ev.judges);
+    function introHtml(st) {
+      const steps = Q.introSteps(ev, judgesList.length), it = st.live.intro || {}, i = Math.min(it.step || 0, Math.max(0, steps.length - 1)), id = steps[i];
+      if (!id) return `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}</div></div>`;
+      if (id === 'intro') return `<div class="scr scr-pre scr-welcome">${slideHtml('welcome')}</div>`;
+      if (id === 'prizes') return `<div class="scr scr-pre scr-prizes">${logo('scr-corner')}${slideHtml('prizes')}</div>`;
+      if (id === 'scan') return `<div class="scr scr-pre scr-scan">${logo('scr-corner')}${slideHtml('scan')}</div>`;
+      if (id === 'singers') {
+        const seen = new Map();
+        st.reqs.forEach((r) => r.performers.forEach((uid, k) => { if (!seen.has(uid)) seen.set(uid, r.names[k]); }));
+        const list = [...seen].slice(0, 24);
+        return `<div class="scr scr-intro">${logo('scr-corner')}<h1 class="scr-head">Tonight's singers</h1>
+          <div class="rev-grid n${Math.min(list.length, 24)}">${list.map(([uid, nm]) => `<div class="rev-cell">${pics({ performers: [uid], names: [nm] }, 'md')}<span class="rev-cell-name">${esc(nm)}</span></div>`).join('') || '<p class="scr-lede">Request a song to join them!</p>'}</div></div>`;
+      }
+      const k = it.shown || 0; // judges: one more each click
+      return `<div class="scr scr-intro">${logo('scr-corner')}<h1 class="scr-head">Your judges</h1>
+        <div class="rev-grid n${judgesList.length}">${judgesList.map((j, n) => `<div class="rev-cell${n < k ? (n === k - 1 ? ' pop' : '') : ' hidden'}"><span class="scr-pics md n1"><span class="scr-pic" style="--i:0"><b>${initials(j.name)}</b></span></span><span class="rev-cell-name">${esc(j.name)}</span></div>`).join('')}</div></div>`;
+    }
     function slideHtml(id) {
       if (id === 'welcome') return `<div class="scr-center">${logo('scr-logo')}<p class="scr-when">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p>${ev.short ? `<p class="scr-lede">${esc(ev.short)}</p>` : ''}</div>`;
       if (id === 'prizes') {
@@ -1101,18 +1297,168 @@ export function night(c) {
       }
       return `<div class="scr-center scr-scan"><h1 class="scr-head">${T('scan')}</h1>${qrBox(true)}<p class="scr-lede">Check in at the door, then scan to request songs${ev.prizes?.performance ? ' and vote' : ''}.</p></div>`;
     }
-    let last = null, shown = '';
+    let last = null, shown = '', w = null;
+    // ---- Now playing (The Voice's, exactly): the helper on this Mac (events/tools/karafun-helper.py, with The Voice's
+    // Music code) says what the Music app is playing; the card shows only while a song really plays. The host's
+    // Fade out / Fade in / Skip song go through clubEventLive.musicCmd; this screen passes them on to the helper, and
+    // tells the host what's playing through clubEventLive.music.
+    const FADE_SECONDS = 3;
+    let np = null, npSent = '', npSentAt = 0, lastMusicAt, npBusy = false, npFadeInUntil = 0, npSkipUntil = 0, npScene = null;
+    const canAnimate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function showNowPlaying(sc, slide) {
+      if (sc) npScene = { sc, slide };
+      const { sc: s = {}, slide: sl = '' } = npScene || {};
+      let el = $('nowPlaying');
+      if (!el) { el = Object.assign(document.createElement('aside'), { id: 'nowPlaying', className: 'np' }); document.body.append(el); }
+      const rv = last?.live.reveal, rstep = rv?.on ? V.revealSteps(lock)[Math.min(rv.step || 0, V.revealSteps(lock).length - 1)] : null;
+      const intro = s.kind === 'intro' ? Q.introSteps(ev, judgesList.length)[last.live.intro?.step || 0] : null;
+      // Where it goes: the big card between songs and on the welcome slides; a small strip on the other pre-show slides,
+      // the intro's voting slide and the finale's first and last slides; a wide bar under a singer while the audience
+      // votes; never over a singer, the intro's singers, prizes or judges, or the results
+      const where = rv?.on ? (rstep === 'soon' || rstep === 'thanks' ? 'top' : null)
+        : s.kind === 'vote' ? 'wide' : s.kind === 'between' ? '' : s.kind === 'preshow' ? (sl === 'welcome' ? '' : 'compact')
+          : s.kind === 'intro' ? (intro === 'intro' ? '' : intro === 'scan' ? 'compact' : null) : null;
+      const on = !!np?.playing && where !== null;
+      el.classList.toggle('on', on);
+      el._compact = where === 'wide' ? 'wide' : where === 'compact' || where === 'top' ? 'compact' : '';
+      el.classList.toggle('top', where === 'top');
+      npSize();
+      const fadingIn = Date.now() < npFadeInUntil, skipping = !!np?.skipping || Date.now() < npSkipUntil;
+      el.classList.toggle('fading', on && !!np?.fading && !fadingIn && !skipping);
+      el.classList.toggle('fading-in', on && fadingIn);
+      document.body.classList.toggle('np-on', on);
+      const id = np?.id ? `${np.id}|${np.title}|${np.art}` : '';
+      if (id && el.dataset.id !== id) {
+        el.dataset.id = id;
+        if (!el.querySelector('.np-art-box')) el.innerHTML = '<div class="np-art-box"></div><div class="np-text"></div>';
+        el.querySelector('.np-text').innerHTML = `<span class="np-k"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Now playing</span>
+          <b class="np-line"><span class="np-scroll">${esc(np.title)}</span></b>${np.artist ? `<span class="np-line np-artist"><span class="np-scroll">${esc(np.artist)}</span></span>` : ''}`;
+        npArt(el.querySelector('.np-art-box'), np.art ? `${HELPER}/art?id=${encodeURIComponent(np.id)}` : '');
+      }
+      npFit(el);
+      npMarquee(el);
+    }
+    // Big card, small strip or wide bar: the words and cover fade out, the card resizes from its corner, then fades back in
+    function npSize() {
+      const el = $('nowPlaying');
+      const mode = () => (el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '');
+      if (!el || mode() === el._compact) return;
+      if (el._morphTo === el._compact && el._morph?.some((a) => a.playState === 'running' || a.playState === 'pending')) return;
+      el._morphTo = el._compact;
+      const swap = () => { el.classList.toggle('compact', el._compact === 'compact'); el.classList.toggle('wide', el._compact === 'wide'); npMarquee(el); npFit(el); };
+      el._morph?.forEach((a) => a.cancel());
+      const parts = [...el.children];
+      if (!canAnimate || !el.classList.contains('on') || document.hidden) { el._morph = null; parts.forEach((p) => { p.style.opacity = ''; }); return swap(); }
+      const box = (cs = getComputedStyle(el)) => ({ width: cs.width, height: cs.height, padding: cs.padding, borderRadius: cs.borderRadius });
+      const out = parts.map((p) => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }));
+      el._morph = out;
+      out[0]?.finished.then(() => {
+        const from = box(); swap(); const to = box();
+        parts.forEach((p) => { p.style.opacity = '0'; });
+        out.forEach((a) => a.cancel());
+        const grow = el.animate([from, to], { duration: 520, easing: 'cubic-bezier(.45, 0, .2, 1)' });
+        const fadeIn = [...el.children].map((p) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 380, easing: 'ease-out', fill: 'backwards' }));
+        el._morph = [grow, ...fadeIn];
+        fadeIn[0]?.finished.then(() => { [...el.children].forEach((p) => { p.style.opacity = ''; }); }).catch(() => {});
+        [...el.children].forEach((p) => { p.style.opacity = ''; });
+      }).catch(() => {});
+    }
+    // A new album cover fades in over the old one
+    function npArt(box, src) {
+      const key = src || 'none', top = box.lastElementChild;
+      if (top?.dataset.key === key) return;
+      const art = src ? Object.assign(new Image(), { src, alt: '' }) : Object.assign(document.createElement('span'), { textContent: '♪' });
+      art.className = 'np-art'; art.dataset.key = key;
+      box.append(art);
+      const show = () => {
+        if (!art.isConnected) return;
+        if (!top) { art.classList.add('in', 'now'); return; }
+        requestAnimationFrame(() => art.classList.add('in'));
+        setTimeout(() => { while (art.isConnected && art.previousElementSibling) art.previousElementSibling.remove(); }, 1300);
+      };
+      if (src) art.decode().then(show, show); else show();
+    }
+    // 1.3x, shrunk step by step (down to 1x) while it would cover the logo, words or the QR code
+    const NP_BLOCKERS = '#scrStage img, #scrStage h1, #scrStage p, #scrStage .scr-qr, #scrStage .scr-next, #scrStage .scr-prizes';
+    function npFit(el = $('nowPlaying')) {
+      if (!el?.classList.contains('on')) return;
+      if ((el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '') !== el._compact) return;
+      el.classList.remove('blocked');
+      if (el.classList.contains('wide')) return;
+      const range = document.createRange(), rects = [];
+      for (const b of document.querySelectorAll(NP_BLOCKERS)) {
+        if (b.tagName === 'IMG' || b.classList.contains('scr-qr')) rects.push(b.getBoundingClientRect());
+        else { range.selectNodeContents(b); rects.push(...range.getClientRects()); }
+      }
+      const cur = parseFloat(getComputedStyle(el).getPropertyValue('--s')) || 1.3;
+      const left = el.offsetLeft, bottom = el.offsetTop + el.offsetHeight, top0 = el.offsetTop, w0 = el.offsetWidth / cur, h0 = el.offsetHeight / cur;
+      const hitsAt = (sz) => {
+        const r = el.classList.contains('top') ? { left, right: left + w0 * sz, top: top0, bottom: top0 + h0 * sz } : { left, right: left + w0 * sz, top: bottom - h0 * sz, bottom };
+        return rects.some((o) => o.width && o.height && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top);
+      };
+      if (el.classList.contains('compact')) { el.classList.toggle('blocked', hitsAt(cur)); return; }
+      let sz = 1.3;
+      while (sz > 1 && hitsAt(sz)) sz = Math.max(1, +(sz - 0.05).toFixed(2));
+      el.style.setProperty('--s', sz);
+    }
+    // Text too long for the card slides left and back, like Apple Music
+    function npMarquee(el) {
+      for (const line of el.querySelectorAll('.np-line')) {
+        const inner = line.firstElementChild, dist = Math.max(0, Math.ceil(inner.scrollWidth - line.clientWidth));
+        if (String(dist) === line.dataset.dist) continue;
+        line.dataset.dist = dist;
+        line.classList.toggle('marq', dist > 2);
+        line.style.setProperty('--dist', `${-dist}px`);
+        line.style.setProperty('--dur', `${(6 + dist / 25).toFixed(1)}s`);
+      }
+    }
+    const onResize = () => { const el = $('nowPlaying'); if (el) { npFit(el); npMarquee(el); } };
+    addEventListener('resize', onResize);
+    const onImg = (e) => { if (e.target.tagName === 'IMG') npFit(); };
+    document.addEventListener('load', onImg, true);
+    async function pollNowPlaying() {
+      if (npBusy || !w) return;
+      npBusy = true;
+      let next = null;
+      try { const r = await fetch(`${HELPER}/now`, { cache: 'no-store' }); if (r.ok) next = await r.json(); } catch { /* helper not running */ }
+      npBusy = false;
+      if (Date.now() < npFadeInUntil) {
+        if (next?.title && (next.fading || !next.playing)) next = { ...next, playing: true };
+        else if (next?.playing) npFadeInUntil = 0;
+      }
+      np = next;
+      showNowPlaying();
+      const m = { helper: !!next, playing: !!next?.playing, fading: !!next?.fading, title: next?.title || '', artist: next?.artist || '', error: next?.error || '' };
+      const key = JSON.stringify(m);
+      if (key !== npSent || Date.now() - npSentAt > 30000) {
+        npSent = key; npSentAt = Date.now();
+        w.lf.setDoc(w.lf.doc(w.ldb, 'clubEventLive', eid), { music: { ...m, seen: w.lf.Timestamp.now() } }, { merge: true }).catch((e) => console.warn(e));
+      }
+    }
+    function maybeMusicCmd() {
+      const cmd = last?.live.musicCmd, at = cmd?.at?.toMillis?.() ?? null, first = lastMusicAt === undefined;
+      if (at === lastMusicAt) return;
+      lastMusicAt = at;
+      if (first || !cmd || Date.now() - at > 15000) return; // an old button press doesn't fire when the screen opens
+      if (cmd.cmd === 'fade-in') { npFadeInUntil = Date.now() + (cmd.seconds || FADE_SECONDS) * 1000 + 4000; if (np?.title) { np = { ...np, playing: true }; showNowPlaying(); } }
+      if (cmd.cmd === 'next') npSkipUntil = Date.now() + 3000;
+      fetch(`${HELPER}/${['fade-in', 'next'].includes(cmd.cmd) ? cmd.cmd : 'fade-out'}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ seconds: cmd.seconds || FADE_SECONDS }) })
+        .then(() => setTimeout(pollNowPlaying, 250)).catch(() => {});
+    }
+    const npT = setInterval(pollNowPlaying, 1200);
+    stops.push(() => { clearInterval(npT); removeEventListener('resize', onResize); document.removeEventListener('load', onImg, true); $('nowPlaying')?.remove(); document.body.classList.remove('np-on'); });
     function draw() {
       if (!location.hash.startsWith('#screen/') || !last) return;
       const now = Date.now();
       let sc = voting ? V.withVote(Q.screenScene(last.reqs, last.live, slides), last.live, last.reqs, now) : Q.screenScene(last.reqs, last.live, slides);
       if (dressing) sc = V.withDressed(sc, last.live, shortlist(), now);
       const short = sc.kind === 'dressed' ? shortlist() : [];
-      const slide = sc.kind === 'preshow' ? Q.slideAt(slides, now) : '', n = sc.kind === 'vote' ? votesIn(sc.r.id) : sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : 0;
+      const slide = sc.kind === 'preshow' ? Q.slideNow(slides, now, last.live.slide)?.id || '' : '', n = sc.kind === 'vote' ? votesIn(sc.r.id) : sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : 0;
       const rv = last.live.reveal;
       const key = rv?.on ? JSON.stringify(['reveal', rv.step, rv.shown, lock.places, lock.dressed, !!outfits.find((o) => o.uid === lock.dressed)])
-        : JSON.stringify([sc.kind, slide, sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length, sc.r && [sc.r.id, sc.r.names], sc.left, n, short.map((o) => o.uid)]);
+        : JSON.stringify([sc.kind, slide, sc.kind === 'intro' && [last.live.intro, last.reqs.length], sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length, sc.r && [sc.r.id, sc.r.names], sc.left, n, short.map((o) => o.uid)]);
       music();
+      showNowPlaying(sc, slide);
       if (key === shown) return;
       shown = key;
       let html;
@@ -1139,7 +1485,8 @@ export function night(c) {
         html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">${T('dressed')}</h1>
           <div class="scr-body"><div class="scr-outfits n${Math.min(short.length, 12)}">${short.slice(0, 12).map((o) => `<figure><img src="${esc(o.photo)}" alt=""><figcaption>${esc(o.name)}</figcaption></figure>`).join('')}</div>
             <div class="scr-dress-side">${qrBox('vote', 'Pick your favourite', 'Scan, or open the event page')}<p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div></div></div>`;
-      } else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
+      } else if (sc.kind === 'intro') html = introHtml(last);
+      else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
       else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : `<p class="scr-lede">${T('start')}</p>`}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
       $('scrStage').innerHTML = html;
     }
@@ -1154,7 +1501,7 @@ export function night(c) {
     const wake = () => { document.body.classList.remove('scr-idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('scr-idle'), 3000); };
     main.onpointermove = wake; wake();
     stops.push(() => { clearTimeout(idle); document.body.classList.remove('scr-idle'); });
-    const w = await watch(eid, (st) => { last = st; draw(); });
+    w = await watch(eid, (st) => { last = st; maybeMusicCmd(); draw(); });
     if (voting) {
       stops.push(w.lf.onSnapshot(w.lf.collection(w.ldb, 'clubEvents', eid, 'votes'), (q) => { votes = q.docs.map((d) => d.data()); draw(); }, (e) => console.warn(e)));
     }

@@ -17,6 +17,8 @@ What it does, for the host page open in a browser on this Mac (http://127.0.0.1:
     plays, KaraFun's #1 is left alone)
   - swaps the projector between KaraFun and the big screen (the browser): KaraFun to the front (and play) when the
     host presses Play in KaraFun, the browser back to the front when the song is done
+  - the Music app (Apple Music) between songs, exactly as The Voice's helper does it (its Music code): what's playing
+    for the big screen's "Now playing" card, and the host's Fade out / Fade in / Skip song buttons
 Stop it with Ctrl+C.
 
 The first time, switch on Terminal in System Settings > Privacy & Security > Accessibility (and Screen & System
@@ -477,7 +479,7 @@ class Jobs:
     def status(self, since):
         kfq = self.kf_queue()
         with self.cv:
-            return {'helper': 'events', 'screen': True, 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
+            return {'helper': 'events', 'screen': True, 'music': True, 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
                     'busy': self.current and {k: self.current[k] for k in ('kind', 'id', 'song')},
                     'todo': [{'kind': j['kind'], 'id': j['id']} for j in self.todo],
                     'seq': self.seq, 'results': [r for r in self.results if r['seq'] > since], 'kfq': kfq}
@@ -612,10 +614,35 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.reply(204 if self.origin()[0] else 403)
 
+    def raw(self, code, data, ctype):
+        ok, allow = self.origin()
+        self.send_response(code)
+        if allow:
+            self.send_header('Access-Control-Allow-Origin', allow)
+            self.send_header('Vary', 'Origin')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         if not self.origin()[0]:
             return self.reply(403)
         u = urlparse(self.path)
+        # The Music app, for the big screen's Now playing card (The Voice's helper's /now and /art)
+        if u.path == '/now':
+            try:
+                return self.reply(200, NP.music.now())
+            except Exception as e:
+                msg = str(e)
+                if '-1743' in msg or 'not allowed' in msg.lower() or 'not authori' in msg.lower():
+                    msg = 'macOS is blocking Terminal from reading Music. Open System Settings > Privacy & Security > Automation, find Terminal and switch on Music.'
+                return self.reply(200, {'state': 'error', 'playing': False, 'error': msg})
+        if u.path == '/art':
+            art, art_type = NP.music.get_art() if hasattr(NP.music, 'get_art') else (NP.music.art, NP.music.art_type)
+            return self.raw(200, art, art_type) if art else self.reply(404)
         if u.path != '/status':
             return self.reply(404)
         try:
@@ -628,12 +655,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin()[0]:
             return self.reply(403)
         path = urlparse(self.path).path
-        if path not in ('/queue', '/lookup', '/sync', '/remove', '/screen'):
+        if path not in ('/queue', '/lookup', '/sync', '/remove', '/screen', '/fade-out', '/fade-in', '/next'):
             return self.reply(404)
         try:
             body = json.loads(self.rfile.read(min(200000, int(self.headers.get('Content-Length') or 0))) or b'{}')
         except ValueError:
             body = {}
+        if path in ('/fade-out', '/fade-in', '/next'):  # the Music app, as The Voice's helper does it
+            try:
+                seconds = min(20.0, max(0.5, float((body or {}).get('seconds') or 4))) if isinstance(body, dict) else 4.0
+            except (TypeError, ValueError):
+                seconds = 4.0
+            if path == '/next':
+                threading.Thread(target=NP.music.skip, args=(1.0,), daemon=True).start()  # always a 1-second fade
+            else:
+                threading.Thread(target=NP.music.fade, args=(path == '/fade-out', seconds), daemon=True).start()
+            return self.reply(202, {'ok': True})
         if path == '/screen':
             n = jobs.add_screen(body.get('cmd') if isinstance(body, dict) else None)
             return self.reply(202 if n else 400, {'ok': bool(n)})

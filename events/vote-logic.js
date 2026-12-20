@@ -81,7 +81,7 @@ export const fmtScore = (n, d = 1) => (n == null ? '–' : Number(n).toFixed(d))
 // The big screen (queue-logic.js screenScene) shows the vote between songs while it's open: { kind: 'vote', r, next, left }
 export function withVote(scene, live = {}, reqs = [], now = 0) {
   const vs = voteState(live.vote, now), r = vs.open && reqs.find((x) => x.id === vs.rid);
-  return scene.kind === 'now' || !r ? scene : { kind: 'vote', r, next: scene.next, left: vs.left };
+  return !r || (scene.kind === 'now' && scene.cur?.id !== r.id) ? scene : { kind: 'vote', r, next: scene.next, left: vs.left };
 }
 // Which of these songs (on stage, then the queue in order) will be voted on: the ids, for a tag in the host's queue
 export function willVote(seq = [], reqs = [], voted = []) {
@@ -95,14 +95,27 @@ export function willVote(seq = [], reqs = [], voted = []) {
 // dressedName }, organizers only, so nobody can read the winners early); clubEventLive.reveal { on, step, shown, music }
 // is where the show is. lock: that doc, or just the places list.
 export const PLACE = { 1: '1st', 2: '2nd', 3: '3rd' };
-const lockOf = (x) => (Array.isArray(x) ? { places: x, dressed: null } : { places: x?.places || [], dressed: x?.dressed || null, dressedName: x?.dressedName || '' });
+const lockOf = (x) => (Array.isArray(x) ? { places: x, dressed: null } : { places: x?.places || [], dressed: x?.dressed || null, dressedName: x?.dressedName || '',
+  top: Array.isArray(x?.top) ? x.top : null, slides: Array.isArray(x?.slides) ? x.slides : null });
+// The finale slides an event can tick (events-logic.js SLIDE_GROUPS finale, as The Voice has them); 'st' (special
+// thanks) needs a list of names a karaoke night doesn't have, so it isn't shown
+export const FINALE_ORDER = ['soon', 'top10', 'top5', 'p3', 'p2', 'p1', 'thanks'];
 // The top 3 that have a score (ranked: from ranking())
 export const revealPlaces = (ranked = []) => ranked.filter((x) => x.s.final != null).slice(0, 3).map((x) => x.r.id);
 // The slides: results coming shortly, best dressed, 3rd, 2nd, 1st (those there are), thank you
+// With the event's ticked finale slides (lock.slides, saved when the finale starts): only those, in The Voice's order.
+// Top 10 / Top 5 show everyone in them at once (in no particular order), so they need more singers than the podium.
 export function revealSteps(lock) {
   const L = lockOf(lock);
+  if (L.slides) {
+    const top = L.top || L.places, has = (id) => L.slides.includes(id);
+    return FINALE_ORDER.filter((id) => has(id) && (id === 'soon' || id === 'thanks' ? true
+      : id === 'top10' ? top.length > 5 : id === 'top5' ? top.length > 3 : !!L.places[Number(id[1]) - 1]));
+  }
   return ['soon', ...(L.dressed ? ['bd'] : []), ...[3, 2, 1].filter((n) => L.places[n - 1]).map((n) => `p${n}`), 'thanks'];
 }
+// Who's on a Top 10 / Top 5 slide (rids, best first: the screen shuffles them by name)
+export const revealTop = (lock, step) => { const L = lockOf(lock), top = L.top || L.places; return step === 'top10' ? top.slice(0, 10) : step === 'top5' ? top.slice(0, 5) : []; };
 const items = (step) => (/^p\d$|^bd$/.test(step) ? 1 : 0);
 export const revealRid = (lock, step) => (/^p\d$/.test(step || '') ? lockOf(lock).places[Number(step[1]) - 1] : null);
 // One click = the slide, the next click shows who won it. Returns the new { step, shown }, or null at either end.
@@ -121,6 +134,8 @@ export function revealNow(lock, step, shown, nameOf) {
   const s = revealSteps(lock)[step || 0], L = lockOf(lock);
   if (s === 'soon') return 'Results coming shortly';
   if (s === 'thanks') return 'Thank you for coming';
+  if (s === 'top10' || s === 'top5') return s === 'top10' ? 'Top 10' : 'Top 5';
+  if (!s) return '';
   if (s === 'bd') return shown ? `Best dressed: ${L.dressedName || '?'}` : 'Best dressed (winner hidden)';
   const n = Number(s[1]);
   return shown ? `${PLACE[n]} place: ${nameOf(revealRid(lock, s))}` : `${PLACE[n]} place (winner hidden)`;
@@ -129,7 +144,7 @@ export function revealNext(lock, step, shown, nameOf) {
   const steps = revealSteps(lock), i = step || 0, s = steps[i], L = lockOf(lock);
   if ((shown || 0) < items(s)) return s === 'bd' ? `Reveal best dressed: ${L.dressedName || '?'}` : `Reveal ${PLACE[s[1]]} place: ${nameOf(revealRid(lock, s))}`;
   const n = steps[i + 1];
-  return !n ? '' : n === 'thanks' ? 'Next: Thank you slide' : n === 'bd' ? 'Next: Best dressed slide' : `Next: ${PLACE[n[1]]} place slide`;
+  return !n ? '' : n === 'thanks' ? 'Next: Thank you slide' : n === 'top10' ? 'Next: Top 10' : n === 'top5' ? 'Next: Top 5' : n === 'soon' ? 'Next: Results coming shortly' : n === 'bd' ? 'Next: Best dressed slide' : `Next: ${PLACE[n[1]]} place slide`;
 }
 // The last winner is on screen (1st place, or best dressed when there's no performance prize), or the reveal has moved
 // past it: the celebration song plays

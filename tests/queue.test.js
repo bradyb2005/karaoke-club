@@ -115,3 +115,28 @@ test('projector switch: told to the helper once per change, and never an old one
   assert.equal(Q.screenCmd(undefined, null, now), null);
   assert.notEqual(play.id, back.id);
 });
+
+test('the Live tab\'s sections, the show intro and the pre-show slide switch', () => {
+  assert.equal(Q.liveSection({}), 'show');
+  assert.equal(Q.liveSection({ preshow: true }), 'preshow'); // from before sections
+  assert.equal(Q.liveSection({ section: 'intro' }), 'intro');
+  assert.equal(Q.liveSection({ section: 'show', reveal: { on: true } }), 'finale');
+  assert.equal(Q.screenScene([], { section: 'intro' }, ['welcome']).kind, 'intro');
+  const sung = [{ id: 'a', performers: ['1'], names: ['A'], status: 'sung', at: 1 }];
+  assert.equal(Q.screenScene(sung, { section: 'preshow', preshow: true }, ['welcome']).kind, 'preshow'); // the host chose it
+  const ev = { slides: { intro: ['intro', 'singers', 'prizes', 'judges', 'scan'] }, prizes: { performance: true } };
+  assert.deepEqual(Q.introSteps(ev, 2), ['intro', 'singers', 'prizes', 'judges', 'scan']);
+  assert.deepEqual(Q.introSteps({ slides: { intro: ['judges', 'prizes'] } }, 0), []); // no judges, no prizes
+  const steps = Q.introSteps(ev, 2);
+  assert.deepEqual(Q.introMove(steps, 2, 2, 0, 1), { step: 3, shown: 0 });
+  assert.deepEqual(Q.introMove(steps, 2, 3, 0, 1), { step: 3, shown: 1 }); // the judges, one click each
+  assert.deepEqual(Q.introMove(steps, 2, 3, 2, 1), { step: 4, shown: 0 });
+  assert.deepEqual(Q.introMove(steps, 2, 4, 0, -1), { step: 3, shown: 2 });
+  assert.equal(Q.introMove(steps, 2, 4, 0, 1), null);
+  assert.equal(Q.introMove(steps, 2, 0, 0, -1), null);
+  const list = ['welcome', 'prizes', 'scan'];
+  assert.deepEqual(Q.slideNow(list, 25000, null), { id: 'scan', into: 0.5, paused: false });
+  assert.deepEqual(Q.slideNow(list, 99999, { id: 'prizes', at: 0, paused: true }), { id: 'prizes', into: 0, paused: true });
+  assert.equal(Q.slideNow(list, 1000 + 10000, { id: 'prizes', at: 1000 }).id, 'scan'); // jumped there, then goes round
+  assert.equal(Q.slideNow([], 0, null), null);
+});

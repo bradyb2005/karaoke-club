@@ -82,7 +82,10 @@ test('the big screen shows the vote between songs while it\'s open', () => {
   assert.deepEqual(V.withVote(between, live, reqs, 0), { kind: 'vote', r: reqs[0], next: reqs[1], left: 30 });
   assert.equal(V.withVote(between, live, reqs, 30_000), between); // time's up
   const now = { kind: 'now', cur: reqs[1] };
-  assert.equal(V.withVote(now, live, reqs, 0), now); // someone's singing: they come first
+  assert.equal(V.withVote(now, live, reqs, 0), now); // someone else is singing: they come first
+  // The Voice's way: voting on the singer still on stage shows the vote
+  const onStage = { kind: 'now', cur: reqs[0], next: reqs[1] };
+  assert.equal(V.withVote(onStage, live, reqs, 0).kind, 'vote');
   assert.equal(V.withVote(between, { vote: { rid: 'gone', open: true } }, reqs, 0), between);
 });
 
@@ -208,4 +211,19 @@ test('the celebration song: the event\'s upload, else The Voice\'s', () => {
   const audio = storage.slice(storage.indexOf('match /clubEvents/{eid}/audio/{file}'));
   assert.match(audio, /allow create, update: if isClubOrganizer\(\) && request\.resource\.size < 30 \* 1024 \* 1024 && request\.resource\.contentType\.matches\('audio\/\.\*'\)/);
   assert.match(RULES, /'voting', 'judges', 'song',/);
+});
+
+test('the results finale: only the ticked slides, in The Voice\'s order, with Top 10 / Top 5', () => {
+  const top = ['a', 'b', 'c', 'd', 'e', 'f', 'g'], lock = { places: ['a', 'b', 'c'], top, slides: ['soon', 'top10', 'top5', 'p3', 'p2', 'p1', 'thanks'] };
+  assert.deepEqual(V.revealSteps(lock), ['soon', 'top10', 'top5', 'p3', 'p2', 'p1', 'thanks']);
+  assert.deepEqual(V.revealSteps({ ...lock, top: top.slice(0, 4) }), ['soon', 'top5', 'p3', 'p2', 'p1', 'thanks']); // too few for a top 10
+  assert.deepEqual(V.revealSteps({ ...lock, slides: ['p1', 'thanks'] }), ['p1', 'thanks']);
+  assert.deepEqual(V.revealTop(lock, 'top5'), ['a', 'b', 'c', 'd', 'e']);
+  const nm = (rid) => rid.toUpperCase();
+  assert.equal(V.revealNow(lock, 1, 0, nm), 'Top 10');
+  assert.equal(V.revealNext(lock, 0, 0, nm), 'Next: Top 10');
+  assert.equal(V.revealNext(lock, 1, 0, nm), 'Next: Top 5');
+  assert.deepEqual(V.revealMove(lock, 1, 0, 1), { step: 2, shown: 0 }); // a top slide has no hidden winner
+  assert.ok(V.winnerOut(lock, 5, 1) && !V.winnerOut(lock, 5, 0));
+  assert.deepEqual(V.revealSteps(['a']), ['soon', 'p1', 'thanks']); // older locked results: as before
 });
