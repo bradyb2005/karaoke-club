@@ -196,3 +196,16 @@ test('Firestore rules: outfit photos and best dressed votes', () => {
   assert.match(v, /dressedLive\(eid\)\.get\('open', false\) == true/);
   assert.match(v, /allow list: if isClubOrganizer\(\);/);
 });
+
+test('the celebration song: the event\'s upload, else The Voice\'s', () => {
+  const up = { url: 'https://firebasestorage.googleapis.com/v0/b/x/o/song.mp3?alt=media', name: ' Our song.mp3 ' };
+  assert.deepEqual(V.cleanSong(up), { url: up.url, name: 'Our song.mp3' });
+  assert.equal(V.cleanSong({ url: 'https://evil.example/song.mp3' }), null);
+  assert.equal(V.cleanSong(null), null);
+  assert.equal(V.songSrc({ song: up }, '/x.mp3'), up.url);
+  assert.equal(V.songSrc({}, '/x.mp3'), '/x.mp3');
+  const storage = readFileSync(new URL('../misc/storage.rules', import.meta.url), 'utf8');
+  const audio = storage.slice(storage.indexOf('match /clubEvents/{eid}/audio/{file}'));
+  assert.match(audio, /allow create, update: if isClubOrganizer\(\) && request\.resource\.size < 30 \* 1024 \* 1024 && request\.resource\.contentType\.matches\('audio\/\.\*'\)/);
+  assert.match(RULES, /'voting', 'judges', 'song',/);
+});

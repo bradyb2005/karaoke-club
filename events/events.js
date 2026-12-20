@@ -10,8 +10,9 @@ import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=18';
-import * as V from './vote-logic.js?v=3';
+import { night } from './night.js?v=19';
+import * as V from './vote-logic.js?v=4';
+import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ const publicId = params.get('e'), joinCode = params.get('join'), meView = docume
 let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, isOwnerNow = false, admins = null, authKnown = false;
-let events = [], draft = null, draftId = null, isNew = false, dirty = false;
+let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false;
 const isOwner = () => !!user && isOwnerNow; // site/admins owner (assets/roles.js)
 const isOrganizer = () => isOwner() || isAdmin;
 
@@ -193,6 +194,7 @@ async function openEditor(id) {
   }
   draft.voting = V.cleanVoting(draft.voting);
   draft.judges = V.cleanJudges(draft.judges);
+  hadSong = !!draft.song;
   dirty = false;
   drawEditor();
   loadExecs().then(() => { if (draft) drawJudging(); });
@@ -222,6 +224,36 @@ function judgingHtml() {
       ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
 }
 function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
+// The celebration song for the winner reveal: The Voice's, or one uploaded for this event
+function songHtml() {
+  const s = V.cleanSong(draft.song);
+  return `<b>Celebration song</b> <small class="muted">plays on the big screen when the last winner is revealed</small>
+    <div class="row song-pick"><span>🎵 ${s ? esc(s.name) : 'The Voice\'s: Celebration (Kool &amp; The Gang)'}</span>
+      <audio controls preload="none" src="${esc(s?.url || CELEBRATION)}"></audio>
+      <button type="button" class="btn sm" data-e="song">${s ? 'Upload a different song' : 'Upload your own'}</button>
+      ${s ? '<button type="button" class="linkish" data-e="nosong">Use The Voice\'s song</button>' : ''}<span id="songMsg" role="status"></span></div>`;
+}
+function drawSong() { const el = $('songRow'); if (el) el.innerHTML = songHtml(); }
+function uploadSong() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/*' });
+  input.onchange = async () => {
+    const f = input.files?.[0], msg = () => $('songMsg');
+    if (!f) return;
+    if (!/^audio\//.test(f.type)) { msg().textContent = 'That isn\'t an audio file.'; msg().className = 'bad'; return; }
+    if (f.size > 30 * 1024 * 1024) { msg().textContent = 'That song is over 30 MB.'; msg().className = 'bad'; return; }
+    msg().textContent = 'Uploading…'; msg().className = 'muted';
+    try {
+      const st = await import(`${SDK}/firebase-storage.js`), storage = st.getStorage(app);
+      const safe = f.name.replace(/[^\w.-]+/g, '-').slice(-80), r = st.ref(storage, `clubEvents/${draftId}/audio/${safe}`);
+      await st.uploadBytes(r, f, { contentType: f.type });
+      draft.song = { url: await st.getDownloadURL(r), name: f.name.replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 120) };
+      dirty = true;
+      drawSong();
+      say('Song uploaded. Save to keep it.');
+    } catch (err) { msg().textContent = `Couldn't upload: ${err.code || err.message}`; msg().className = 'bad'; }
+  };
+  input.click();
+}
 const inp = (k, label, type = 'text', extra = '') => `<label class="f">${label}<input type="${type}" data-k="${k}" value="${esc(draft[k])}" ${extra}></label>`;
 function drawEditor() {
   const d = draft, hasPrizes = d.prizes.performance || d.prizes.bestDressed;
@@ -274,6 +306,7 @@ function drawEditor() {
         <label class="check"><input type="checkbox" data-x="performance"${d.prizes.performance ? ' checked' : ''}><span>Best performance<small>From the audience's votes (and judges', if there are any).</small></span></label>
         ${d.prizes.performance ? `<div class="sub" id="judging">${judgingHtml()}</div>` : ''}
         <label class="check"><input type="checkbox" data-x="bestDressed"${d.prizes.bestDressed ? ' checked' : ''}><span>Best dressed<small>Guests upload one photo of themselves; hosts shortlist, and the audience votes after the show.</small></span></label>
+        <div class="song-row" id="songRow">${songHtml()}</div>
       </div>
     </section>
 
@@ -374,6 +407,8 @@ main.addEventListener('click', async (e) => {
   else if (act === 'fromlogo') coloursFromLogo(draft.logo).then(() => drawEditor());
   else if (act === 'brand') { draft.palette = { ...L.BRAND }; dirty = true; drawEditor(); }
   else if (act === 'publish') save(true);
+  else if (act === 'song') uploadSong();
+  else if (act === 'nosong') { draft.song = null; dirty = true; drawSong(); }
 });
 main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 
@@ -386,6 +421,7 @@ async function save(publish) {
   if (execs?.length) draft.judges = draft.judges.filter((j) => execs.some((x) => x.id === j.id && x.email));
   // Only events with Best performance (or that had judges to clear) save these, so the rest save as before
   const judging = data.prizes.performance || draft.judges.length > 0;
+  if (draft.song || hadSong) data.song = V.cleanSong(draft.song); // only events that have (or had) their own song send it
   if (judging) Object.assign(data, { voting: V.cleanVoting(draft.voting), judges: data.prizes.performance ? V.cleanJudges(draft.judges) : [] });
   say('Saving…');
   try {

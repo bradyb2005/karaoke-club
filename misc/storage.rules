@@ -1,6 +1,6 @@
 rules_version = '2';
 // Firebase Storage rules. Paste into Firebase console → Storage → Rules, then Publish.
-// Event player fonts: clubEvents/{id}/fonts/{file}.
+// Event player fonts: clubEvents/{id}/fonts/{file}; celebration songs: clubEvents/{id}/audio/{file}.
 // The Voice backing tracks: voiceTracks/{pid}/track, one file per singer. The winner's song: voiceShow/winner-song (hosts).
 //   a singer uploads and replaces their own; hosts (the owner, the club admins and voice/hosts emails) can listen to all of them.
 service firebase.storage {
@@ -35,6 +35,13 @@ service firebase.storage {
     match /clubEvents/{eid}/fonts/{file} {
       allow read: if true;
       allow create, update: if isClubOrganizer() && request.resource.size < 3 * 1024 * 1024 && file.matches('.*[.](ttf|otf|woff|woff2|TTF|OTF|WOFF|WOFF2)$');
+      allow delete: if isClubOrganizer();
+    }
+
+    // An event's celebration song (the winner reveal), uploaded by an organizer: the big screen plays it
+    match /clubEvents/{eid}/audio/{file} {
+      allow read: if true;
+      allow create, update: if isClubOrganizer() && request.resource.size < 30 * 1024 * 1024 && request.resource.contentType.matches('audio/.*');
       allow delete: if isClubOrganizer();
     }
 

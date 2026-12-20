@@ -501,3 +501,7 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .rev-bd .rev-rank { font-size: 12vh; line-height: .95; }
 .rev-outfit { width: auto; max-width: 40vw; height: 60vh; object-fit: cover; border-radius: 3vh; box-shadow: 0 2vh 5vh rgba(0, 0, 0, .45); position: relative; }
 .place-1 .rev-outfit { animation: win-glow 1.6s ease-in-out infinite alternate; }
+/* Event form: the celebration song */
+.song-row { margin-top: 12px; display: grid; gap: 6px; }
+.song-pick { align-items: center; gap: 10px 14px; }
+.song-pick audio { height: 36px; max-width: 100%; }

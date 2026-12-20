@@ -18,7 +18,7 @@
 //   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}, clubEvents/{id}/votes, /scores, /judges, /private/reveal,
 //   /outfits, /dressedVotes.
 import * as Q from './queue-logic.js?v=5';
-import * as V from './vote-logic.js?v=3';
+import * as V from './vote-logic.js?v=4';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -1021,7 +1021,7 @@ export function night(c) {
     const dressing = !!ev.prizes?.bestDressed;
     let outfits = [], dvotes = [];
     const shortlist = () => outfits.filter((o) => o.shortlisted);
-    const cel = new Audio(CELEBRATION);
+    const cel = new Audio(V.songSrc(ev, CELEBRATION)); // the event's own song, else The Voice's
     cel.preload = 'auto';
     function fadeOut() {
       if (fade || cel.paused) return;

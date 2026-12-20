@@ -51,13 +51,14 @@ service cloud.firestore {
     function isClubOrganizer() { return isOwner() || isClubAdmin(); }
     function okClubEvent(d) {
       return d.keys().hasOnly(['name', 'short', 'description', 'location', 'mapAddress', 'date', 'doors', 'show', 'end', 'rubric', 'logo',
-          'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'testing', 'voting', 'judges', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'testing', 'voting', 'judges', 'song', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && d.get('name', '') is string && d.get('name', '').size() <= 80
         && d.get('date', '') is string && d.get('date', '').size() <= 10
         && d.get('description', '') is string && d.get('description', '').size() <= 4000
         && d.get('logo', '') is string && d.get('logo', '').size() <= 400000
         && d.get('published', false) is bool && d.get('testing', false) is bool
-        && d.get('voting', {}) is map && d.get('judges', []) is list && d.get('judges', []).size() <= 12;
+        && d.get('voting', {}) is map && d.get('judges', []) is list && d.get('judges', []).size() <= 12
+        && (d.get('song', null) == null || d.get('song', null) is map);
     }
     function isVoiceAudience() {
       return request.auth != null && exists(/databases/$(database)/documents/voiceAudience/$(request.auth.uid));

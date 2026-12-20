@@ -181,3 +181,10 @@ export function withDressed(scene, live = {}, shortlist = [], now = 0) {
   const vs = voteState(live.dressed?.open ? { rid: 'dressed', ...live.dressed } : null, now);
   return scene.kind === 'now' || scene.kind === 'vote' || !vs.open || shortlist.length < 1 ? scene : { kind: 'dressed', next: scene.next, left: vs.left };
 }
+
+// ---- The celebration song (phase 4): the event's own upload (Storage clubEvents/{eid}/audio/), else The Voice's
+export function cleanSong(s) {
+  const url = String(s?.url || '');
+  return /^https:\/\/firebasestorage\.googleapis\.com\//.test(url) && url.length <= 1000 ? { url, name: String(s.name || 'Celebration song').trim().slice(0, 120) } : null;
+}
+export const songSrc = (ev = {}, fallback = '') => cleanSong(ev.song)?.url || fallback;
