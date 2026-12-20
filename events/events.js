@@ -212,13 +212,13 @@ function judgingHtml() {
   const d = draft, sh = V.weightShares(d.voting, d.judges), on = new Map(d.judges.map((j) => [j.id, j]));
   const gone = d.judges.filter((j) => execs?.length && !execs.some((x) => x.id === j.id)); // ticked, then taken off Our Team
   return `<div class="judging"><div class="grid2">
-      <label class="f">Voting time <small>seconds after each voted song; 0 keeps it open until you close it</small><input type="number" min="0" max="${V.MAX_VOTE_SECS}" step="5" data-v="secs" value="${d.voting.secs}"></label>
-      <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${d.voting.audience}"><span class="pct" data-pct="audience">${sh.audience}%</span></span></label></div>
+      <label class="f">Voting time <small>seconds after each voted song; 0 keeps it open until you close it</small><input type="number" min="0" max="${V.MAX_VOTE_SECS}" step="5" data-v="secs" value="${esc(d.voting.secs)}"></label>
+      <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${esc(d.voting.audience)}"><span class="pct" data-pct="audience">${sh.audience}%</span></span></label></div>
     <p class="hint">Voting opens by itself when the host marks a singer's first solo song Done. Duets and later songs aren't voted on.</p>
     <h3>Judges <small>optional: club execs score each voted song 0-10 on their phone and can skip any</small></h3>
     ${!execs ? '<p class="muted">Loading the team…</p>' : `<ul class="judge-pick">${execs.map((x) => { const j = on.get(x.id); return `<li>
       <label class="check"><input type="checkbox" data-j="${esc(x.id)}"${j ? ' checked' : ''}${x.email ? '' : ' disabled'}><span>${esc(x.name || 'No name')}<small>${esc(x.title)}${x.email ? '' : `${x.title ? ' · ' : ''}needs their Google email on Our Team first${isOwner() ? '' : ' (the owner adds it)'}`}</small></span></label>
-      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${j.weight}" aria-label="${esc(x.name)}'s weight"><span class="pct" data-pct="${esc(x.id)}">${sh[x.id]}%</span></span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
+      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${esc(j.weight)}" aria-label="${esc(x.name)}'s weight"><span class="pct" data-pct="${esc(x.id)}">${sh[x.id]}%</span></span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
       ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
 }
 function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
