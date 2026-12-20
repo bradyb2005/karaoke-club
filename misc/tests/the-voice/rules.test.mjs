@@ -120,10 +120,8 @@ await setDoc(doc(owner, 'voice/config'), { joinOpen: true }, { merge: true });
 await join(fbAud, 'fb1', 'fb1@example.com', (await getDoc(doc(owner, 'voice/secret'))).data().code).catch(() => {});
 await t('feedback closed: cannot send', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8 })));
 await setDoc(doc(owner, 'voice/config'), { feedbackOpen: true }, { merge: true });
-await t('feedback without the overall rating fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { best: 'x' })));
-await t('feedback with a score of 11 fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 11 })));
-await t('feedback with a made-up choice fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8, length: 'forever' })));
-await t('feedback with an unknown question fails', assertFails(fbSend(fbAud, 'fb1', 'audience', { overall: 8, hacker: 'x' })));
+// The questions are editable (voice/config feedbackSections), so the page cleans the answers; the rules cap how many
+await t('feedback with more than 60 answers fails', assertFails(fbSend(fbAud, 'fb1', 'audience', Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`q${i}`, 'x'])))));
 await t('audience cannot send as a judge', assertFails(fbSend(fbAud, 'fb1', 'judge', { overall: 8 })));
 await t('feedback without the "answered" mark fails', assertFails(addDoc(collection(fbAud, 'voiceFeedback'), { role: 'audience', answers: { overall: 8 }, at: serverTimestamp() })));
 await t('feedback with a uid saved fails', assertFails((() => { const b = writeBatch(fbAud); b.set(doc(collection(fbAud, 'voiceFeedback')), { role: 'audience', uid: 'fb1', answers: { overall: 8 }, at: serverTimestamp() }); b.set(doc(fbAud, 'voiceFeedbackDone', 'fb1'), { done: true }); return b.commit(); })()));

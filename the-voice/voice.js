@@ -21,6 +21,7 @@
 //   voiceJudgeScores/{pid_uid} { pid, uid, email, score 0-10, note, at }                  self + host read
 //   voiceFeedback/{auto}  { role, answers, at }  the feedback form after the show: anonymous (no uid or email)   host read
 //   voiceFeedbackDone/{uid} { done }  that person has answered (not linked to their answers)     self + host read
+//                         (the questions: voice/config feedbackSections if the hosts edited them on the Feedback tab, else feedback-logic.js)
 //   voiceTiebreakVotes/{tb_uid} { tb, uid, pid, at }  "who was better?" in a tiebreaker round   self + host read
 //                         (voice/live.tiebreak { id, pids, open } is the round on now; voice/secret.tiebreaks [{ id, pids }] every round run)
 //   voicePhotos/{id}      { data: "data:image/jpeg;base64,…", updatedAt }  photo of a singer (performer id) or judge
@@ -36,7 +37,8 @@ import { firebaseConfig } from './firebase-config.js';
 import { rolesOf, adminsWrite } from '../assets/roles-logic.js?v=1';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
 import * as L from './show-logic.js?v=26';
-import * as FB from './feedback-logic.js?v=3';
+import * as FB from './feedback-logic.js?v=4';
+import * as FU from './feedback-ui.js?v=2';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems, kfQueueArgs } from './form-logic.js?v=5';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on
@@ -2715,7 +2717,7 @@ async function loadTestData(stage = 'during') {
       finale = { ...L.buildFinale(actIds, ranked.map((r) => r.p.id)), thanks: finThanks.map((x) => ({ id: x.id, title: x.title, sub: x.sub || '' })) };
       const sheets = [...fans.filter(() => Math.random() < 0.75).map(() => 'audience'), ...actIds.filter(() => Math.random() < 0.5).map(() => 'singer'), ...js.map(() => 'judge')];
       nSheets = sheets.length;
-      for (const role of sheets) docs.push([fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers: FB.testAnswers(role), at: fs.serverTimestamp() }]);
+      for (const role of sheets) docs.push([fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers: FB.testAnswers(role, Math.random, fbSections()), at: fs.serverTimestamp() }]);
     }
     for (let i = 0; i < docs.length; i += 400) {
       const b = fs.writeBatch(db);
@@ -3285,6 +3287,8 @@ $('judgeList').addEventListener('click', (e) => {
 // a card at the top of their page; it opens into the questions for their role. Anonymous: only the role is saved with
 // the answers, and a separate voiceFeedbackDone/{uid} says they've answered (once each). Questions: feedback-logic.js.
 const FB_SECTION_HEAD = { audience: 'For the audience', singer: 'For the singers', judge: 'For the judges', last: 'Last one' };
+// The questions in use: the hosts' own (voice/config feedbackSections, edited on the Feedback tab) or the standard ones
+const fbSections = () => FB.cleanSections(config.feedbackSections);
 function fbQuestion(q, preview) {
   const req = q.required ? ' <span class="fb-req" aria-label="required">*</span>' : '';
   const head = `<span class="fb-label">${esc(q.label)}${req}</span>${q.hint ? `<span class="fb-hint">${esc(q.hint)}</span>` : ''}`;
@@ -3300,12 +3304,13 @@ function fbQuestion(q, preview) {
   return `<label class="${cls}">${head}${q.type === 'long' ? `<textarea name="${q.id}" rows="4" maxlength="${max}"></textarea>` : `<input type="text" name="${q.id}" maxlength="${max}" autocomplete="off">`}</label>`;
 }
 function fbFormHtml(role, preview) {
-  const parts = FB.SECTIONS.filter((sec) => sec.role === 'all' || sec.role === role || sec.role === 'last')
-    .map((sec) => `${FB_SECTION_HEAD[sec.role] ? `<h3 class="fb-section">${FB_SECTION_HEAD[sec.role]}</h3>` : ''}${sec.questions.map((q) => fbQuestion(q, preview)).join('')}`);
+  const secs = fbSections().filter((sec) => (sec.role === 'all' || sec.role === role || sec.role === 'last') && sec.questions.length);
+  const parts = secs.map((sec) => `${FB_SECTION_HEAD[sec.role] ? `<h3 class="fb-section">${FB_SECTION_HEAD[sec.role]}</h3>` : ''}${sec.questions.map((q) => fbQuestion(q, preview)).join('')}`);
+  const needed = secs.flatMap((sec) => sec.questions).filter((q) => q.required).length;
   return `<form class="fb-form" data-role="${esc(role)}"${preview ? ' data-preview="1"' : ''} novalidate>
     <p class="eyebrow">Feedback 📝</p><h2>Thanks for coming to The Voice UBCO 2027! 🎤</h2>
     <p class="muted">This takes about 2 minutes and helps us make next year's show even better.</p>
-    <p class="fb-anon"><b>It's anonymous.</b> We know whether you were in the audience, singing or judging, so we can ask the right questions, but <b>your name and email are not saved with your answers</b>. Skip any question you like (only the first one is needed).</p>
+    <p class="fb-anon"><b>It's anonymous.</b> We know whether you were in the audience, singing or judging, so we can ask the right questions, but <b>your name and email are not saved with your answers</b>. Skip any question you like${needed ? ` (only the one${needed === 1 ? '' : 's'} with * ${needed === 1 ? 'is' : 'are'} needed)` : ''}.</p>
     ${parts.join('')}
     <div class="actions"><button class="btn primary big-btn" type="submit">Send feedback</button><button class="btn ghost" type="button" data-fb="later">Later</button></div>
     ${preview ? '<p class="muted small">Preview: sending checks the answers but saves nothing.</p>' : ''}
@@ -3320,7 +3325,7 @@ function drawFeedback(role, preview = false) {
   el.hidden = !show;
   $('thanksCard').hidden = !(show && role === 'audience'); // the audience also gets the thank-you card under it
   if (!show) { el._key = ''; return; }
-  const key = done ? 'done' : `${role}|${preview}|${fbExpanded}`;
+  const key = done ? 'done' : `${role}|${preview}|${fbExpanded}|${JSON.stringify(config.feedbackSections ?? null)}`; // new questions: drawn again
   if (el._key === key) return;
   el._key = key;
   el.classList.toggle('fb-open', !done && fbExpanded);
@@ -3365,10 +3370,11 @@ $('feedback').addEventListener('click', (e) => {
 $('feedback').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target, role = form.dataset.role, fd = new FormData(form);
-  const raw = Object.fromEntries(FB.questionsFor(role).map((q) => [q.id, q.type === 'multi' ? fd.getAll(q.id) : fd.get(q.id) ?? '']));
-  const { answers, missing } = FB.cleanAnswers(role, raw);
+  const secs = fbSections(), qs = FB.questionsFor(role, secs);
+  const raw = Object.fromEntries(qs.map((q) => [q.id, q.type === 'multi' ? fd.getAll(q.id) : fd.get(q.id) ?? '']));
+  const { answers, missing } = FB.cleanAnswers(role, raw, secs);
   if (missing.length) {
-    notice('Please give the show an overall rating (the first question).', 'err');
+    notice(`Please answer ${qs.filter((q) => missing.includes(q.id)).map((q) => `“${esc(q.label)}”`).join(', ')}.`, 'err');
     form.querySelector(`[name="${missing[0]}"]`)?.closest('.fb-q')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
@@ -3398,10 +3404,13 @@ function fbBars(counts, labels, total) {
     <span class="fb-bar"><span style="width:${(n / max) * 100}%"></span></span><span class="fb-bar-n">${n}${total ? ` <span class="muted small">(${Math.round((n / total) * 100)}%)</span>` : ''}</span></li>`).join('')}</ul>`;
 }
 function renderFeedbackTab() {
-  const el = $('tab-feedback');
-  if (el.hidden) return;
+  const tab = $('tab-feedback');
+  if (tab.hidden) return;
+  if (!$('fbTabMain')) { tab.innerHTML = '<div id="fbTabMain"></div><div id="fbQEdit"></div>'; drawFbEditor(); }
+  else if (!fbQ) drawFbEditor(); // the questions' card says whether they're the show's own
+  const el = $('fbTabMain');
   const count = (r) => feedback.filter((f) => !r || f.role === r).length;
-  const sum = FB.summarize(feedback, fbRole);
+  const sum = FB.summarize(feedback, fbRole, fbSections());
   const card = (x) => {
     const { q, n } = x, label = `${q.follow ? '↳ ' : ''}${esc(q.label)}`;
     if (!n) return `<article class="card fb-res"><h3>${label}</h3><p class="muted small">No answers yet.</p></article>`;
@@ -3429,7 +3438,7 @@ $('tab-feedback').addEventListener('click', async (e) => {
   if (r) { fbRole = r.dataset.fbRole; return renderFeedbackTab(); }
   if (e.target.id === 'fbCsv') {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = FB.feedbackRows(feedback).map((row) => row.map(q).join(',')).join('\n');
+    const csv = FB.feedbackRows(feedback, fbSections()).map((row) => row.map(q).join(',')).join('\n');
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: 'the-voice-ubco-feedback.csv' });
     a.click(); URL.revokeObjectURL(a.href);
   }
@@ -3441,9 +3450,64 @@ $('tab-feedback').addEventListener('click', async (e) => {
       ...judges().map(() => 'judge'),
     ];
     const b = fs.writeBatch(db);
-    for (const role of sheets) b.set(fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers: FB.testAnswers(role), at: fs.serverTimestamp() });
+    for (const role of sheets) b.set(fs.doc(fs.collection(db, 'voiceFeedback')), { role, answers: FB.testAnswers(role, Math.random, fbSections()), at: fs.serverTimestamp() });
     await b.commit().then(() => notice(`Added ${sheets.length} test answer sheets.`, '', 3000)).catch(fail("Couldn't add test answers"));
   }
+});
+
+// The questions, editable here (voice/config feedbackSections): everyone's first part, one part per role, and everyone's
+// last part. fbQ: the sections being edited (null when not editing). The editor is drawn apart from the answers above it,
+// so new answers coming in don't wipe what's being typed. Shared with the event player: feedback-ui.js.
+let fbQ = null;
+function drawFbEditor() {
+  const el = $('fbQEdit');
+  if (!el) return;
+  const own = !!config.feedbackSections;
+  if (!fbQ) {
+    const html = `<article class="card fq-card"><h3>The questions</h3><p class="hint">${own ? 'This show uses its own questions.' : 'The standard questions.'} Everyone gets the first part, then the part for their role, then the last part.</p>
+      <div class="actions"><button class="btn" type="button" id="fbQOpen">Edit the questions</button></div></article>`;
+    if (el._html !== html) { el._html = html; el.innerHTML = html; }
+    return;
+  }
+  el._html = '';
+  el.innerHTML = `<article class="card fq-card"><h3>Edit the questions</h3>
+    <p class="hint">Change the wording, the kind of answer, the order, or add and delete questions. Answers already sent stay with their question; an option whose words change counts as a new option. Try it with <b>View as</b> after saving.</p>
+    ${fbQ.map((sec) => `<h4 class="fb-section">${esc(FB.SECTION_TITLE[sec.role])}</h4>${FU.editorHtml(sec.questions, esc, sec.role)}`).join('')}
+    <div class="actions"><button class="btn primary" type="button" id="fbQSave">Save the questions</button><button class="btn ghost" type="button" id="fbQCancel">Cancel</button>
+      <button class="btn sm" type="button" id="fbQStd">Back to the standard questions</button></div><p class="hint" id="fbQMsg" role="status"></p></article>`;
+}
+const fbQList = (t) => fbQ?.find((s) => s.role === (t.dataset.fqs ?? t.closest('[data-fqs]')?.dataset.fqs))?.questions;
+$('tab-feedback').addEventListener('input', (e) => {
+  const list = fbQList(e.target);
+  if (!list || !e.target.dataset.fq) return;
+  if (FU.editInput(list, e.target) === 'redraw') drawFbEditor();
+});
+$('tab-feedback').addEventListener('click', async (e) => {
+  const t = e.target, msg = (x) => { const m = $('fbQMsg'); if (m) m.textContent = x; };
+  if (t.id === 'fbQOpen') { fbQ = structuredClone(fbSections()); drawFbEditor(); return; }
+  if (t.id === 'fbQCancel') { fbQ = null; drawFbEditor(); return; }
+  if (t.id === 'fbQStd') {
+    if (!confirm('Put back the standard questions for every part? Your changes to the questions are lost.')) return;
+    fbQ = structuredClone(FB.SECTIONS); drawFbEditor(); return;
+  }
+  if (t.id === 'fbQSave') {
+    const probs = fbQ.flatMap((sec) => FB.questionProblems(sec.questions).map((x) => `${FB.SECTION_TITLE[sec.role]}: ${x}`));
+    if (probs.length) { msg(probs.join(' ')); return; }
+    t.disabled = true; msg('Saving…');
+    try {
+      await fs.setDoc(fs.doc(db, 'voice', 'config'), { feedbackSections: FB.sectionsToSave(fbQ) }, { merge: true });
+      fbQ = null; drawFbEditor(); notice('✓ Saved the feedback questions.', '', 3000);
+    } catch (err) { t.disabled = false; msg(`Couldn't save: ${err.code || err.message}`); }
+    return;
+  }
+  const b = t.closest('[data-fqa]'), list = b && fbQList(b);
+  if (!list) return;
+  if (b.dataset.fqa === 'reset') {
+    const role = b.dataset.fqs;
+    fbQ.find((s) => s.role === role).questions = FB.defaultSection(role);
+  } else if (!FU.editClick(list, b)) return;
+  drawFbEditor();
+  if (b.dataset.fqa === 'add') $('fbQEdit').querySelector(`ol[data-fqs="${b.dataset.fqs}"] .fq:last-child [data-fq="label"]`)?.focus();
 });
 
 // ---------------------------------------------------------------- audience

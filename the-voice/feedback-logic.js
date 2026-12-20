@@ -195,3 +195,28 @@ export function cleanQuestions(list = []) {
 }
 const TEST_TEXT = ['Loved it, great night!', 'The sound was a bit loud at the back.', 'More snacks please.', 'The big screen looked amazing.',
   'Started a little late.', 'Gift cards for the winners?', 'The duo was my favourite.', 'Bring it back next year!'];
+
+// ---- The Voice's questions edited on the site (the host's Feedback tab): voice/config feedbackSections ----
+export const SECTION_ROLES = ['all', ...FB_ROLES, 'last'];
+export const SECTION_TITLE = { all: 'Everyone (first)', audience: 'The audience', singer: 'The singers', judge: 'The judges', last: 'Everyone (last)' };
+export const TOTAL_MAX = 60; // questions in all, so one answer sheet stays small (the rules allow up to this many answers)
+// Saved sections -> the sections in use: the five parts in order, each one's questions cleaned, ids unique across them
+// all, at most TOTAL_MAX questions. Nothing saved (or nothing left) -> the standard questions (SECTIONS).
+export function cleanSections(list) {
+  if (!Array.isArray(list) || !list.length) return SECTIONS;
+  const taken = new Set();
+  let total = 0;
+  const out = SECTION_ROLES.map((role) => {
+    const qs = cleanQuestions(list.find((s) => s?.role === role)?.questions).slice(0, Math.max(0, TOTAL_MAX - total));
+    total += qs.length;
+    return { role, questions: qs.map((q) => { const id = taken.has(q.id) ? newQuestionId([...taken].map((x) => ({ id: x }))) : q.id; taken.add(id); return { ...q, id }; }) };
+  });
+  return total ? out : SECTIONS;
+}
+// What the Feedback tab saves: null when the questions are the standard ones
+export function sectionsToSave(list) {
+  const s = cleanSections(list);
+  return s === SECTIONS || JSON.stringify(s) === JSON.stringify(cleanSections(SECTIONS)) ? null : s;
+}
+// The standard questions for one part (the editor's "Back to the default questions")
+export const defaultSection = (role) => structuredClone(SECTIONS.find((s) => s.role === role)?.questions || []);

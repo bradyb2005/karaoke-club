@@ -26,7 +26,7 @@ import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
-import * as FB from './feedback.js?v=1';
+import * as FB from './feedback.js?v=2';
 import * as S from './screen-logic.js?v=1';
 
 let songsP = null;

@@ -5,9 +5,9 @@
 //   Organizers who aren't checked in see it as a preview that saves nothing.
 //   Hosts: #host/ID's Feedback tab opens and closes it (the event's feedbackOpen) and sums up the answers.
 // The questions: the event form's Feedback form panel (events.js), or the defaults (feedback-logic.js).
-import * as FE from './feedback-logic.js?v=1';
-import { toCsv } from '../the-voice/feedback-logic.js?v=3';
-import { questionHtml, readAnswers, saveDraft, restoreDraft, dropDraft, summaryCard, downloadCsv } from '../the-voice/feedback-ui.js?v=1';
+import * as FE from './feedback-logic.js?v=2';
+import { toCsv } from '../the-voice/feedback-logic.js?v=4';
+import { questionHtml, readAnswers, saveDraft, restoreDraft, dropDraft, summaryCard, downloadCsv } from '../the-voice/feedback-ui.js?v=2';
 
 // ---- guests, on the event's page. c: { fs, db, esc, user, organizer, eid, ev, box, toast }
 export async function feedbackCard({ fs, db, esc, user, organizer, eid, ev, box, toast }) {

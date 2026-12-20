@@ -1,7 +1,7 @@
 // Feedback form pieces shared by The Voice UBCO and the event player (events/feedback.js): a question as a form field,
 // the hosts' summary cards, the question editor (forms are editable on the site) and keeping unsent answers on this
 // device. Styles: .fb-* and .fq-* (voice.css and events/events.css). Logic: feedback-logic.js.
-import { TYPES, maxLen, optionsFromText, newQuestionId } from './feedback-logic.js?v=3';
+import { TYPES, maxLen, optionsFromText, newQuestionId } from './feedback-logic.js?v=4';
 
 // ---- the form people fill in
 export function questionHtml(q, esc, { preview = false } = {}) {

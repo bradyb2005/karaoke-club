@@ -70,18 +70,33 @@ test('test answers are valid answer sheets for each role', () => {
   }
 });
 
-test('Firestore rules accept every question and keep answers anonymous', () => {
+test('Firestore rules: any questions (they\'re editable), a capped number of answers, and nothing that says who sent them', () => {
   const block = RULES.slice(RULES.indexOf('// Feedback form after the show'), RULES.indexOf('match /voiceFeedbackDone/'));
-  const allowed = [...block.match(/a\.keys\(\)\.hasOnly\(\[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  assert.deepEqual(F.FB_KEYS.filter((k) => !allowed.includes(k)), [], 'add these to voiceFeedback in misc/firestore.rules (then republish)');
-  assert.deepEqual(allowed.filter((k) => !F.FB_KEYS.includes(k)), [], 'questions in the rules that the form no longer has');
+  assert.match(block, /function fbAnswersOk\(a\) \{ return a\.size\(\) <= 60; \}/);
+  assert.ok(F.TOTAL_MAX <= 60, 'every question can be answered');
+  assert.ok(F.ALL_QUESTIONS.length <= F.TOTAL_MAX);
   assert.match(block, /request\.resource\.data\.keys\(\)\.hasOnly\(\['role', 'answers', 'at'\]\)/, 'no uid or email saved with the answers');
-  for (const q of F.ALL_QUESTIONS) {
-    const want = q.type === 'scale' ? `fbScale(a, '${q.id}')` : q.type === 'choice' ? `fbPick(a, '${q.id}', [` : q.type === 'multi' ? `fbMulti(a, '${q.id}', [` : `fbText(a, '${q.id}', ${F.maxLen(q)})`;
-    assert.ok(block.includes(want), `rules check ${q.id}: ${want}`);
-    if (q.options) {
-      const opts = [...block.slice(block.indexOf(want)).match(/\[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
-      assert.deepEqual(opts, q.options.map((o) => o.value), `${q.id} options match`);
-    }
-  }
+  assert.match(block, /!exists\(fbDonePath\(\)\) && existsAfter\(fbDonePath\(\)\)/, 'once each');
+});
+
+test('questions edited on the Feedback tab: five parts in order, ids unique across them, the standard ones when nothing is saved', () => {
+  assert.equal(F.cleanSections(null), F.SECTIONS);
+  assert.equal(F.cleanSections([{ role: 'all', questions: [{ label: '' }] }]), F.SECTIONS, 'nothing left: the standard questions');
+  assert.equal(F.sectionsToSave(structuredClone(F.SECTIONS)), null, 'unchanged: nothing saved');
+  const s = F.cleanSections([
+    { role: 'judge', questions: [{ id: 'fun', type: 'scale', label: 'Fun to judge?', lo: 'No', hi: 'Yes' }] },
+    { role: 'all', questions: [{ id: 'fun', type: 'text', label: 'Fun?', required: true }, { id: 'x', type: 'choice', label: 'Bad pick', options: [{ label: 'Only one' }] }] },
+    { role: 'hacker', questions: [{ label: 'Nope' }] },
+  ]);
+  assert.deepEqual(s.map((x) => x.role), F.SECTION_ROLES);
+  assert.deepEqual(s.find((x) => x.role === 'all').questions.map((q) => q.id), ['fun']);
+  assert.notEqual(s.find((x) => x.role === 'judge').questions[0].id, 'fun', 'a repeated id gets a new one');
+  assert.deepEqual(F.questionsFor('judge', s).map((q) => q.label), ['Fun?', 'Fun to judge?']);
+  assert.deepEqual(F.questionsFor('audience', s).map((q) => q.label), ['Fun?']);
+  assert.deepEqual(F.cleanAnswers('audience', { fun: ' yes ' }, s).answers, { fun: 'yes' });
+  assert.deepEqual(F.cleanAnswers('audience', {}, s).missing, ['fun']);
+  assert.equal(F.sectionsToSave(s).length, 5);
+  const many = F.cleanSections(F.SECTION_ROLES.map((role) => ({ role, questions: Array.from({ length: 40 }, (_, i) => ({ id: `${role}${i}`, label: `Q${i}` })) })));
+  assert.equal(many.flatMap((x) => x.questions).length, F.TOTAL_MAX);
+  assert.deepEqual(F.defaultSection('last').map((q) => q.id), ['other']);
 });

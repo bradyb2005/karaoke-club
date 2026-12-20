@@ -3,7 +3,7 @@
 // Feedback form panel) or these defaults. Anonymous: an answer sheet is { answers, at }, nothing that says who sent it.
 // The question types, cleaning and the hosts' summary are The Voice's (the-voice/feedback-logic.js), with one section.
 // Pure functions, tested in tests/event-feedback.test.js.
-import * as F from '../the-voice/feedback-logic.js?v=3';
+import * as F from '../the-voice/feedback-logic.js?v=4';
 
 const pick = (...pairs) => pairs.map(([value, label]) => ({ value, label }));
 export const DEFAULT_QUESTIONS = [
