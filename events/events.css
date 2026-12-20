@@ -303,3 +303,4 @@ body.themed .site-foot a { color: var(--ev-secondary); }
 .kf-panel h3 { font-size: 16px; margin: 16px 0 4px; }
 .kf-panel .q-list .row { gap: 12px; }
 .q-tag.kf-in { color: #1d7a3a; }
+#hostView .panel + .panel { margin-top: 16px; } /* host view: space between On stage, KaraFun, Queue and Sung tonight */
