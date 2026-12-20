@@ -405,12 +405,14 @@ export function night(c) {
   }
 
   // ---------------------------------------------------------------- hosts: #host/ID
-  async function showHost(eid, tab = 'queue') {
+  async function showHost(eid, tab = sessionStorage.getItem(`hostTab:${eid}`) || 'queue') {
     stop();
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the night…</span></p><p class="night-err bad"></p>';
     let ev;
     try { ev = (await fs.getDoc(fs.doc(db, 'clubEvents', eid))).data(); } catch (e) { main.innerHTML = `<p class="bad">${esc(e.code || e.message)}</p>`; return; }
     if (!ev) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p>'; return; }
+    if (!location.hash.startsWith('#host/')) return; // they left while it loaded
+    c.theme(ev); // the night's pages in the event's own colours, fonts and logo
     let last = null, dragging = null;
     // The host's own "Add a song" form (for anyone checked in), and in test mode, pretend guests to play with.
     // It's drawn once and kept, so live updates don't wipe what's being typed.
@@ -698,16 +700,16 @@ export function night(c) {
       $('hostAdd').hidden = tab !== 'queue';
       if (!$('hostAdd').dataset.drawn) drawAdd();
       else drawWho();
-      $('hostView').innerHTML = `<div class="head-row"><div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
-          <p class="muted" style="margin:0">${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div>
-        <div class="row"><a class="btn sm" href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a><a class="btn sm" href="#screen/${encodeURIComponent(eid)}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Big screen ↗</a>
-          ${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}
-          <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
-        <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
-        <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button>${voting ? `<button class="${tab === 'scores' ? 'on' : ''}" data-h="tab" data-t="scores">Scores</button>` : ''}${dressing ? `<button class="${tab === 'dressed' ? 'on' : ''}" data-h="tab" data-t="dressed">Best dressed${sc.outfits.length ? ` (${sc.outfits.length})` : ''}</button>` : ''}<button class="${tab === 'feedback' ? 'on' : ''}" data-h="tab" data-t="feedback">Feedback${sc.feedback.length ? ` (${sc.feedback.length})` : ev.feedbackOpen ? ' (open)' : ''}</button></div>
+      const E = encodeURIComponent(eid), tb = (t, label) => `<button role="tab" aria-selected="${tab === t}" class="${tab === t ? 'on' : ''}" data-h="tab" data-t="${t}">${label}</button>`;
+      $('hostView').innerHTML = `<div class="run-head">${ev.logo ? `<img src="${esc(ev.logo)}" alt="">` : ''}<div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
+          <p class="muted" style="margin:0">${esc(L.eventWhen(ev))} · ${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div></div>
+        <div class="tabs run-tabs" role="tablist">${tb('queue', 'Live')}${tb('checkin', `Check-in <span class="count">${st.here.length || ''}</span>`)}${tb('people', 'Performers')}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || (ev.feedbackOpen ? 'open' : '')}</span>`)}
+          <span class="tablinks"><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink" href="./?e=${E}" target="_blank" rel="noopener">Guest page ↗</a><a class="tablink" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>
         <p class="night-err bad"></p>
         ${st.live.reveal?.on ? revealHtml(st) : ''}
         ${tab === 'queue' ? `
+        <div class="run-reqs"><p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${E}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
+          <div class="row">${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}<button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
         <section class="panel now-panel"><h2>On stage</h2>${cur ? `<div class="q-row now"><div><b>${esc(cur.song)}</b> <span class="muted">${esc(cur.artist)}</span><div>${esc(cur.names.join(' & '))}${kfMark(cur)}${voteTag(cur)}</div></div>
             <div class="row">${kfOne(cur)}<button class="btn primary" data-h="done" data-id="${esc(cur.id)}">Done ✓</button><button class="btn sm" data-h="back" data-id="${esc(cur.id)}">Back to the queue</button></div></div>`
           : `<p class="muted">No one yet.${order.length ? ' Press <b>Up now</b> on the first song when they go up.' : ''}</p>`}
@@ -724,7 +726,15 @@ export function night(c) {
               ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
         ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
-        : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
+        : tab === 'checkin' ? checkinHtml(st) : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
+    }
+    // Check-in: open the desk on the tablet at the door, and who's in so far
+    function checkinHtml(st) {
+      const here = [...st.here].sort((a, b) => msOf(b.at) - msOf(a.at));
+      return `<section class="panel"><h2>Check-in desk</h2><p class="hint">Open it on the tablet at the door: guests type their name, or scan a code to sign up on their phone. It fills the screen in this event's look.</p>
+          <a class="btn primary big" href="#checkin/${encodeURIComponent(eid)}">Open the check-in desk</a></section>
+        <section class="panel"><h2>Checked in (${here.length})</h2><p class="hint">Undo a check-in on the desk, under <b>Who's here</b>.</p>
+          <ul class="here-list">${here.map((h) => `<li><b>${esc(`${h.first || ''} ${h.last || ''}`.trim() || '?')}</b>${h.test ? ' 🧪' : ''} <span class="muted">${h.at ? Q.fmtClock(msOf(h.at)) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span></li>`).join('') || '<li class="muted">No one yet.</li>'}</ul></section>`;
     }
     // The projector on the KaraFun Mac: KaraFun or the big screen, and the pre-show slides before the first song
     function screenHtml(st, cur) {
@@ -837,7 +847,7 @@ export function night(c) {
       if (!b || !location.hash.startsWith('#host/')) return;
       const id = b.dataset.id, st = last, lf = live.lf;
       try {
-        if (b.dataset.h === 'tab') { tab = b.dataset.t; draw(); }
+        if (b.dataset.h === 'tab') { tab = b.dataset.t; sessionStorage.setItem(`hostTab:${eid}`, tab); draw(); }
         else if (b.dataset.h === 'fbopen') {
           b.disabled = true;
           await fs.updateDoc(fs.doc(db, 'clubEvents', eid), { feedbackOpen: !ev.feedbackOpen, updatedAt: fs.serverTimestamp(), updatedBy: c.user().email });

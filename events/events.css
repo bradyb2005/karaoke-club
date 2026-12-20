@@ -586,3 +586,54 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .look-thumb { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .look-sample { padding: 20px 22px; }
 .look-sample h2 { margin: 4px 0 8px; }
+
+/* An event's own look (body.themed): its public page, the host's night (#host/ID), the check-in desk and the big screen.
+   The club's colours are swapped for the event's, so every box, button, tab and text box follows its palette and fonts. */
+body.themed {
+  --text: var(--ev-text); --muted: color-mix(in srgb, var(--ev-text) 76%, var(--ev-bg));
+  --peach: var(--ev-primary); --launch: var(--ev-secondary); --orange: var(--ev-primary); --orange-2: var(--ev-primary);
+  --blue: var(--ev-bg); --blue-deep: color-mix(in srgb, var(--ev-bg) 70%, #000); --blue-card: color-mix(in srgb, var(--ev-bg) 88%, var(--ev-text));
+  --line: color-mix(in srgb, var(--ev-text) 18%, transparent);
+  --card-bg: linear-gradient(180deg, color-mix(in srgb, var(--ev-bg) 90%, var(--ev-text)), color-mix(in srgb, var(--ev-bg) 94%, var(--ev-text)));
+  --field: color-mix(in srgb, var(--ev-bg) 65%, #000); --field-focus: color-mix(in srgb, var(--ev-bg) 50%, #000);
+  --page-bg: var(--ev-bg);
+  font-family: var(--ev-body, var(--font));
+}
+body.themed :is(h1, h2, h3) { font-family: var(--ev-heading, inherit); }
+body.themed h1 { color: var(--ev-secondary); }
+body.themed .card, body.themed .panel { border-color: var(--line); }
+body.themed .btn.primary { background: var(--ev-primary); border-color: var(--ev-primary); color: var(--ev-on-primary, #fff);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ev-primary) 35%, transparent); }
+body.themed .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ev-primary) 85%, #fff); border-color: transparent; }
+body.themed .btn.launch { background: var(--ev-secondary); border-color: var(--ev-secondary); color: var(--ev-on-secondary, #000); }
+body.themed .btn.launch:hover:not(:disabled) { background: color-mix(in srgb, var(--ev-secondary) 85%, #fff); border-color: transparent; }
+body.themed .btn:not(.primary, .launch) { color: var(--ev-text); }
+body.themed input[type=checkbox], body.themed input[type=radio] { accent-color: var(--ev-primary); }
+body.themed ::placeholder { color: color-mix(in srgb, var(--ev-text) 55%, transparent); }
+body.themed .now-panel { border-color: var(--ev-primary); }
+body.themed .desk-search { background: var(--field); border-color: var(--ev-primary); }
+
+/* The night (#host/ID), laid out like The Voice's host page: a header with the logo, then everything in tabs */
+.run-head { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
+.run-head img { width: 96px; height: 96px; object-fit: contain; flex: none; }
+.run-head h1 { margin: 2px 0 4px; font-size: clamp(28px, 4.5vw, 44px); line-height: 1.1; }
+.tabs.run-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; margin: 8px 0 18px; background: none; box-shadow: none; border-radius: 0; }
+.run-tabs button, .run-tabs .tablink { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--blue-deep); color: var(--muted); cursor: pointer; text-decoration: none; box-shadow: none; }
+.run-tabs button:hover:not(.on), .run-tabs .tablink:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 40%, transparent); }
+.run-tabs button.on { color: var(--ev-on-primary, #fff); background: var(--ev-primary, var(--orange)); border-color: var(--ev-primary, var(--orange)); box-shadow: none; }
+.run-tabs .tablinks { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.run-tabs .tablink { color: var(--ev-secondary, var(--peach)); background: none; }
+.run-tabs .count:not(:empty) { margin-left: 4px; background: var(--ev-accent, var(--maroon)); color: var(--ev-on-accent, #fff); border-radius: 999px; padding: 0 7px; font-size: 12px; }
+.run-tabs button.on .count:not(:empty) { background: color-mix(in srgb, var(--ev-on-primary, #fff) 20%, transparent); color: inherit; }
+.run-reqs { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.run-reqs p { margin: 0; }
+.here-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+#hostView > .panel + .panel, #hostView > section + section { margin-top: 16px; }
+#hostAdd { margin-top: 16px; }
+@media (max-width: 720px) { .run-head img { width: 64px; height: 64px; } .run-tabs .tablinks { margin-left: 0; } }
+
+/* The check-in desk's event logo above the welcome */
+.desk-logo { width: 160px; height: 160px; object-fit: contain; margin-top: 12px; }
+body.desk-mode .desk-logo { width: auto; height: clamp(60px, 18cqh, 220px); margin: auto 0 1cqh; }
+body.desk-mode .desk-logo + h1 { margin-top: 0; }

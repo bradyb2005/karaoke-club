@@ -41,6 +41,8 @@ export function accounts(c) {
       if (!evSnap.exists()) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p><p><a class="btn" href="#">← Events</a></p>'; return; }
       desk = { id, ev: evSnap.data(), members: mem.docs.map((d) => ({ uid: d.id, ...d.data() })), here: new Map(here.docs.map((d) => [d.id, d.data()])) };
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load it: ${esc(e.code || e.message)}</p><p class="muted">If this says permission-denied, republish the Firestore rules.</p>`; return; }
+    if (!location.hash.startsWith('#checkin/')) return; // they left while it loaded
+    c.theme(desk.ev); // the desk in the event's own colours, fonts and logo
     drawDesk();
   }
   function drawDesk(msg) {
@@ -48,8 +50,8 @@ export function accounts(c) {
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
     main.innerHTML = `<div class="desk">
-      <div class="desk-top"><a href="#" class="linkish">← Events</a><span class="muted">${esc(d.ev.name)} · <b>${d.here.size}</b> checked in</span></div>
-      <h1>Welcome! 🎤</h1>
+      <div class="desk-top">${d.ev.format === 'voice' ? '<a href="#" class="linkish">← Events</a>' : `<a href="#host/${encodeURIComponent(d.id)}" class="linkish">← Run the night</a>`}<span class="muted">${esc(d.ev.name)} · <b>${d.here.size}</b> checked in</span></div>
+      ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : ''}<h1>Welcome! 🎤</h1>
       <p class="desk-lede">Type your name to check in.</p>
       ${msg ? `<p class="desk-msg ${msg.bad ? 'bad' : ''}">${esc(msg.text)}</p>` : ''}
       <input type="search" id="deskSearch" class="desk-search" placeholder="Your first or last name" autocomplete="off" autocapitalize="words" spellcheck="false">

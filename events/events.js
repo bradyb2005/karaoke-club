@@ -12,8 +12,8 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=22';
+import { accounts, loadQr, qrSvg } from './accounts.js?v=17';
+import { night } from './night.js?v=23';
 import * as V from './vote-logic.js?v=4';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
@@ -77,7 +77,7 @@ document.addEventListener('click', (e) => {
 async function init() {
   ({ app, fs, db } = await fb());
   ({ authApi, auth } = await fbAuth());
-  acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth,
+  acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth, theme,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
   nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer, theme, loadQr, qrSvg });
   look = siteLook({ fs, db, app, SDK, main, esc, user: () => user, ask, toast });
@@ -100,6 +100,7 @@ async function route() {
   if (joinCode) return acc.showJoin(joinCode);
   if (meView) return acc.showProfile();
   document.body.classList.remove('themed');
+  document.title = 'Events | SUO Karaoke Club';
   if (!user) {
     main.innerHTML = `<div class="center-box"><h1>Event player</h1><p class="muted">For Karaoke Club organizers. Sign in with the Google account the club gave admin access to.</p>
       <p><button class="btn launch" data-a="signin">Sign in with Google</button></p></div>`;
@@ -510,7 +511,7 @@ async function saveJudgeAccess(id, judges) {
   await batch.commit();
 }
 
-// ---- Logo: shrunk to 600 px (kept see-through), saved with the event
+// ---- Logo: kept as large and sharp as fits in the event's record (see-through kept), saved with the event
 function readImage(file) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
 }
@@ -522,13 +523,22 @@ function pickLogo() {
     try {
       if (/heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) throw new Error('That image is HEIC (iPhone format). Export it as a PNG or JPEG first.');
       const img = await readImage(f).catch(() => { throw new Error(`Couldn't open ${f.name}. If it's in OneDrive or iCloud, download it to the Mac first.`); });
+      // As big and sharp as fits in the event (the big screen shows it large): lossless first, then high-quality WebP,
+      // then smaller. Never bigger than the file itself.
       let url = '';
-      for (const size of [600, 480, 360]) {
-        const k = Math.min(1, size / Math.max(img.naturalWidth || size, img.naturalHeight || size));
-        const c = Object.assign(document.createElement('canvas'), { width: Math.round((img.naturalWidth || size) * k), height: Math.round((img.naturalHeight || size) * k) });
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        url = c.toDataURL('image/webp', 0.9);
-        if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
+      const big = Math.max(img.naturalWidth || 600, img.naturalHeight || 600);
+      for (const size of [1600, 1200, 1000, 800, 600, 480]) {
+        if (size > big && size !== 1600) continue; // tried at its own size already
+        const k = Math.min(1, size / big);
+        const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round((img.naturalWidth || 600) * k)), height: Math.max(1, Math.round((img.naturalHeight || 600) * k)) });
+        const g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, c.width, c.height);
+        for (const [type, q] of [['image/png'], ['image/webp', 1], ['image/webp', 0.95], ['image/webp', 0.9]]) {
+          url = c.toDataURL(type, q);
+          if (!url.startsWith(`data:${type}`)) continue; // this browser can't make WebP
+          if (url.length <= L.LIMITS.logo) break;
+        }
         if (url.length <= L.LIMITS.logo) break;
       }
       if (url.length > L.LIMITS.logo) throw new Error('That logo is too big even after shrinking it.');
@@ -618,11 +628,12 @@ function theme(ev) {
   document.body.classList.add('themed');
   const root = document.body.style;
   Object.entries({ '--ev-primary': p.primary, '--ev-secondary': p.secondary, '--ev-accent': p.accent, '--ev-bg': p.background, '--ev-text': p.text,
-    '--ev-on-primary': L.textOn(p.primary), '--ev-on-accent': L.textOn(p.accent) }).forEach(([k, v]) => root.setProperty(k, v));
+    '--ev-on-primary': L.textOn(p.primary), '--ev-on-secondary': L.textOn(p.secondary), '--ev-on-accent': L.textOn(p.accent) }).forEach(([k, v]) => root.setProperty(k, v));
   document.querySelector('meta[name="theme-color"]').content = p.background;
   useFont(ev.fontHeading); useFont(ev.fontBody);
-  if (ev.fontHeading) root.setProperty('--ev-heading', fontStack(ev.fontHeading));
-  if (ev.fontBody) root.setProperty('--ev-body', fontStack(ev.fontBody));
+  // set or cleared, so another event's fonts don't stay on
+  if (ev.fontHeading) root.setProperty('--ev-heading', fontStack(ev.fontHeading)); else root.removeProperty('--ev-heading');
+  if (ev.fontBody) root.setProperty('--ev-body', fontStack(ev.fontBody)); else root.removeProperty('--ev-body');
 }
 async function showPublic(id) {
   let ev;
