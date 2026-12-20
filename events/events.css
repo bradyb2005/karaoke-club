@@ -296,3 +296,9 @@ body.themed .site-foot a { color: var(--ev-secondary); }
 @media (max-width: 560px) { .mem-dl { grid-template-columns: 1fr; gap: 2px; } .mem-dl dd { margin-bottom: 8px; } }
 .profile > p:first-child { margin-top: 0; }
 .profile > .panel + .panel, .profile > section + section { margin-top: 18px; } /* a member's page: space between the boxes */
+
+/* KaraFun box in the host view (phase 3b) */
+.kf-panel pre.cmd { white-space: pre-wrap; word-break: break-all; background: #f3f5fc; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+.kf-panel h3 { font-size: 16px; margin: 16px 0 4px; }
+.kf-panel .q-list .row { gap: 12px; }
+.q-tag.kf-in { color: #1d7a3a; }

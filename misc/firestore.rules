@@ -190,6 +190,37 @@ service cloud.firestore {
       allow update: if isClubOrganizer();
       allow delete: if isClubOrganizer() || (request.auth != null && resource.data.by == request.auth.uid && resource.data.status == 'queued');
     }
+    // clubEvents/{eid}/lookups/{songKey}: a guest's song that isn't in KaraFun's main list, waiting for the host's Mac
+    // (events/tools/karafun-helper.py) to check KaraFun's community songs. Asked like a request (and not for a song
+    // already requested); the host page turns it into a request or marks it 'none'. The guest can take it back.
+    match /clubEvents/{eid}/lookups/{lid} {
+      allow read: if isClubOrganizer() || checkedIn(eid);
+      allow create: if isClubOrganizer() || (checkedIn(eid)
+        && get(/databases/$(database)/documents/clubEventLive/$(eid)).data.get('requestsOpen', false) == true
+        && !exists(/databases/$(database)/documents/clubEvents/$(eid)/requests/$(lid))
+        && request.resource.data.keys().hasOnly(['song', 'artist', 'performers', 'names', 'by', 'at', 'status'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.at == request.time
+        && request.resource.data.song is string && request.resource.data.song.size() > 0 && request.resource.data.song.size() <= 200
+        && request.resource.data.artist is string && request.resource.data.artist.size() <= 200
+        && request.resource.data.names is list && request.resource.data.names.size() <= 4
+        && okPerformers(eid, request.resource.data.performers));
+      allow update: if isClubOrganizer();
+      allow delete: if isClubOrganizer() || (request.auth != null && resource.data.by == request.auth.uid);
+    }
+    // karafunSongs/{songKey} { song, artist, secs?, community, title?, at }: what the KaraFun helper has learned about
+    // songs (their length; community versions found), shared by every event. Everyone reads it (guests' song search);
+    // organizers save it from the host page; only the owner deletes.
+    match /karafunSongs/{key} {
+      allow read: if true;
+      allow create, update: if isClubOrganizer()
+        && request.resource.data.keys().hasOnly(['song', 'artist', 'secs', 'community', 'title', 'at'])
+        && request.resource.data.song is string && request.resource.data.song.size() > 0 && request.resource.data.song.size() <= 200
+        && request.resource.data.artist is string && request.resource.data.artist.size() <= 200
+        && (!('secs' in request.resource.data) || (request.resource.data.secs is int && request.resource.data.secs > 0 && request.resource.data.secs < 3600))
+        && request.resource.data.community is bool
+        && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 200));
+      allow delete: if isOwner();
+    }
     // checkinTokens/{code} { eid, eventName, createdAt, createdBy, expiresAt, usedBy, usedAt?, usedName? }: the desk's
     // one-time QR codes. Anyone signed in can open a code they have (the id is 22 random letters); a guest marks it used
     // by themselves once, before it expires.

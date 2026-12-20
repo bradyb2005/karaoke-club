@@ -2,21 +2,30 @@
 //   Guests (checked in): on the event's page, request a song (KaraFun's catalogue), alone or with others who are
 //   checked in, see the queue and take back their own song.
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
-// Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins.
-import * as Q from './queue-logic.js?v=1';
+//   KaraFun (phase 3b): on the Mac with KaraFun, the host page talks to events/tools/karafun-helper.py: Add all to
+//   KaraFun, song lengths, and community lookups for guests' songs that aren't in KaraFun's main list.
+// Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
+//   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}.
+import * as Q from './queue-logic.js?v=2';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 let songsP = null;
-const loadSongs = () => (songsP ||= fetch('/the-voice/karafun-songs.txt').then((r) => (r.ok ? r.text() : '')).then(parseSongList).catch(() => []));
+// KaraFun's main list plus the songs the KaraFun helper has found (community versions)
+const loadSongs = (fs, db) => (songsP ||= Promise.all([
+  fetch('/the-voice/karafun-songs.txt').then((r) => (r.ok ? r.text() : '')).then(parseSongList).catch(() => []),
+  fs.getDocs(fs.collection(db, 'karafunSongs')).then((s) => s.docs.map((d) => d.data())).catch(() => []),
+]).then(([list, found]) => Q.mergeSongs(list, found)));
+const HELPER = `http://127.0.0.1:${Q.HELPER_PORT}`;
 const shortOf = (c) => `${c.first || ''}${c.last ? ` ${c.last[0].toUpperCase()}.` : ''}`.trim();
 const msOf = (t) => (t?.toMillis ? t.toMillis() : Number(t) || Date.now());
 
 export function night(c) {
   // c: { fs, db, main, $, esc, user(), isOrganizer() }
   const { fs, db, main, $, esc } = c;
+  const songList = () => loadSongs(fs, db);
   let stops = [];
   const stop = () => {
     stops.forEach((f) => f()); stops = []; clearInterval(tick); tick = 0;
@@ -27,12 +36,14 @@ export function night(c) {
   // Live: the requests, the live state and who's checked in, kept up to date while the page is open
   async function watch(eid, onChange) {
     const { lf, ldb } = await fbLive();
-    const st = { reqs: [], live: {}, here: [] , ready: 0 };
-    const done = () => { if (st.ready >= 3) onChange(st); };
+    const st = { reqs: [], live: {}, here: [], lookups: [], ready: 0 };
+    const done = () => { if (st.ready >= 4) onChange(st); };
     const fail = (e) => { console.warn(e); main.querySelector('.night-err')?.replaceChildren(`Couldn't load the queue: ${e.code || e.message}`); };
     stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'requests'), (s) => { st.reqs = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (!st.r) { st.r = 1; st.ready++; } done(); }, fail));
     stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEventLive', eid), (s) => { st.live = s.data() || {}; if (!st.l) { st.l = 1; st.ready++; } done(); }, fail));
     stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'checkins'), (s) => { st.here = s.docs.map((d) => ({ uid: d.id, ...d.data() })); if (!st.h) { st.h = 1; st.ready++; } done(); }, fail));
+    stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'lookups'), (s) => { st.lookups = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (!st.k) { st.k = 1; st.ready++; } done(); },
+      (e) => { console.warn(e); if (!st.k) { st.k = 1; st.ready++; } done(); })); // lookups are extra: the queue works without them
     return { lf, ldb, st };
   }
   const nowReq = (reqs) => reqs.find((r) => r.status === 'now') || null;
@@ -51,7 +62,7 @@ export function night(c) {
     const form = { song: '', artist: '', with: [], msg: '', busy: false };
     let songs = null, last = null;
     const live = await watch(eid, (st) => { last = st; draw(); });
-    loadSongs().then((l) => { songs = l; });
+    songList().then((l) => { songs = l; });
     tick = setInterval(() => last && drawQueue(), 30000);
 
     // The form is only redrawn when it has to be (opened/closed, or forced), so live updates don't wipe what they're typing
@@ -59,9 +70,10 @@ export function night(c) {
     function draw(force = false) {
       const st = last;
       const order = Q.queueOrder(st.reqs), cur = nowReq(st.reqs);
-      const times = Q.startTimes(order, { now: Date.now(), current: cur });
+      const times = Q.startTimes(order, { now: Date.now(), current: cur, lens: Q.lensOf(st.reqs) });
       const why = closedWhy(ev, st, times);
       const mine = st.reqs.filter((r) => r.performers.includes(u.uid));
+      const asked = st.lookups.filter((l) => l.by === u.uid && (l.status === 'pending' || l.status === 'none'));
       if (!box.querySelector('#reqCard')) box.innerHTML = '<div class="night-card" id="reqCard"></div><div id="mineCard"></div><div class="night-card" id="queueBox"></div>';
       if (force || why !== shownWhy) { shownWhy = why; box.querySelector('#reqCard').innerHTML = `
 <h2>Request a song 🎤</h2>
@@ -77,7 +89,10 @@ export function night(c) {
           <p class="night-msg" id="reqMsg" role="status">${form.msg}</p>
           <button class="cta" type="submit"${form.busy ? ' disabled' : ''}>Add to the queue</button></form>`}
         <p class="night-err"></p>`; }
-      box.querySelector('#mineCard').innerHTML = `${mine.length ? `<div class="night-card"><h2>Your songs</h2><ul class="q-list">${mine.map((r) => {
+      box.querySelector('#mineCard').innerHTML = `${mine.length || asked.length ? `<div class="night-card"><h2>Your songs</h2><ul class="q-list">${asked.map((l) => `<li><b>${esc(l.song)}</b> <span>${esc(l.artist)}</span>
+          <small>${l.status === 'pending' ? '🔎 Checking KaraFun\'s community songs. If it\'s there, it goes in the queue by itself.'
+            : `Not on KaraFun, sorry! Pick another song, or fill out our <a href="${Q.CUSTOM_KARAOKE_FORM}" target="_blank" rel="noopener noreferrer">custom karaoke request form</a> to sing it at a later event.`}</small>
+          <button class="linkish" data-g="unask" data-id="${esc(l.id)}">${l.status === 'pending' ? 'Take it back' : 'OK'}</button></li>`).join('')}${mine.map((r) => {
         const i = order.findIndex((x) => x.id === r.id);
         return `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span>${r.performers.length > 1 ? `<small>with ${esc(r.names.filter((n, k) => r.performers[k] !== u.uid).join(', '))}</small>` : ''}
           <small>${r.status === 'now' ? '🎤 On stage now!' : r.status === 'sung' ? '✓ Sung' : `#${i + 1} in line · about ${Q.fmtClock(times[i])}`}</small>
@@ -89,7 +104,7 @@ export function night(c) {
       const st = last, qb = box.querySelector('#queueBox');
       if (!qb) return;
       const order = Q.queueOrder(st.reqs), cur = nowReq(st.reqs);
-      const times = Q.startTimes(order, { now: Date.now(), current: cur });
+      const times = Q.startTimes(order, { now: Date.now(), current: cur, lens: Q.lensOf(st.reqs) });
       qb.innerHTML = `<h2>Tonight's queue (${order.length})</h2>
         ${cur ? `<p class="now-line">🎤 Now: <b>${esc(cur.song)}</b> · ${esc(cur.names.join(' & '))}</p>` : ''}
         <ol class="q-list">${order.map((r, i) => `<li class="${r.performers.includes(u.uid) ? 'me' : ''}"><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))} · ~${Q.fmtClock(times[i])}</small></li>`).join('') || '<li class="muted">No songs yet. Be the first!</li>'}</ol>`;
@@ -127,7 +142,9 @@ export function night(c) {
       const b = e.target.closest('[data-g]');
       if (!b) return;
       if (b.dataset.g === 'unwith') { form.with = form.with.filter((w) => w.uid !== b.dataset.uid); draw(true); }
-      else if (b.dataset.g === 'cancel') {
+      else if (b.dataset.g === 'unask') {
+        try { await live.lf.deleteDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'lookups', b.dataset.id)); } catch (err) { toast(`Couldn't: ${err.code || err.message}`, 'bad'); }
+      } else if (b.dataset.g === 'cancel') {
         if (!await ask('Take this song out of the queue?', { ok: 'Take it out', cancel: 'Keep it' })) return;
         try { await live.lf.deleteDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'requests', b.dataset.id)); } catch (err) { toast(`Couldn't: ${err.code || err.message}`, 'bad'); }
       }
@@ -136,14 +153,11 @@ export function night(c) {
       e.preventDefault();
       if (form.busy) return;
       const song = form.song.trim(), artist = form.artist.trim(), msg = box.querySelector('#reqMsg');
-      if (!songs) songs = await loadSongs();
+      if (!songs) songs = await songList();
       const hit = findSong(songs, song, artist), key = Q.songKey(hit?.title || song, hit?.artist || artist);
       const performers = [u.uid, ...form.with.map((w) => w.uid)];
       const problem = Q.requestProblem({ song, artist, performers, found: !!hit, taken: last.reqs.some((r) => r.id === key) });
-      if (problem === 'not-found') {
-        msg.innerHTML = `"${esc(song)}" by ${esc(artist)} isn't in KaraFun's catalogue. Pick another song, or fill out our <a href="${Q.CUSTOM_KARAOKE_FORM}" target="_blank" rel="noopener noreferrer">custom karaoke request form</a> and sing it at a later event.`;
-        return;
-      }
+      if (problem === 'not-found') return askKaraFun(song, artist, performers, msg);
       if (problem) { msg.textContent = problem; return; }
       form.song = song; form.artist = artist;
       const me = last.here.find((h) => h.uid === u.uid) || {};
@@ -160,6 +174,26 @@ export function night(c) {
       }
       draw(true);
     });
+    // Not in KaraFun's main list: ask the host's Mac to look among KaraFun's community songs (karafun-helper.py)
+    async function askKaraFun(song, artist, performers, msg) {
+      const key = Q.songKey(song, artist), step = Q.lookupStep({ key, reqs: last.reqs, lookups: last.lookups, uid: u.uid });
+      const link = `<a href="${Q.CUSTOM_KARAOKE_FORM}" target="_blank" rel="noopener noreferrer">custom karaoke request form</a>`;
+      if (step === 'taken') { msg.textContent = 'Someone has already asked for that song tonight. Pick another one!'; return; }
+      if (step === 'none') { msg.innerHTML = `"${esc(song)}" by ${esc(artist)} isn't on KaraFun. Pick another song, or fill out our ${link} to sing it at a later event.`; return; }
+      if (step === 'wait') { msg.textContent = `You have ${Q.MAX_PENDING_LOOKUPS} songs being checked already. Wait for those, or pick a song from the suggestions.`; return; }
+      if (!await ask(`"${song}" by ${artist} isn't in KaraFun's main list. Check KaraFun's community songs for it? If it's there, it goes in the queue by itself (in your place in line); if not, you'll get a link to ask for a custom track.`, { ok: 'Check KaraFun', cancel: 'Let me fix the spelling' })) return;
+      const me = last.here.find((h) => h.uid === u.uid) || {};
+      try {
+        await live.lf.setDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'lookups', key), {
+          song: song.slice(0, 200), artist: artist.slice(0, 200), performers, names: [shortOf(me) || 'You', ...form.with.map((w) => w.name)],
+          by: u.uid, at: live.lf.serverTimestamp(), status: 'pending',
+        });
+        Object.assign(form, { song: '', artist: '', with: [], msg: `🔎 Checking KaraFun for “${esc(song)}”. See Your songs below.` });
+      } catch (err) {
+        form.msg = /permission/.test(err.code || '') ? 'Someone just asked for that song, or requests just closed.' : `Couldn't ask: ${esc(err.code || err.message)}`;
+      }
+      draw(true);
+    }
   }
 
   // ---------------------------------------------------------------- hosts: #host/ID
@@ -174,7 +208,7 @@ export function night(c) {
     // It's drawn once and kept, so live updates don't wipe what's being typed.
     const add = { song: '', artist: '', who: [], msg: '' };
     let songs = null;
-    loadSongs().then((l) => { songs = l; });
+    songList().then((l) => { songs = l; });
     const nameOf = (uid) => { const h = last.here.find((x) => x.uid === uid); return h ? shortOf(h) : '?'; };
     function drawAdd() {
       const el = $('hostAdd');
@@ -217,7 +251,7 @@ export function night(c) {
     async function addSong() {
       const msg = $('hostAddMsg'), fm = $('hostAddForm');
       add.song = fm.song.value.trim(); add.artist = fm.artist.value.trim();
-      if (!songs) songs = await loadSongs();
+      if (!songs) songs = await songList();
       const hit = findSong(songs, add.song, add.artist), key = hit && Q.songKey(hit.title, hit.artist);
       const problem = !add.who.length ? 'Tap who\'s singing.' : Q.requestProblem({ song: add.song, artist: add.artist, performers: add.who, found: !!hit, taken: !!key && last.reqs.some((r) => r.id === key) });
       if (problem === 'not-found') { msg.textContent = `“${add.song}” by ${add.artist} isn't in KaraFun's catalogue.`; return; }
@@ -238,14 +272,120 @@ export function night(c) {
     main.onsubmit = (e) => { if (e.target.id === 'hostAddForm') { e.preventDefault(); addSong().catch((ex) => { $('hostAddMsg').textContent = `Couldn't add it: ${ex.code || ex.message}`; }); } };
     const L12 = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
     const members = new Map(); // uid -> profile (for the Performers tab)
-    const live = await watch(eid, (st) => { last = st; draw(); });
-    tick = setInterval(() => last && draw(), 30000);
+    let live = null;
     const ref = (id) => live.lf.doc(live.ldb, 'clubEvents', eid, 'requests', id);
+    const lookupRef = (id) => live.lf.doc(live.ldb, 'clubEvents', eid, 'lookups', id);
+
+    // ---- KaraFun on this computer (events/tools/karafun-helper.py). Only after a host connects it on this computer
+    // (remembered), so tablets at the door never ask for local network access.
+    const kf = { on: localStorage.getItem('kfHelper') === '1', ok: null, seq: 0, st: null, sent: new Set(), err: '', shown: '' };
+    const helperCmd = () => `cd ~/Downloads && curl -fsSLO ${location.origin}/the-voice/tools/now-playing.py && curl -fsSLO ${location.origin}/events/tools/karafun-helper.py && python3 karafun-helper.py`;
+    async function helperPost(path, songs) {
+      const r = await fetch(HELPER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songs }) });
+      if (!r.ok) throw new Error(`the KaraFun helper said ${r.status}`);
+    }
+    const kfBusy = () => new Set([...(kf.st?.todo || []), kf.st?.busy].filter((j) => j && j.kind === 'queue').map((j) => j.id));
+    let kfTimer = 0;
+    async function pollHelper() {
+      clearTimeout(kfTimer);
+      if (!kf.on || !location.hash.startsWith('#host/')) return;
+      if (!last || !live) { kfTimer = setTimeout(pollHelper, 500); return; } // the queue hasn't loaded yet
+      try {
+        const st = await (await fetch(`${HELPER}/status?since=${kf.seq}`, { signal: AbortSignal.timeout(2500) })).json();
+        if (st.helper !== 'events') throw new Error('not the event helper');
+        if (st.seq < kf.seq) kf.seq = 0; // the helper was restarted: start counting again
+        kf.ok = true; kf.st = st;
+        for (const res of st.results) await applyResult(res);
+        kf.seq = Math.max(kf.seq, st.seq);
+        await sendLookups();
+      } catch { kf.ok = false; kf.st = null; }
+      const shown = JSON.stringify([kf.ok, kf.st && [kf.st.running, kf.st.busy, kf.st.todo.length, kf.st.fake], kf.err]);
+      if (shown !== kf.shown) { kf.shown = shown; draw(); }
+      kfTimer = setTimeout(pollHelper, kf.ok ? 2000 : 8000);
+    }
+    stops.push(() => clearTimeout(kfTimer));
+    // What the helper did: save the song's length (and community finds) for every event, mark the request, and turn
+    // finished lookups into requests (or tell the guest it isn't on KaraFun)
+    async function applyResult(res) {
+      const lf = live.lf, info = Q.songInfo(res), warn = (e) => console.warn(e);
+      if (info) await lf.setDoc(lf.doc(live.ldb, 'karafunSongs', res.id), { ...info, at: lf.serverTimestamp() }, { merge: true }).catch(warn);
+      if (res.kind === 'queue') {
+        if (!last.reqs.some((r) => r.id === res.id)) return;
+        await lf.updateDoc(ref(res.id), res.ok ? { kf: lf.serverTimestamp(), kfErr: lf.deleteField(), ...(info?.secs ? { secs: info.secs } : {}) }
+          : { kfErr: String(res.error || 'Failed').slice(0, 300) }).catch(warn);
+        return;
+      }
+      if (res.error) { kf.err = `Couldn't check “${res.song}”: ${res.error}`; return; }
+      const l = last.lookups.find((x) => x.id === res.id);
+      if (!l || l.status !== 'pending') return;
+      const x = Q.lookupRequest(l, res, last.reqs), batch = lf.writeBatch(live.ldb);
+      if (x.req) batch.set(ref(l.id), x.req);
+      batch.update(lookupRef(l.id), { status: x.status, msg: String(res.msg || '').slice(0, 300) });
+      await batch.commit().catch(warn);
+    }
+    async function sendLookups() {
+      const want = last.lookups.filter((l) => l.status === 'pending' && !kf.sent.has(l.id));
+      if (!want.length) return;
+      want.forEach((l) => kf.sent.add(l.id));
+      await helperPost('/lookup', want.map((l) => ({ id: l.id, song: l.song, artist: l.artist })));
+    }
+    async function toKaraFun(only) {
+      const list = Q.toKaraFun(Q.queueOrder(last.reqs), nowReq(last.reqs), kfBusy()).filter((x) => !only || x.id === only);
+      if (!list.length) { toast('Everything in the queue is already in KaraFun.'); return; }
+      await helperPost('/queue', list);
+      pollHelper();
+    }
+    // Requests without a length: use the one saved from an earlier time the song was in KaraFun (any event)
+    const lenChecked = new Set();
+    function fillLens(st) {
+      for (const r of st.reqs) {
+        if (!live || r.status === 'sung' || r.secs > 0 || lenChecked.has(r.id)) continue;
+        lenChecked.add(r.id);
+        fs.getDoc(fs.doc(db, 'karafunSongs', r.id)).then((d) => { const secs = d.data()?.secs; if (secs > 0) return live.lf.updateDoc(ref(r.id), { secs }); }).catch(() => {});
+      }
+    }
+    async function downloadCommunity() {
+      const snap = await fs.getDocs(fs.collection(db, 'karafunSongs'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([Q.communityTxt(snap.docs.map((d) => d.data()))], { type: 'text/plain' }));
+      a.download = 'karafun-community-songs.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    function kfHtml(order, cur) {
+      const todo = Q.toKaraFun(order, cur, kfBusy()).length, pend = last.lookups.filter((l) => l.status === 'pending');
+      let body;
+      if (!kf.on) {
+        body = `<p class="muted">On the Mac that runs KaraFun: add the queue to KaraFun, get song lengths for better queue times, and check KaraFun's community songs for guests' songs that aren't in its main list.</p>
+          <button class="btn sm" data-h="kfon">Connect to KaraFun on this computer</button>`;
+      } else if (!kf.ok) {
+        body = `<p class="${kf.ok === false ? 'bad' : 'muted'}">${kf.ok === false ? 'The KaraFun helper isn\'t running on this computer.' : 'Looking for the KaraFun helper…'}</p>
+          <p class="hint">Open Terminal on this Mac, paste this and press Return. The first time, switch on Terminal in System Settings › Privacy & Security › Accessibility. If the browser asks to reach devices on your local network, allow it.</p>
+          <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
+          <div class="row"><button class="btn sm" data-h="kfcopy">Copy command</button><button class="linkish" data-h="kfoff">Not this computer</button></div>`;
+      } else {
+        const st = kf.st;
+        body = `<p class="muted">✓ Connected${st.fake ? ' (fake KaraFun, for testing)' : ''}. ${st.running ? '' : '<b class="bad">KaraFun isn\'t open.</b> '}${st.busy ? `Working on “${esc(st.busy.song)}”${st.todo.length ? ` (${st.todo.length} more)` : ''}…` : ''}</p>
+          <div class="row"><button class="btn primary" data-h="kfall"${todo ? '' : ' disabled'}>Add all to KaraFun${todo ? ` (${todo})` : ''}</button><button class="linkish" data-h="kfoff">Disconnect</button></div>
+          <p class="hint">Adds the songs not in KaraFun yet, in queue order, with the singers' names. If you move songs here after that, move them in KaraFun too.</p>`;
+      }
+      const looks = pend.map((l) => `<li><b>${esc(l.song)}</b> <span>${esc(l.artist)}</span><small>${esc((l.names || []).join(' & '))} · ${kf.ok ? (kf.sent.has(l.id) ? 'checking KaraFun…' : 'waiting') : 'waiting for the KaraFun Mac'}</small>
+          <span class="row"><button class="linkish" data-h="kfretry" data-id="${esc(l.id)}">Check again</button><button class="linkish" data-h="kfnone" data-id="${esc(l.id)}">Not on KaraFun</button><button class="linkish danger" data-h="kfdrop" data-id="${esc(l.id)}">Remove</button></span></li>`).join('');
+      return `<section class="panel kf-panel"><h2>KaraFun</h2>${body}${kf.err ? `<p class="bad">${esc(kf.err)}</p>` : ''}
+        ${pend.length ? `<h3>Guests' songs to check (${pend.length})</h3><p class="hint">Not in KaraFun's main list. The helper looks among KaraFun's community songs: found ones join the queue in the guest's place in line.</p><ul class="q-list">${looks}</ul>` : ''}
+        <p><button class="linkish" data-h="kftxt">Download the community songs found so far (.txt)</button></p></section>`;
+    }
+    const kfMark = (r) => `${r.secs > 0 ? ` · ${Q.fmtLen(r.secs)}` : ''}${r.kf ? ' <small class="q-tag kf-in">✓ in KaraFun</small>' : r.kfErr ? ` <small class="bad">KaraFun: ${esc(r.kfErr)}</small>` : ''}`;
+    const kfOne = (r) => (kf.ok && !r.kf ? `<button class="linkish" data-h="kf1" data-id="${esc(r.id)}">→ KaraFun</button>` : '');
+
+    live = await watch(eid, (st) => { last = st; draw(); fillLens(st); });
+    tick = setInterval(() => last && draw(), 30000);
+    pollHelper();
 
     function draw() {
       if (!location.hash.startsWith('#host/') || dragging) return;
       const st = last, order = Q.queueOrder(st.reqs), cur = nowReq(st.reqs), tier = Q.tiers(st.reqs);
-      const times = Q.startTimes(order, { now: Date.now(), current: cur });
+      const times = Q.startTimes(order, { now: Date.now(), current: cur, lens: Q.lensOf(st.reqs) });
       const why = closedWhy(ev, st, times);
       const sung = st.reqs.filter((r) => r.status === 'sung').sort((a, b) => msOf(b.sungAt) - msOf(a.sungAt));
       if (!$('hostView')) main.innerHTML = '<div id="hostView"></div><section class="panel" id="hostAdd"></section>';
@@ -261,18 +401,19 @@ export function night(c) {
         <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button></div>
         <p class="night-err bad"></p>
         ${tab === 'queue' ? `
-        <section class="panel now-panel"><h2>On stage</h2>${cur ? `<div class="q-row now"><div><b>${esc(cur.song)}</b> <span class="muted">${esc(cur.artist)}</span><div>${esc(cur.names.join(' & '))}</div></div>
-            <div class="row"><button class="btn primary" data-h="done" data-id="${esc(cur.id)}">Done ✓</button><button class="btn sm" data-h="back" data-id="${esc(cur.id)}">Back to the queue</button></div></div>`
+        <section class="panel now-panel"><h2>On stage</h2>${cur ? `<div class="q-row now"><div><b>${esc(cur.song)}</b> <span class="muted">${esc(cur.artist)}</span><div>${esc(cur.names.join(' & '))}${kfMark(cur)}</div></div>
+            <div class="row">${kfOne(cur)}<button class="btn primary" data-h="done" data-id="${esc(cur.id)}">Done ✓</button><button class="btn sm" data-h="back" data-id="${esc(cur.id)}">Back to the queue</button></div></div>`
           : `<p class="muted">No one yet.${order.length ? ' Press <b>Up now</b> on the first song when they go up.' : ''}</p>`}</section>
+        ${kfHtml(order, cur)}
         <section class="panel"><h2>Queue</h2><p class="hint">Drag ⠿ to move a song: it stays under the song you put it under. New requests slot in by the rules (first songs first).</p>
           <ol class="q-host" id="qHost">${order.map((r, i) => `<li class="q-row" data-id="${esc(r.id)}">
             <button class="q-handle" aria-label="Drag to move" title="Drag to move">⠿</button>
             <span class="q-pos">${i + 1}</span>
             <div class="q-main"><b>${esc(r.song)}</b> <span class="muted">${esc(r.artist)}</span>
-              <div>${esc(r.names.join(' & '))} <small class="q-tag">${esc(Q.tierLabel(tier.get(r.id)))}${r.pinAfter != null ? ' · moved' : ''}</small></div></div>
+              <div>${esc(r.names.join(' & '))} <small class="q-tag">${esc(Q.tierLabel(tier.get(r.id)))}${r.pinAfter != null ? ' · moved' : ''}</small>${kfMark(r)}</div></div>
             <span class="q-time">~${Q.fmtClock(times[i])}</span>
             <div class="row">${i === 0 || !cur ? `<button class="btn sm primary" data-h="up" data-id="${esc(r.id)}">Up now</button>` : ''}
-              ${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
+              ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
         ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
         : peopleHtml(st)}`;
@@ -324,10 +465,23 @@ export function night(c) {
         else if (b.dataset.h === 'clear') {
           if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles) are deleted, and requests close.', { ok: 'Clear it all' })) return;
           b.disabled = true;
-          const docs = [...st.reqs.map((r) => ref(r.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
+          const docs = [...st.reqs.map((r) => ref(r.id)), ...st.lookups.map((l) => lookupRef(l.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
             lf.doc(live.ldb, 'clubEventLive', eid)];
           for (let i = 0; i < docs.length; i += 400) { const batch = lf.writeBatch(live.ldb); docs.slice(i, i + 400).forEach((d) => batch.delete(d)); await batch.commit(); }
-        } else if (b.dataset.h === 'unpin') await lf.updateDoc(ref(id), { pinAfter: lf.deleteField() });
+        } else if (b.dataset.h === 'kfon' || b.dataset.h === 'kfoff') {
+          kf.on = b.dataset.h === 'kfon';
+          if (kf.on) localStorage.setItem('kfHelper', '1'); else localStorage.removeItem('kfHelper');
+          Object.assign(kf, { ok: null, st: null, err: '' });
+          clearTimeout(kfTimer); draw(); pollHelper();
+        } else if (b.dataset.h === 'kfcopy') {
+          navigator.clipboard.writeText(helperCmd()).then(() => toast('Copied. Paste it in Terminal and press Return.'), () => toast('Couldn\'t copy: select the command and copy it.', 'bad'));
+        } else if (b.dataset.h === 'kfall') { b.disabled = true; await toKaraFun(); }
+        else if (b.dataset.h === 'kf1') { b.disabled = true; await toKaraFun(id); }
+        else if (b.dataset.h === 'kfretry') { kf.sent.delete(id); kf.err = ''; pollHelper(); }
+        else if (b.dataset.h === 'kfnone') await lf.updateDoc(lookupRef(id), { status: 'none', msg: 'A host marked it as not on KaraFun.' });
+        else if (b.dataset.h === 'kfdrop') { if (await ask('Remove this song? The guest can ask for it again.', { ok: 'Remove' })) await lf.deleteDoc(lookupRef(id)); }
+        else if (b.dataset.h === 'kftxt') await downloadCommunity();
+        else if (b.dataset.h === 'unpin') await lf.updateDoc(ref(id), { pinAfter: lf.deleteField() });
         else if (b.dataset.h === 'remove') {
           const r = st.reqs.find((x) => x.id === id);
           if (await ask(`Remove “${r?.song}” from the queue? (Someone can request it again.)`, { ok: 'Remove' })) await lf.deleteDoc(ref(id));

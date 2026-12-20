@@ -90,3 +90,89 @@ export function requestProblem({ song, artist, performers, found, taken }) {
 }
 
 export const fmtClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+// ---------------------------------------------------------------- KaraFun (phase 3b: events/tools/karafun-helper.py)
+// The helper runs on the Mac with KaraFun and answers the host page at http://127.0.0.1:47614. It queues songs in
+// KaraFun, reads each song's length from KaraFun's search results, and looks up songs that aren't in KaraFun's main
+// catalogue (karafun-songs.txt) among its community versions.
+// What it learns is shared in Firestore, karafunSongs/{songKey} { song, artist, secs?, community, title?, at }:
+// every event's queue times use the lengths, and community finds count as KaraFun songs from then on.
+// A request that's been sent to KaraFun gets kf (when) and secs; a failed try gets kfErr.
+// A guest's song that isn't in the catalogue waits as clubEvents/{eid}/lookups/{songKey}
+//   { song, artist, performers, names, by, at, status: 'pending' | 'none' | 'added' | 'taken', msg? }
+// until the host's Mac checks it: found → the host page adds it to the queue (keeping its request time), else 'none'.
+export const HELPER_PORT = 47614;
+export const MAX_PENDING_LOOKUPS = 2; // per guest, so a typo spree doesn't pile up
+
+// The name KaraFun shows for a song: everyone on it ("Alex B. & Sam T.")
+export const kfSinger = (r) => (r.names || []).filter(Boolean).join(' & ').slice(0, 60);
+
+// What "Add all to KaraFun" sends, in queue order: the song on stage first, then the queue, skipping ones already
+// in KaraFun and ones the helper is still working on
+export function toKaraFun(order, current = null, busy = new Set()) {
+  return [current, ...order].filter((r) => r && !r.kf && !busy.has(r.id))
+    .map((r) => ({ id: r.id, song: r.song, artist: r.artist, singer: kfSinger(r) }));
+}
+
+// Song lengths for startTimes: what's saved on each request
+export const lensOf = (reqs) => Object.fromEntries(reqs.filter((r) => Number(r.secs) > 0).map((r) => [r.id, Number(r.secs)]));
+
+// "3:45" / "1:02:03" → seconds (0 if it isn't a length)
+export function parseLen(t) {
+  const m = /^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$/.exec(String(t ?? ''));
+  return m && Number(m[3]) < 60 ? (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+export const fmtLen = (s) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '');
+
+// The karafunSongs doc to save from a helper result (null when there's nothing worth keeping).
+// r: { kind: 'queue' | 'lookup', ok, found?, song, artist, title?, secs?, community? }
+export function songInfo(r) {
+  const found = r.kind === 'lookup' ? r.found : r.ok;
+  if (!found || !String(r.song || '').trim()) return null;
+  const out = { song: String(r.song).slice(0, 200), artist: String(r.artist || '').slice(0, 200), community: !!r.community };
+  const secs = Math.round(Number(r.secs) || 0);
+  if (secs > 0 && secs < 3600) out.secs = secs;
+  if (r.title && r.title !== r.song) out.title = String(r.title).slice(0, 200);
+  return out;
+}
+
+// The official song list plus what the helper has found (community versions), without doubles: for suggestions and
+// for checking a request is a KaraFun song. list: parseSongList's; extra: karafunSongs docs
+export function mergeSongs(list, extra) {
+  const seen = new Set(list.map((x) => `${x.nt}\t${x.na}`)), out = [...list];
+  for (const d of extra) {
+    const x = { title: d.song, artist: d.artist || '', nt: kfNorm(d.song), na: kfNorm(d.artist), community: !!d.community };
+    if (!x.nt || seen.has(`${x.nt}\t${x.na}`)) continue;
+    seen.add(`${x.nt}\t${x.na}`);
+    out.push(x);
+  }
+  return out;
+}
+
+// The download: community finds as "Title<TAB>Artist" lines, like karafun-songs.txt, A to Z
+export const communityTxt = (docs) => [...new Set(docs.filter((d) => d.community && d.song)
+  .map((d) => `${String(d.song).replace(/[\t\n]/g, ' ')}\t${String(d.artist || '').replace(/[\t\n]/g, ' ')}`))]
+  .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).join('\n') + '\n';
+
+// A guest's song that isn't in the list: what to do with it
+//   'taken'  someone already requested (or asked about) that song tonight
+//   'none'   the Mac already looked and it isn't on KaraFun: the custom karaoke request form
+//   'wait'   they already have MAX_PENDING_LOOKUPS songs being checked
+//   'ask'    start a lookup
+export function lookupStep({ key, reqs, lookups, uid }) {
+  if (reqs.some((r) => r.id === key)) return 'taken';
+  const l = lookups.find((x) => x.id === key);
+  if (l) return l.status === 'none' ? 'none' : 'taken';
+  if (lookups.filter((x) => x.by === uid && x.status === 'pending').length >= MAX_PENDING_LOOKUPS) return 'wait';
+  return 'ask';
+}
+
+// A finished lookup on the host page: the request to add to the queue, or why not
+export function lookupRequest(l, res, reqs) {
+  if (!res.found) return { status: 'none' };
+  if (reqs.some((r) => r.id === l.id)) return { status: 'taken' };
+  const req = { song: l.song, artist: l.artist, performers: l.performers, names: l.names, by: l.by, at: l.at, status: 'queued', community: !!res.community };
+  const secs = Math.round(Number(res.secs) || 0);
+  if (secs > 0 && secs < 3600) req.secs = secs;
+  return { status: 'added', req };
+}

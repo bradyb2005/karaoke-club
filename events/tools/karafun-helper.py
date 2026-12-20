@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Karaoke Club event player: KaraFun helper for regular karaoke nights.
+
+Run it on the Mac with KaraFun, before the night (the host page's KaraFun box has the command to copy):
+
+    python3 karafun-helper.py
+
+It needs The Voice's helper, now-playing.py, in the same folder: it uses that file's KaraFun code (searching,
+picking the right version, Song > Add to Queue and the options box), so both get the same fixes.
+
+What it does, for the host page open in a browser on this Mac (http://127.0.0.1:47614; nothing leaves your Mac):
+  - "Add all to KaraFun": queues the night's songs in KaraFun in queue order, with the singers' names
+  - reads each song's length from KaraFun's search results (the page saves it for every event's queue times)
+  - looks up songs guests asked for that aren't in KaraFun's main list among KaraFun's community versions
+Stop it with Ctrl+C.
+
+The first time, switch on Terminal in System Settings > Privacy & Security > Accessibility (and Screen & System
+Audio Recording, used to spot KaraFun Studio community versions by their purple cover). In KaraFun, keep
+Playback > Ask Options on so the singers' names are filled in. Your browser may ask whether the site may reach
+devices on your local network: allow it.
+
+Try it from Terminal:
+    python3 karafun-helper.py --lookup "Bohemian Rhapsody" "Queen"     (search only: what it would pick, and lengths)
+    python3 karafun-helper.py --queue "Bohemian Rhapsody" "Queen" "Sam T."
+Testing without a Mac or KaraFun: python3 karafun-helper.py --fake
+"""
+import importlib.util
+import json
+import os
+import re
+import sys
+import threading
+import time
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+PORT = 47614
+HERE = os.path.dirname(os.path.abspath(__file__))
+FAKE = '--fake' in sys.argv
+
+
+def load_now_playing():
+    # Next to this file (downloaded together), or where it lives in the site's code
+    path = next((p for p in (os.path.join(HERE, 'now-playing.py'), os.path.join(HERE, '..', '..', 'the-voice', 'tools', 'now-playing.py'))
+                 if os.path.exists(p)), None)
+    if not path:
+        sys.exit("now-playing.py isn't next to this file. Copy the whole command from the host page's KaraFun box "
+                 "(it downloads both files) and paste it in Terminal again.")
+    spec = importlib.util.spec_from_file_location('now_playing', path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+NP = load_now_playing()
+
+
+# ---------------------------------------------------------------- song lengths
+LEN_RE = re.compile(r'^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$')
+
+
+def parse_len(t):
+    """'3:45' -> 225, '1:02:03' -> 3723, anything else -> 0. Same as parseLen in queue-logic.js."""
+    m = LEN_RE.match(str(t or ''))
+    if not m or int(m.group(3)) >= 60:
+        return 0
+    return int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+
+
+SUB_KINDS = ('karaoke', 'community', 'song', 'suggestion')
+
+
+def title_rows(cands):
+    """The results that are titles. kf_results gives every line in the results pane, the line under each title
+    (its "sub": "Karaoke · Queen") included, so leave out the lines that are the previous one's sub."""
+    out = []
+    for i, c in enumerate(cands):
+        if i and cands[i - 1].get('sub') == c.get('t') and NP.kf_norm(c.get('t')).startswith(SUB_KINDS):
+            continue
+        out.append(c)
+    return out
+
+
+def attach_lengths(cands, lens):
+    """Give each title result the song length shown on its row: lens is [(y, secs)] for the lengths on screen;
+    each goes to the title nearest it (above it, or a few points below), no further than 40 points away."""
+    rows = title_rows(cands)
+    for y, secs in lens:
+        near = [c for c in rows if -8 <= y - c.get('y', -1e9) <= 40]
+        if near:
+            best = min(near, key=lambda c: abs(y - c['y']))
+            best.setdefault('secs', secs)
+    return cands
+
+
+def read_lengths(cands):
+    """Read the lengths on screen next to the search results just found (KaraFun shows them on each row)."""
+    if not cands:
+        return cands
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        _, nodes, _ = NP.kf_main(ax)
+        xs = [c['x'] for c in cands if 'x' in c]
+        left = min(xs) - 400 if xs else -1e9
+        lens = [(n['y'] + n['h'] / 2, parse_len(NP.text_of(n))) for n in nodes
+                if n['role'] == 'AXStaticText' and n['x'] > left and parse_len(NP.text_of(n))]
+        return attach_lengths(cands, lens)
+    except Exception:
+        return cands  # lengths are a nice-to-have: never fail a queue or lookup over them
+    finally:
+        ax.close()
+
+
+def artist_ok(c, artist):
+    na = NP.kf_norm(artist)
+    return not na or na in NP.kf_norm(c.get('sub'))
+
+
+def lookup_pick(cands, song, artist):
+    """For a song a guest asked about: the best KaraFun result with the same title AND artist (official or community),
+    or None. Stricter than queueing, so a same-named song by someone else doesn't count as found."""
+    return next((c for c in NP.kf_candidates(cands, song, artist) if artist_ok(c, artist)), None)
+
+
+# ---------------------------------------------------------------- jobs
+def clean(item):
+    s = lambda k, n: str(item.get(k) or '').strip()[:n]
+    return {'id': s('id', 200), 'song': s('song', 200), 'artist': s('artist', 200), 'singer': s('singer', 60)}
+
+
+class Jobs:
+    """Songs to queue and songs to look up, done one at a time (KaraFun can only do one thing at once).
+    The page asks for /status about every two seconds and picks up the results it hasn't seen (seq)."""
+
+    def __init__(self):
+        self.todo = deque()
+        self.cv = threading.Condition()
+        self.current = None
+        self.results = []  # the last 300: {seq, kind, id, ...}
+        self.seq = 0
+        self.kf = NP.KaraFun()
+
+    def add(self, kind, items):
+        n = 0
+        with self.cv:
+            have = {(j['kind'], j['id']) for j in self.todo}
+            if self.current:
+                have.add((self.current['kind'], self.current['id']))
+            for it in items[:200]:
+                if not isinstance(it, dict):
+                    continue
+                j = {'kind': kind, **clean(it)}
+                if j['id'] and j['song'] and (kind, j['id']) not in have:
+                    have.add((kind, j['id']))
+                    self.todo.append(j)
+                    n += 1
+            self.cv.notify()
+        return n
+
+    def status(self, since):
+        with self.cv:
+            return {'helper': 'events', 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
+                    'busy': self.current and {k: self.current[k] for k in ('kind', 'id', 'song')},
+                    'todo': [{'kind': j['kind'], 'id': j['id']} for j in self.todo],
+                    'seq': self.seq, 'results': [r for r in self.results if r['seq'] > since]}
+
+    def worker(self):
+        while True:
+            with self.cv:
+                while not self.todo:
+                    self.cv.wait()
+                self.current = j = self.todo.popleft()
+            try:
+                r = self.run(j)
+            except Exception as e:
+                r = {'ok': False, 'error': NP.kf_err(e)}
+            with self.cv:
+                self.seq += 1
+                r = {'seq': self.seq, 'kind': j['kind'], 'id': j['id'], 'song': j['song'], 'artist': j['artist'], **r}
+                self.results = (self.results + [r])[-300:]
+                self.current = None
+            what = f'"{j["song"]}" by {j["artist"]}'
+            if r.get('error'):
+                print(f'{j["kind"]} {what}: failed: {r["error"]}', flush=True)
+            else:
+                print(f'{j["kind"]} {what}: {r.get("msg", "")}', flush=True)
+
+    def run(self, j):
+        if j['kind'] == 'lookup':
+            return self.lookup(j)
+        return self.queue(j)
+
+    def lookup(self, j):
+        if not NP.kf_running():
+            return {'error': "KaraFun isn't open on this Mac."}
+        cands = read_lengths(NP.kf_search(f'{j["song"]} {j["artist"]}'.strip()))
+        pick = lookup_pick(cands, j['song'], j['artist'])
+        if not pick:
+            return {'found': False, 'msg': 'Not on KaraFun.'}
+        community = NP.kf_kind(pick) == 'community'
+        return {'found': True, 'title': pick['t'], 'sub': pick.get('sub', ''), 'secs': pick.get('secs') or 0, 'community': community,
+                'msg': f'Found "{pick["t"]}" ({pick.get("sub", "")})' + (f', {pick["secs"] // 60}:{pick["secs"] % 60:02d}' if pick.get('secs') else '') + '.'}
+
+    def queue(self, j):
+        if not NP.kf_running():
+            return {'ok': False, 'error': "KaraFun isn't open on this Mac."}
+        was_front = NP.front_app() == NP.KF_BUNDLE
+        cands = read_lengths(NP.kf_search(f'{j["song"]} {j["artist"]}'.strip()))
+        if not NP.kf_pick(cands, j['song'], j['artist']):
+            return {'ok': False, 'error': f'Couldn\'t find "{j["song"]}" by {j["artist"]} in KaraFun. Add it by hand.'}
+        pick, res = NP.kf_add(cands, j['song'], j['artist'], j['singer'], 0, 0, self.kf.show, (lambda: None) if was_front else self.kf.back)
+        if res.get('added') is False:
+            return {'ok': False, 'error': f'Tried to queue "{pick["t"]}", but the KaraFun queue didn\'t get longer. Check KaraFun.'}
+        notes = []
+        if NP.kf_kind(pick) == 'community':
+            notes.append('KaraFun Studio community version' if res.get('studio') else 'community version')
+        if not res.get('options'):
+            notes.append("singer's name not set: turn on Playback > Ask Options in KaraFun")
+        return {'ok': True, 'title': pick['t'], 'secs': pick.get('secs') or 0, 'community': NP.kf_kind(pick) == 'community',
+                'named': bool(res.get('options')), 'msg': f'Queued "{pick["t"]}"' + (f' ({"; ".join(notes)})' if notes else '') + '.'}
+
+
+class FakeJobs(Jobs):
+    """Pretend KaraFun, for trying the page without a Mac: every song is found (3:35) except titles with "nope"."""
+
+    def run(self, j):
+        time.sleep(0.8)
+        if j['kind'] == 'lookup':
+            if 'nope' in j['song'].lower():
+                return {'found': False, 'msg': '(fake) Not on KaraFun.'}
+            return {'found': True, 'title': j['song'], 'secs': 215, 'community': True, 'msg': '(fake) Found a community version.'}
+        return {'ok': True, 'title': j['song'], 'secs': 180 + len(j['song']) * 3 % 120, 'community': False, 'named': True, 'msg': '(fake) Queued.'}
+
+
+jobs = FakeJobs() if FAKE else Jobs()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def origin(self):
+        o = self.headers.get('Origin', '')
+        return (True, None) if not o else ((True, NP.allowed_origin(o)) if NP.allowed_origin(o) else (False, None))
+
+    def reply(self, code, body=None):
+        data = json.dumps(body if body is not None else {}).encode()
+        ok, allow = self.origin()
+        self.send_response(code)
+        if allow:
+            self.send_header('Access-Control-Allow-Origin', allow)
+            self.send_header('Vary', 'Origin')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_OPTIONS(self):
+        self.reply(204 if self.origin()[0] else 403)
+
+    def do_GET(self):
+        if not self.origin()[0]:
+            return self.reply(403)
+        u = urlparse(self.path)
+        if u.path != '/status':
+            return self.reply(404)
+        try:
+            since = int((parse_qs(u.query).get('since') or ['0'])[0])
+        except ValueError:
+            since = 0
+        self.reply(200, jobs.status(since))
+
+    def do_POST(self):
+        if not self.origin()[0]:
+            return self.reply(403)
+        path = urlparse(self.path).path
+        if path not in ('/queue', '/lookup'):
+            return self.reply(404)
+        try:
+            body = json.loads(self.rfile.read(min(200000, int(self.headers.get('Content-Length') or 0))) or b'{}')
+        except ValueError:
+            body = {}
+        songs = body.get('songs') if isinstance(body, dict) else None
+        if not isinstance(songs, list):
+            return self.reply(400, {'ok': False})
+        self.reply(202, {'ok': True, 'added': jobs.add(path[1:], songs)})
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    for flag in ('--lookup', '--queue'):
+        if flag in sys.argv:
+            rest = sys.argv[sys.argv.index(flag) + 1:]
+            j = {'kind': flag[2:], **clean(dict(zip(['song', 'artist', 'singer'], rest), id='x'))}
+            if flag == '--lookup' and not FAKE:
+                try:
+                    cands = read_lengths(NP.kf_search(f'{j["song"]} {j["artist"]}'.strip()))
+                    for c in title_rows(cands):
+                        print(f"  {c['t'][:45]!r:<48} {c.get('sub', '')[:40]!r:<43} {c.get('secs') or '-'}")
+                except Exception as e:
+                    print(NP.kf_err(e))
+            try:
+                print(json.dumps(jobs.run(j), indent=1))
+            except Exception as e:
+                print(NP.kf_err(e))
+            return
+    threading.Thread(target=jobs.worker, daemon=True).start()
+    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    print(f'KaraFun helper for the event player is running{" (fake KaraFun)" if FAKE else ""}. '
+          'Leave this window open during the night; Ctrl+C stops it.', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print('\nStopped.')
+
+
+if __name__ == '__main__':
+    main()
