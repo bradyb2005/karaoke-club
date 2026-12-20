@@ -147,3 +147,52 @@ test('the reveal locks in the top 3 with scores and warns about ties, missing sc
 test('Firestore rules: the reveal\'s locked-in results are for organizers only', () => {
   assert.match(block('match /clubEvents/{eid}/private/{doc}'), /allow read, write: if isClubOrganizer\(\);\s*$/);
 });
+
+test('best dressed: picks from checked-in guests for the shortlist count, not for yourself; most picks wins, then who uploaded first', () => {
+  const short = [{ uid: 'a', name: 'Amy', at: 2 }, { uid: 'b', name: 'Bo', at: 1 }, { uid: 'c', name: 'Cy', at: 3 }];
+  const voters = new Set(['a', 'b', 'c', 'd', 'e']);
+  const votes = [{ uid: 'd', pick: 'a' }, { uid: 'e', pick: 'b' }, { uid: 'a', pick: 'a' }, { uid: 'gone', pick: 'c' }, { uid: 'c', pick: 'x' }];
+  const n = V.dressedCounts(votes, short, voters);
+  assert.deepEqual([...n], [['a', 1], ['b', 1], ['c', 0]]);
+  const r = V.dressedRanking(short, n);
+  assert.deepEqual(r.map((x) => x.o.uid), ['b', 'a', 'c']); // tie: Bo uploaded first
+  assert.ok(V.dressedWarnings(r, true).some((w) => /Tie for best dressed: Bo, Amy \(1 each\)/.test(w)));
+  assert.ok(V.dressedWarnings(r, true).some((w) => /still open/.test(w)));
+  assert.ok(V.dressedWarnings(V.dressedRanking(short, new Map()), false).some((w) => /left out/.test(w)));
+  assert.deepEqual(V.dressedWarnings([{ o: short[0], n: 3 }, { o: short[1], n: 1 }], false), []);
+});
+
+test('the reveal with best dressed: its slide comes first; the song plays on the last winner', () => {
+  const lock = { places: ['a', 'b'], dressed: 'u1', dressedName: 'Amy B.' }, nm = (rid) => rid.toUpperCase();
+  assert.deepEqual(V.revealSteps(lock), ['soon', 'bd', 'p2', 'p1', 'thanks']);
+  assert.equal(V.revealNext(lock, 0, 0, nm), 'Next: Best dressed slide');
+  assert.equal(V.revealNext(lock, 1, 0, nm), 'Reveal best dressed: Amy B.');
+  assert.equal(V.revealNow(lock, 1, 1, nm), 'Best dressed: Amy B.');
+  assert.ok(!V.winnerOut(lock, 1, 1) && V.winnerOut(lock, 3, 1));
+  const only = { places: [], dressed: 'u1', dressedName: 'Amy B.' };
+  assert.deepEqual(V.revealSteps(only), ['soon', 'bd', 'thanks']);
+  assert.ok(V.winnerOut(only, 1, 1)); // no performance prize: best dressed is the big one
+  assert.deepEqual(V.revealMove(only, 1, 1, 1), { step: 2, shown: 0 });
+});
+
+test('the big screen shows the best dressed vote between songs', () => {
+  const between = { kind: 'between', next: null }, live = { dressed: { open: true, endsAt: null } }, short = [{ uid: 'a' }];
+  assert.equal(V.withDressed(between, live, short, 0).kind, 'dressed');
+  assert.equal(V.withDressed(between, { dressed: { open: false } }, short, 0), between);
+  assert.equal(V.withDressed(between, live, [], 0), between);
+  assert.equal(V.withDressed({ kind: 'vote' }, live, short, 0).kind, 'vote');
+  assert.equal(V.withDressed(between, { dressed: { open: true, endsAt: 1000 } }, short, 999).left, 1);
+});
+
+test('Firestore rules: outfit photos and best dressed votes', () => {
+  const o = block('match /clubEvents/{eid}/outfits/{uid}');
+  assert.match(o, /allow read: if isSelf\(uid\) \|\| isClubOrganizer\(\) \|\| \(checkedIn\(eid\) && resource\.data\.shortlisted == true\);/);
+  assert.match(o, /hasOnly\(\['photo', 'name', 'at'\]\)/); // a guest can't shortlist themselves
+  assert.match(o, /dressedLive\(eid\)\.get\('locked', false\) != true/);
+  assert.match(o, /photo\.size\(\) <= 300000/);
+  const v = block('match /clubEvents/{eid}/dressedVotes/{uid}');
+  assert.match(v, /request\.resource\.data\.pick != uid/);
+  assert.match(v, /outfits\/\$\(request\.resource\.data\.pick\)\)\.data\.get\('shortlisted', false\) == true/);
+  assert.match(v, /dressedLive\(eid\)\.get\('open', false\) == true/);
+  assert.match(v, /allow list: if isClubOrganizer\(\);/);
+});

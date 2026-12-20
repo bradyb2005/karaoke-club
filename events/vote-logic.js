@@ -90,19 +90,24 @@ export function willVote(seq = [], reqs = [], voted = []) {
   return out;
 }
 
-// ---- The winner reveal on the big screen (piece 3), only with the Best performance prize.
-// The host locks in the top 3 when it starts (clubEvents/{eid}/private/reveal { places: [1st, 2nd, 3rd] }, organizers
-// only, so nobody can read the winners early); clubEventLive.reveal { on, step, shown, music } is where the show is.
+// ---- The winner reveal on the big screen (phase 3c piece 3; best dressed from phase 4).
+// The host locks in the results when it starts (clubEvents/{eid}/private/reveal { places: [1st, 2nd, 3rd], dressed: uid,
+// dressedName }, organizers only, so nobody can read the winners early); clubEventLive.reveal { on, step, shown, music }
+// is where the show is. lock: that doc, or just the places list.
 export const PLACE = { 1: '1st', 2: '2nd', 3: '3rd' };
+const lockOf = (x) => (Array.isArray(x) ? { places: x, dressed: null } : { places: x?.places || [], dressed: x?.dressed || null, dressedName: x?.dressedName || '' });
 // The top 3 that have a score (ranked: from ranking())
 export const revealPlaces = (ranked = []) => ranked.filter((x) => x.s.final != null).slice(0, 3).map((x) => x.r.id);
-// The slides: results coming shortly, 3rd, 2nd, 1st (those there are), thank you
-export const revealSteps = (places = []) => ['soon', ...[3, 2, 1].filter((n) => places[n - 1]).map((n) => `p${n}`), 'thanks'];
-const items = (step) => (/^p\d$/.test(step) ? 1 : 0);
-export const revealRid = (places, step) => (/^p\d$/.test(step || '') ? places[Number(step[1]) - 1] : null);
+// The slides: results coming shortly, best dressed, 3rd, 2nd, 1st (those there are), thank you
+export function revealSteps(lock) {
+  const L = lockOf(lock);
+  return ['soon', ...(L.dressed ? ['bd'] : []), ...[3, 2, 1].filter((n) => L.places[n - 1]).map((n) => `p${n}`), 'thanks'];
+}
+const items = (step) => (/^p\d$|^bd$/.test(step) ? 1 : 0);
+export const revealRid = (lock, step) => (/^p\d$/.test(step || '') ? lockOf(lock).places[Number(step[1]) - 1] : null);
 // One click = the slide, the next click shows who won it. Returns the new { step, shown }, or null at either end.
-export function revealMove(places, step, shown, dir) {
-  const steps = revealSteps(places);
+export function revealMove(lock, step, shown, dir) {
+  const steps = revealSteps(lock);
   let i = Math.min(step || 0, steps.length - 1), k = shown || 0;
   if (dir > 0) {
     if (k < items(steps[i])) k++;
@@ -112,22 +117,24 @@ export function revealMove(places, step, shown, dir) {
   return { step: i, shown: k };
 }
 // What's on screen now, and what the host's next click does. nameOf: rid -> the singer's name
-export function revealNow(places, step, shown, nameOf) {
-  const s = revealSteps(places)[step || 0];
+export function revealNow(lock, step, shown, nameOf) {
+  const s = revealSteps(lock)[step || 0], L = lockOf(lock);
   if (s === 'soon') return 'Results coming shortly';
   if (s === 'thanks') return 'Thank you for coming';
+  if (s === 'bd') return shown ? `Best dressed: ${L.dressedName || '?'}` : 'Best dressed (winner hidden)';
   const n = Number(s[1]);
-  return shown ? `${PLACE[n]} place: ${nameOf(revealRid(places, s))}` : `${PLACE[n]} place (winner hidden)`;
+  return shown ? `${PLACE[n]} place: ${nameOf(revealRid(lock, s))}` : `${PLACE[n]} place (winner hidden)`;
 }
-export function revealNext(places, step, shown, nameOf) {
-  const steps = revealSteps(places), i = step || 0, s = steps[i];
-  if ((shown || 0) < items(s)) return `Reveal ${PLACE[s[1]]} place: ${nameOf(revealRid(places, s))}`;
+export function revealNext(lock, step, shown, nameOf) {
+  const steps = revealSteps(lock), i = step || 0, s = steps[i], L = lockOf(lock);
+  if ((shown || 0) < items(s)) return s === 'bd' ? `Reveal best dressed: ${L.dressedName || '?'}` : `Reveal ${PLACE[s[1]]} place: ${nameOf(revealRid(lock, s))}`;
   const n = steps[i + 1];
-  return !n ? '' : n === 'thanks' ? 'Next: Thank you slide' : `Next: ${PLACE[n[1]]} place slide`;
+  return !n ? '' : n === 'thanks' ? 'Next: Thank you slide' : n === 'bd' ? 'Next: Best dressed slide' : `Next: ${PLACE[n[1]]} place slide`;
 }
-// 1st place is on screen (or the reveal has moved past it): the celebration song plays
-export function winnerOut(places, step, shown) {
-  const i = revealSteps(places).indexOf('p1');
+// The last winner is on screen (1st place, or best dressed when there's no performance prize), or the reveal has moved
+// past it: the celebration song plays
+export function winnerOut(lock, step, shown) {
+  const steps = revealSteps(lock), i = steps.includes('p1') ? steps.indexOf('p1') : steps.indexOf('bd');
   return i >= 0 && ((step || 0) > i || ((step || 0) === i && (shown || 0) > 0));
 }
 // What the host is warned about before locking in the results (ranked: from ranking(); voteOpen: a vote is still open)
@@ -143,4 +150,34 @@ export function revealWarnings(ranked = [], voteOpen = false, nameOf = (r) => r.
   if (ranked.filter((x) => x.s.final != null).length < 3) warn.push('Fewer than 3 singers have scores, so some places will be skipped.');
   if (voteOpen) warn.push('Voting is still open on a song; it will close.');
   return warn;
+}
+
+// ---- Best dressed (phase 4). Each checked-in guest uploads one photo of their outfit
+// (clubEvents/{eid}/outfits/{uid} { photo, name, at, shortlisted }); only they and the hosts see it until the hosts
+// shortlist it. The host opens voting any time (clubEventLive.dressed { open, endsAt, locked }: photos can't change once
+// it opens), and each checked-in guest picks one favourite from the shortlist, not themselves
+// (clubEvents/{eid}/dressedVotes/{uid} { pick, at }). Most picks wins; a tie goes to whoever uploaded first.
+export const PHOTO_MAX = 300000; // characters of the photo's data URL, like profile photos
+// Picks that count: from people still checked in, for someone on the shortlist, not themselves. Returns Map uid -> count
+export function dressedCounts(votes = [], shortlist = [], voters = new Set()) {
+  const on = new Set(shortlist.map((o) => o.uid)), c = new Map(shortlist.map((o) => [o.uid, 0]));
+  for (const v of votes) if (voters.has(v.uid) && on.has(v.pick) && v.pick !== v.uid) c.set(v.pick, c.get(v.pick) + 1);
+  return c;
+}
+const atMs = (t) => (t == null ? Infinity : t.toMillis ? t.toMillis() : Number(t));
+// The shortlist, most picks first (a tie: whoever uploaded first)
+export function dressedRanking(shortlist = [], counts = new Map()) {
+  return shortlist.map((o) => ({ o, n: counts.get(o.uid) || 0 })).sort((a, b) => b.n - a.n || atMs(a.o.at) - atMs(b.o.at));
+}
+export function dressedWarnings(ranked = [], open = false) {
+  const warn = [];
+  if (!ranked.length || !ranked[0].n) warn.push('No one has voted for best dressed yet, so it will be left out.');
+  else if (ranked[1] && ranked[1].n === ranked[0].n) warn.push(`Tie for best dressed: ${ranked.filter((x) => x.n === ranked[0].n).map((x) => x.o.name).join(', ')} (${ranked[0].n} each). Whoever uploaded first wins.`);
+  if (open) warn.push('Best dressed voting is still open; it will close.');
+  return warn;
+}
+// The big screen shows the best dressed vote between songs while it's open (after the performance vote)
+export function withDressed(scene, live = {}, shortlist = [], now = 0) {
+  const vs = voteState(live.dressed?.open ? { rid: 'dressed', ...live.dressed } : null, now);
+  return scene.kind === 'now' || scene.kind === 'vote' || !vs.open || shortlist.length < 1 ? scene : { kind: 'dressed', next: scene.next, left: vs.left };
 }

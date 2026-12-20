@@ -471,3 +471,33 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
   45% { transform: translate(-.8vh, .5vh); } 60% { transform: translate(.5vh, -.3vh); } 80% { transform: translate(-.2vh, .1vh); } }
 @media (prefers-reduced-motion: reduce) { .win-rays, .win-shake, .rev-winner.pop, .place-1 .rev-winner .scr-pic { animation: none; } }
 .scr-rev:not(.enter):not(.win-shake) { animation: none; } /* a winner shown on the same slide: no fade-in again */
+/* ---- Best dressed (phase 4) ---- */
+/* Event page: your photo, and the shortlist to pick from */
+.dress-card { margin-bottom: 16px; }
+.dress-mine { display: block; max-width: min(100%, 260px); max-height: 340px; object-fit: cover; border-radius: 14px; margin: 8px 0 12px; }
+.dress-card .row { align-items: center; gap: 14px; }
+.dress-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 10px 0 12px; }
+.dress-pick { display: grid; gap: 6px; padding: 6px; border-radius: 14px; cursor: pointer; font: inherit; font-weight: 700; color: var(--ev-text);
+  background: none; border: 3px solid color-mix(in srgb, var(--ev-text) 20%, transparent); }
+.dress-pick img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; }
+.dress-pick.on { border-color: var(--ev-secondary); background: color-mix(in srgb, var(--ev-secondary) 18%, transparent); }
+.dress-pick:disabled { opacity: .55; cursor: default; }
+/* Host view: everyone's photos with the shortlist stars */
+.dress-host { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.dress-host li { display: grid; gap: 6px; padding: 8px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, .12); }
+.dress-host li.on { border-color: var(--peach); }
+.dress-host img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; }
+.dress-host .row { gap: 10px; align-items: center; }
+/* Big screen: the vote, and the winner in the reveal */
+.scr-dressed .scr-body { align-items: stretch; }
+.scr-outfits { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--cols, 4), 1fr); gap: 2vh 1.6vw; align-content: center; }
+.scr-outfits.n1, .scr-outfits.n2 { --cols: 2; } .scr-outfits.n3 { --cols: 3; } .scr-outfits.n4 { --cols: 4; }
+.scr-outfits.n5, .scr-outfits.n6, .scr-outfits.n7, .scr-outfits.n8 { --cols: 4; } .scr-outfits.n9, .scr-outfits.n10, .scr-outfits.n11, .scr-outfits.n12 { --cols: 6; }
+.scr-outfits figure { margin: 0; display: grid; gap: 1vh; min-width: 0; }
+.scr-outfits img { width: 100%; max-height: 52vh; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 2vh; box-shadow: 0 1vh 3vh rgba(0, 0, 0, .35); }
+.scr-outfits.n9 img, .scr-outfits.n10 img, .scr-outfits.n11 img, .scr-outfits.n12 img { max-height: 28vh; }
+.scr-outfits figcaption { text-align: center; font-weight: 800; font-size: 3vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scr-dress-side { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
+.rev-bd .rev-rank { font-size: 12vh; line-height: .95; }
+.rev-outfit { width: auto; max-width: 40vw; height: 60vh; object-fit: cover; border-radius: 3vh; box-shadow: 0 2vh 5vh rgba(0, 0, 0, .45); position: relative; }
+.place-1 .rev-outfit { animation: win-glow 1.6s ease-in-out infinite alternate; }

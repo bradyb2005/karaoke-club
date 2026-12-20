@@ -322,6 +322,37 @@ service cloud.firestore {
     match /clubEvents/{eid}/private/{doc} {
       allow read, write: if isClubOrganizer();
     }
+    // ---- Best dressed (events/vote-logic.js) ----
+    // clubEventLive/{eid}.dressed { open, endsAt, locked }: voting; once it opens (locked), photos can't change.
+    function dressedLive(eid) { return eventLive(eid).get('dressed', {}); }
+    // One outfit photo per checked-in guest, clubEvents/{eid}/outfits/{uid} { photo, name, at, shortlisted }: they and the
+    // organizers see it; everyone checked in sees the ones the organizers shortlisted. A guest's own change takes their
+    // photo off the shortlist (the hosts look at it again).
+    match /clubEvents/{eid}/outfits/{uid} {
+      allow read: if isSelf(uid) || isClubOrganizer() || (checkedIn(eid) && resource.data.shortlisted == true); // guests list them with where('shortlisted', '==', true)
+      allow create, update: if isSelf(uid) && checkedIn(eid) && dressedLive(eid).get('locked', false) != true
+        && request.resource.data.keys().hasOnly(['photo', 'name', 'at'])
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 300000
+        && request.resource.data.photo.matches('^data:image/(webp|jpeg|png);base64,.*')
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.at == request.time;
+      allow delete: if isSelf(uid) && dressedLive(eid).get('locked', false) != true;
+      allow write: if isClubOrganizer();
+    }
+    // Best dressed votes, clubEvents/{eid}/dressedVotes/{uid} { pick, at }: one favourite from the shortlist, not
+    // themselves, while voting is open. They can change it until it closes. Only organizers see everyone's.
+    match /clubEvents/{eid}/dressedVotes/{uid} {
+      allow get: if isSelf(uid) || isClubOrganizer();
+      allow list: if isClubOrganizer();
+      allow create, update: if isSelf(uid) && checkedIn(eid)
+        && request.resource.data.keys().hasOnly(['pick', 'at'])
+        && request.resource.data.pick is string && request.resource.data.pick != uid
+        && request.resource.data.at == request.time
+        && dressedLive(eid).get('open', false) == true
+        && (dressedLive(eid).get('endsAt', null) == null || request.time < dressedLive(eid).endsAt + duration.value(3, 's'))
+        && get(/databases/$(database)/documents/clubEvents/$(eid)/outfits/$(request.resource.data.pick)).data.get('shortlisted', false) == true;
+      allow write: if isClubOrganizer();
+    }
     // clubEvents/{eid}/lookups/{songKey}: a guest's song that isn't in KaraFun's main list, waiting for the host's Mac
     // (events/tools/karafun-helper.py) to check KaraFun's community songs. Asked like a request (and not for a song
     // already requested); the host page turns it into a request or marks it 'none'. The guest can take it back.

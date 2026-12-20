@@ -12,10 +12,13 @@
 //   voted song 0-10 on the same page; the host sees the scores on #host/ID's Scores tab; the big screen shows the vote.
 //   Winner reveal (piece 3): from the Scores tab the host locks in the top 3 and steps the big screen through 3rd, 2nd
 //   and 1st with The Voice's trophies, confetti and celebration song (celebrate.js).
+//   Best dressed (phase 4): checked-in guests upload one outfit photo on the event page; the host shortlists them on
+//   #host/ID's Best dressed tab and opens voting any time; guests pick one favourite; the winner gets a reveal slide.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
-//   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}, clubEvents/{id}/votes, /scores, /judges, /private/reveal.
+//   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}, clubEvents/{id}/votes, /scores, /judges, /private/reveal,
+//   /outfits, /dressedVotes.
 import * as Q from './queue-logic.js?v=5';
-import * as V from './vote-logic.js?v=2';
+import * as V from './vote-logic.js?v=3';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -45,6 +48,22 @@ function suggestKeys(e, ul) {
 }
 const shortOf = (c) => `${c.first || ''}${c.last ? ` ${c.last[0].toUpperCase()}.` : ''}`.trim();
 const msOf = (t) => (t?.toMillis ? t.toMillis() : Number(t) || Date.now());
+// An outfit photo, made small enough to save (a JPEG data URL of at most V.PHOTO_MAX characters), not cropped
+async function outfitPhoto(file) {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; })
+      .catch(() => { throw new Error(/heic|heif/i.test(file.type) || /\.hei[cf]$/i.test(file.name) ? 'This browser can\'t open iPhone HEIC photos. Take a screenshot of it and upload that, or try Safari.' : 'Couldn\'t open that photo. Try a JPEG or PNG.'); });
+    for (const [max, q] of [[1000, 0.82], [820, 0.78], [680, 0.72], [540, 0.66]]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max));
+      const c = Object.assign(document.createElement('canvas'), { width: Math.round((img.naturalWidth || max) * k), height: Math.round((img.naturalHeight || max) * k) });
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/jpeg', q);
+      if (url.length <= V.PHOTO_MAX) return url;
+    }
+    throw new Error('That photo is too big, even made smaller.');
+  } finally { URL.revokeObjectURL(src); }
+}
 
 export function night(c) {
   // c: { fs, db, main, $, esc, user(), isOrganizer() }
@@ -91,8 +110,16 @@ export function night(c) {
     let songs = null, last = null;
     let live = null; // set once watch() returns (the vote card needs it)
     const myVote = { rid: null, score: null, stop: null, msg: '' }; // my vote on the song being voted on
+    // Best dressed: my photo (undefined until loaded), the shortlist while voting is open, my pick
+    const dressing = !!ev.prizes?.bestDressed, dz = { mine: undefined, short: [], pick: null, msg: '', busy: false, stopShort: null, shown: '' };
     live = await watch(eid, (st) => { last = st; draw(); });
     if (last) drawVote();
+    if (dressing) {
+      const { lf, ldb } = live;
+      stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEvents', eid, 'outfits', u.uid), (d) => { dz.mine = d.exists() ? d.data() : null; drawDressed(); }, () => { dz.mine = null; drawDressed(); }));
+      stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEvents', eid, 'dressedVotes', u.uid), (d) => { dz.pick = d.data()?.pick || null; drawDressed(); }, () => {}));
+      stops.push(() => dz.stopShort?.());
+    }
     songList().then((l) => { songs = l; });
     tick = setInterval(() => last && drawQueue(), 30000);
 
@@ -105,8 +132,8 @@ export function night(c) {
       const why = closedWhy(ev, st, times);
       const mine = st.reqs.filter((r) => r.performers.includes(u.uid));
       const asked = st.lookups.filter((l) => l.by === u.uid && (l.status === 'pending' || l.status === 'none'));
-      if (!box.querySelector('#reqCard')) box.innerHTML = '<div id="voteCard"></div><div class="night-card" id="reqCard"></div><div id="mineCard"></div><div class="night-card" id="queueBox"></div>';
-      drawVote();
+      if (!box.querySelector('#reqCard')) box.innerHTML = '<div id="voteCard"></div><div id="dressCard"></div><div class="night-card" id="reqCard"></div><div id="mineCard"></div><div class="night-card" id="queueBox"></div>';
+      drawVote(); drawDressed();
       if (force || why !== shownWhy) { shownWhy = why; box.querySelector('#reqCard').innerHTML = `
 <h2>Request a song 🎤</h2>
         ${why === 'closed' ? '<p class="night-note">Song requests are closed right now.</p>'
@@ -158,11 +185,59 @@ export function night(c) {
         <p class="muted">${vs.left != null ? `<b class="vote-left">${V.clock(vs.left)}</b> left. ` : ''}${myVote.msg || (myVote.score ? `You voted ${myVote.score}. You can change it until voting closes.` : mine ? '' : 'Tap a number.')}</p></div>`;
     }
     const vt = setInterval(() => {
-      if (!last || !voting) return;
-      const vs = V.voteState(last.live.vote, Date.now()), el = box.querySelector('#voteCard .vote-left');
-      if (el && vs.left != null) el.textContent = V.clock(vs.left);
-      if (!vs.open && box.querySelector('#voteCard .vote-card')) drawVote(); // time's up
+      if (!last) return;
+      if (voting) {
+        const vs = V.voteState(last.live.vote, Date.now()), el = box.querySelector('#voteCard .vote-left');
+        if (el && vs.left != null) el.textContent = V.clock(vs.left);
+        if (!vs.open && box.querySelector('#voteCard .vote-card')) drawVote(); // time's up
+      }
+      if (dressing) drawDressed(); // its clock (it only redraws when something changed)
     }, 1000);
+    // ---- Best dressed: upload one photo of your outfit; when voting opens, pick a favourite from the shortlist
+    const dressVs = () => { const d = last.live.dressed || {}; return V.voteState(d.open ? { rid: 'dressed', ...d } : null, Date.now()); };
+    function drawDressed() {
+      const el = box.querySelector('#dressCard');
+      if (!el || !dressing || !live || !last || dz.mine === undefined) return;
+      const d = last.live.dressed || {}, vs = dressVs(), { lf, ldb } = live;
+      if (vs.open && !dz.stopShort) {
+        dz.stopShort = lf.onSnapshot(lf.query(lf.collection(ldb, 'clubEvents', eid, 'outfits'), lf.where('shortlisted', '==', true)),
+          (q) => { dz.short = q.docs.map((x) => ({ uid: x.id, ...x.data() })).sort((a, b) => msOf(a.at) - msOf(b.at)); drawDressed(); }, (e) => console.warn(e));
+      } else if (!vs.open && dz.stopShort) { dz.stopShort(); dz.stopShort = null; dz.short = []; }
+      const key = JSON.stringify([vs.open, vs.left, d.locked, dz.mine && [msOf(dz.mine.at), dz.mine.shortlisted], dz.short.map((o) => o.uid), dz.pick, dz.msg, dz.busy]);
+      if (key === dz.shown) return;
+      dz.shown = key;
+      const head = '<h2>Best dressed 👗✨</h2>';
+      if (vs.open) {
+        const picked = dz.short.find((o) => o.uid === dz.pick);
+        el.innerHTML = `<div class="night-card dress-card">${head}<p>Tap your favourite outfit.${vs.left != null ? ` <b>${V.clock(vs.left)}</b> left.` : ''}</p>
+          <div class="dress-grid">${dz.short.map((o) => `<button type="button" class="dress-pick${dz.pick === o.uid ? ' on' : ''}" data-g="dpick" data-uid="${esc(o.uid)}"${o.uid === u.uid ? ' disabled' : ''}>
+            <img src="${esc(o.photo)}" alt=""><span>${esc(o.name)}${o.uid === u.uid ? ' (you)' : ''}</span></button>`).join('') || '<p class="muted">Loading the shortlist…</p>'}</div>
+          <p class="muted">${esc(dz.msg) || (picked ? `You picked ${esc(picked.name)}. You can change it until voting closes.` : '')}</p></div>`;
+      } else if (d.locked) {
+        el.innerHTML = `<div class="night-card dress-card">${head}<p class="muted">Best dressed voting is closed. The winner is revealed at the end of the night!</p></div>`;
+      } else {
+        el.innerHTML = `<div class="night-card dress-card">${head}
+          <p>Upload one photo of your outfit. Only the hosts see it until they pick a shortlist; then everyone votes for their favourite.</p>
+          ${dz.mine ? `<img class="dress-mine" src="${esc(dz.mine.photo)}" alt="Your outfit">${dz.mine.shortlisted ? '<p class="night-note">⭐ You\'re on the shortlist! (Changing your photo takes you off it until the hosts look again.)</p>' : ''}` : ''}
+          <div class="row"><button type="button" class="cta" data-g="dup"${dz.busy ? ' disabled' : ''}>${dz.busy ? 'Saving…' : dz.mine ? 'Change photo' : 'Upload a photo'}</button>${dz.mine && !dz.busy ? '<button type="button" class="linkish" data-g="ddel">Remove it</button>' : ''}</div>
+          ${dz.msg ? `<p class="night-msg">${esc(dz.msg)}</p>` : ''}</div>`;
+      }
+    }
+    function uploadOutfit() {
+      const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        Object.assign(dz, { busy: true, msg: '' }); drawDressed();
+        try {
+          const photo = await outfitPhoto(file), me = last.here.find((h) => h.uid === u.uid) || {};
+          await live.lf.setDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'outfits', u.uid), { photo, name: (shortOf(me) || 'Guest').slice(0, 60), at: live.lf.serverTimestamp() });
+          dz.msg = '✓ Saved. Only the hosts see it for now.';
+        } catch (err) { dz.msg = /permission/.test(err.code || '') ? 'Best dressed voting has started, so photos can\'t change now.' : err.message || String(err); }
+        dz.busy = false; drawDressed();
+      };
+      input.click();
+    }
     stops.push(() => { clearInterval(vt); myVote.stop?.(); });
     const f = () => box.querySelector('#reqForm');
     function suggest(kind) {
@@ -200,7 +275,16 @@ export function night(c) {
       }
       const b = e.target.closest('[data-g]');
       if (!b) return;
-      if (b.dataset.g === 'vote') {
+      if (b.dataset.g === 'dup') uploadOutfit();
+      else if (b.dataset.g === 'ddel') {
+        if (!await ask('Remove your best dressed photo?', { ok: 'Remove it', cancel: 'Keep it' })) return;
+        try { await live.lf.deleteDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'outfits', u.uid)); dz.msg = ''; } catch (err) { toast(`Couldn't: ${err.code || err.message}`, 'bad'); }
+      } else if (b.dataset.g === 'dpick') {
+        const pick = b.dataset.uid;
+        dz.pick = pick; dz.msg = ''; drawDressed();
+        try { await live.lf.setDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', u.uid), { pick, at: live.lf.serverTimestamp() }); }
+        catch (err) { dz.msg = /permission/.test(err.code || '') ? 'Voting just closed, sorry!' : `Couldn't vote: ${err.code || err.message}`; drawDressed(); }
+      } else if (b.dataset.g === 'vote') {
         const n = Number(b.dataset.n), rid = myVote.rid;
         myVote.score = n; myVote.msg = ''; drawVote();
         try { await live.lf.setDoc(live.lf.doc(live.ldb, 'clubEvents', eid, 'votes', `${rid}_${u.uid}`), { rid, uid: u.uid, score: n, at: live.lf.serverTimestamp() }); }
@@ -399,7 +483,11 @@ export function night(c) {
     const liveRef = () => live.lf.doc(live.ldb, 'clubEventLive', eid);
     const slides = Q.preshowSlides(ev); // the big screen's pre-show slides
     // Best performance voting (vote-logic.js): every vote and judge score, for the On stage box and the Scores tab
-    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], places: [] };
+    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], lock: {}, outfits: [], dvotes: [] };
+    const dressing = !!ev.prizes?.bestDressed, voters = () => new Set(last.here.map((h) => h.uid));
+    const shortlist = () => sc.outfits.filter((o) => o.shortlisted);
+    const dressedRank = () => V.dressedRanking(shortlist(), V.dressedCounts(sc.dvotes, shortlist(), voters()));
+    const dressVs = (st) => { const d = st.live.dressed || {}; return V.voteState(d.open ? { rid: 'dressed', ...d } : null, Date.now()); };
     const revealRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'reveal');
     const nameOfRid = (rid) => { const r = last.reqs.find((x) => x.id === rid); return r ? r.names.join(' & ') : '?'; };
     const votesOf = (rid) => V.voteCounts(sc.votes, rid, new Set(last.here.map((h) => h.uid))).reduce((a, b) => a + b, 0);
@@ -569,11 +657,17 @@ export function night(c) {
 
     live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); sendScreen().catch((e) => console.warn(e)); });
     tick = setInterval(() => last && draw(), 30000);
-    if (voting) {
+    if (voting || dressing) {
       const { lf, ldb } = live, warn = (e) => console.warn(e);
-      stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'votes'), (q) => { sc.votes = q.docs.map((d) => d.data()); if (last) draw(); }, warn));
-      stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'scores'), (q) => { sc.scores = q.docs.map((d) => d.data()); if (last) draw(); }, warn));
-      stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEvents', eid, 'private', 'reveal'), (d) => { sc.places = d.data()?.places || []; if (last) draw(); }, warn));
+      if (voting) {
+        stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'votes'), (q) => { sc.votes = q.docs.map((d) => d.data()); if (last) draw(); }, warn));
+        stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'scores'), (q) => { sc.scores = q.docs.map((d) => d.data()); if (last) draw(); }, warn));
+      }
+      if (dressing) {
+        stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'outfits'), (q) => { sc.outfits = q.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => msOf(a.at) - msOf(b.at)); if (last) draw(); }, warn));
+        stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'dressedVotes'), (q) => { sc.dvotes = q.docs.map((d) => ({ uid: d.id, ...d.data() })); if (last) draw(); }, warn));
+      }
+      stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEvents', eid, 'private', 'reveal'), (d) => { sc.lock = d.data() || {}; if (last) draw(); }, warn));
       // The vote's clock, every second; redraw when time's up
       let wasOpen = false;
       const vt = setInterval(() => {
@@ -605,7 +699,7 @@ export function night(c) {
           ${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}
           <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
         <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
-        <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button>${voting ? `<button class="${tab === 'scores' ? 'on' : ''}" data-h="tab" data-t="scores">Scores</button>` : ''}</div>
+        <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button>${voting ? `<button class="${tab === 'scores' ? 'on' : ''}" data-h="tab" data-t="scores">Scores</button>` : ''}${dressing ? `<button class="${tab === 'dressed' ? 'on' : ''}" data-h="tab" data-t="dressed">Best dressed${sc.outfits.length ? ` (${sc.outfits.length})` : ''}</button>` : ''}</div>
         <p class="night-err bad"></p>
         ${st.live.reveal?.on ? revealHtml(st) : ''}
         ${tab === 'queue' ? `
@@ -625,7 +719,7 @@ export function night(c) {
               ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
         ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
-        : tab === 'scores' && voting ? scoresHtml(st) : peopleHtml(st)}`;
+        : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : peopleHtml(st)}`;
     }
     // The projector on the KaraFun Mac: KaraFun or the big screen, and the pre-show slides before the first song
     function screenHtml(st, cur) {
@@ -664,21 +758,49 @@ export function night(c) {
     }
     // The winner reveal: start it (Scores tab), then step the big screen through it (at the top of every tab while it's on)
     function revealHtml(st) {
-      if (!voting) return '';
+      if (!voting && !dressing) return '';
       const rv = st.live.reveal || {};
       if (!rv.on) {
         return `<section class="panel reveal-panel"><h2>Winner reveal 🏆</h2>
-          <p class="hint">On the big screen: “Results coming shortly”, then 3rd, 2nd and 1st place (one click shows the slide, the next who won it), with confetti and The Voice's celebration song for 1st, then a thank-you slide. Starting it locks in the top 3 as they are now and closes any open vote.</p>
+          <p class="hint">On the big screen: “Results coming shortly”, then ${[dressing && 'best dressed', voting && '3rd, 2nd and 1st place'].filter(Boolean).join(', then ')} (one click shows the slide, the next who won it), with confetti and The Voice's celebration song for the last winner, then a thank-you slide. Starting it locks in the winners as they are now and closes any open voting.</p>
           <button class="btn primary" data-h="rstart">Start the winner reveal</button></section>`;
       }
-      const steps = V.revealSteps(sc.places), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, nxt = V.revealNext(sc.places, i, k, nameOfRid);
+      const steps = V.revealSteps(sc.lock), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, nxt = V.revealNext(sc.lock, i, k, nameOfRid);
       return `<section class="panel reveal-panel live"><h2>Winner reveal 🏆</h2>
-        <p>On the big screen: <b>${esc(V.revealNow(sc.places, i, k, nameOfRid))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>
+        <p>On the big screen: <b>${esc(V.revealNow(sc.lock, i, k, nameOfRid))}</b> <span class="muted">(slide ${i + 1} of ${steps.length})</span></p>
         <div class="row">${nxt ? `<button class="btn primary" data-h="rnext">${esc(nxt)} ▶</button>` : '<span class="muted">That\'s the end of the reveal.</span>'}
           <button class="btn sm" data-h="rback"${i || k ? '' : ' disabled'}>◀ Back</button>
-          ${V.winnerOut(sc.places, i, k) ? `<button class="btn sm" data-h="rmusic">${rv.music === 'off' ? '▶ Play the celebration song' : 'Fade out the celebration song'}</button>` : ''}
+          ${V.winnerOut(sc.lock, i, k) ? `<button class="btn sm" data-h="rmusic">${rv.music === 'off' ? '▶ Play the celebration song' : 'Fade out the celebration song'}</button>` : ''}
           <button class="btn sm" data-h="rend">End the reveal</button></div>
         <p class="hint">The celebration song plays from the big screen's computer. Click the big screen once first (⛶ Full screen does it), or the browser won't let it play sound.</p></section>`;
+    }
+    // Best dressed: everyone's photo (only hosts see them all), the shortlist, and the voting
+    function dressedHtml(st) {
+      const d = st.live.dressed || {}, vs = dressVs(st), short = shortlist(), counts = V.dressedCounts(sc.dvotes, short, voters());
+      const total = [...counts.values()].reduce((a, b) => a + b, 0), showCounts = d.locked || vs.open;
+      const test = ev.testing ? `<button class="btn sm launch" data-h="dfakeimg">Add test photos</button>${vs.open ? '<button class="btn sm launch" data-h="dfake">Pretend votes</button>' : ''}` : '';
+      const ctl = vs.open ? `<span>🗳️ Best dressed voting is open: <b>${total}</b> vote${total === 1 ? '' : 's'}.</span><button class="btn sm" data-h="dclose">Close voting</button>`
+        : d.locked ? `<span class="muted">Voting closed: ${total} vote${total === 1 ? '' : 's'}.</span><button class="btn sm" data-h="dopen">Reopen voting</button><button class="linkish" data-h="dunlock">Let guests change photos again</button>`
+        : `<button class="btn primary" data-h="dopen"${short.length < 2 ? ' disabled title="Shortlist at least 2 photos first"' : ''}>Open best dressed voting</button>`;
+      return `${st.live.reveal?.on ? '' : revealHtml(st)}<section class="panel"><h2>Best dressed</h2>
+        <p class="hint">Checked-in guests upload one photo on the event page; only hosts see them. ⭐ the ones for the shortlist (at least 2), then open voting whenever you like (after the show is best): guests pick one favourite, not themselves, until you close it. Photos can't change once voting opens.</p>
+        <div class="vote-ctl">${ctl}${test}</div>
+        ${sc.outfits.length ? `<p class="muted">${sc.outfits.length} photo${sc.outfits.length === 1 ? '' : 's'} · ${short.length} on the shortlist</p>
+        <ul class="dress-host">${sc.outfits.map((o) => `<li class="${o.shortlisted ? 'on' : ''}"><img src="${esc(o.photo)}" alt="" loading="lazy">
+          <div><b>${esc(o.name)}</b>${showCounts && o.shortlisted ? ` · ${counts.get(o.uid) || 0} vote${counts.get(o.uid) === 1 ? '' : 's'}` : ''}</div>
+          <div class="row"><button class="btn sm${o.shortlisted ? ' primary' : ''}" data-h="dshort" data-uid="${esc(o.uid)}"${vs.open ? ' disabled' : ''}>${o.shortlisted ? '⭐ Shortlisted' : '☆ Shortlist'}</button>
+            <button class="linkish danger" data-h="ddrop" data-uid="${esc(o.uid)}">Remove</button></div></li>`).join('')}</ul>`
+          : '<p class="muted">No photos yet.</p>'}</section>`;
+    }
+    // Test mode: a made-up outfit photo for a pretend guest
+    function testPhoto(name) {
+      const c = Object.assign(document.createElement('canvas'), { width: 360, height: 480 }), g = c.getContext('2d'), h = Math.floor(Math.random() * 360);
+      const grad = g.createLinearGradient(0, 0, 360, 480);
+      grad.addColorStop(0, `hsl(${h} 80% 60%)`); grad.addColorStop(1, `hsl(${(h + 60) % 360} 70% 35%)`);
+      g.fillStyle = grad; g.fillRect(0, 0, 360, 480);
+      g.font = '150px serif'; g.textAlign = 'center'; g.fillText(['👗', '🕺', '🤵', '👠', '🎩', '🧥', '👑', '🕶️'][Math.floor(Math.random() * 8)], 180, 260);
+      g.font = 'bold 34px sans-serif'; g.fillStyle = '#fff'; g.fillText(name, 180, 420);
+      return c.toDataURL('image/jpeg', 0.8);
     }
     // Performers: everyone in tonight's queue, with their details and songs
     function peopleHtml(st) {
@@ -733,15 +855,38 @@ export function night(c) {
           batch.update(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
           batch.set(liveRef(), voteOnEnd(r, st, { screen: Q.screenState(false) }), { merge: true }); // back to the big screen, and the vote opens
           await batch.commit();
+        } else if (b.dataset.h === 'dshort') {
+          const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
+          if (o) await lf.updateDoc(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid), { shortlisted: !o.shortlisted });
+        } else if (b.dataset.h === 'ddrop') {
+          const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
+          if (o && await ask(`Remove ${o.name}'s best dressed photo? They can upload another until voting opens.`, { ok: 'Remove' })) await lf.deleteDoc(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid));
+        } else if (b.dataset.h === 'dopen') await lf.setDoc(liveRef(), { dressed: { open: true, locked: true, endsAt: null }, screen: Q.screenState(false) }, { merge: true });
+        else if (b.dataset.h === 'dclose') await lf.setDoc(liveRef(), { dressed: { open: false } }, { merge: true });
+        else if (b.dataset.h === 'dunlock') await lf.setDoc(liveRef(), { dressed: { open: false, locked: false } }, { merge: true });
+        else if (b.dataset.h === 'dfakeimg') { // test mode: photos for the pretend guests who don't have one
+          const who = st.here.filter((h) => h.uid.startsWith('test-') && !sc.outfits.some((o) => o.uid === h.uid)), batch = lf.writeBatch(live.ldb);
+          if (!who.length) { toast('Every test guest has a photo. Add more test guests in the Queue tab.', 'bad'); return; }
+          who.forEach((h) => batch.set(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', h.uid), { photo: testPhoto(shortOf(h)), name: shortOf(h), at: lf.serverTimestamp() }));
+          await batch.commit();
+        } else if (b.dataset.h === 'dfake') { // test mode: picks from the pretend guests
+          const short = shortlist(), batch = lf.writeBatch(live.ldb);
+          st.here.filter((h) => h.uid.startsWith('test-')).forEach((h) => {
+            const opts = short.filter((o) => o.uid !== h.uid);
+            if (opts.length) batch.set(lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', h.uid), { pick: opts[Math.floor(Math.random() * opts.length)].uid, at: lf.serverTimestamp() });
+          });
+          await batch.commit();
         } else if (b.dataset.h === 'rstart') {
-          const ranked = V.ranking(st.live.voted || [], st.reqs, scoreOf), places = V.revealPlaces(ranked);
-          if (!places.length) { toast('No one has votes or scores yet.', 'bad'); return; }
-          const warn = V.revealWarnings(ranked, V.voteState(st.live.vote, Date.now()).open);
-          if (!await ask(`Start the winner reveal? This locks in the top ${places.length} as they are now and switches the projector to the big screen.${warn.length ? ` ${warn.join(' ')}` : ''}`, { ok: 'Start the reveal' })) return;
-          await lf.setDoc(revealRef(), { places, at: lf.serverTimestamp() });
-          await lf.setDoc(liveRef(), { reveal: { on: true, step: 0, shown: 0, music: null }, vote: { open: false }, screen: Q.screenState(false) }, { merge: true });
+          const ranked = voting ? V.ranking(st.live.voted || [], st.reqs, scoreOf) : [], places = V.revealPlaces(ranked);
+          const dr = dressing ? dressedRank() : [], best = dr[0]?.n ? dr[0].o : null;
+          if (!places.length && !best) { toast('No one has votes or scores yet.', 'bad'); return; }
+          const warn = [...(voting ? V.revealWarnings(ranked, V.voteState(st.live.vote, Date.now()).open) : []), ...(dressing ? V.dressedWarnings(dr, dressVs(st).open) : [])];
+          const what = [best && 'best dressed', places.length && `the top ${places.length}`].filter(Boolean).join(' and ');
+          if (!await ask(`Start the winner reveal? This locks in ${what} as they are now, closes any open voting and switches the projector to the big screen.${warn.length ? ` ${warn.join(' ')}` : ''}`, { ok: 'Start the reveal' })) return;
+          await lf.setDoc(revealRef(), { places, dressed: best?.uid || null, dressedName: best?.name || '', at: lf.serverTimestamp() });
+          await lf.setDoc(liveRef(), { reveal: { on: true, step: 0, shown: 0, music: null }, ...(voting ? { vote: { open: false } } : {}), ...(dressing ? { dressed: { open: false } } : {}), screen: Q.screenState(false) }, { merge: true });
         } else if (b.dataset.h === 'rnext' || b.dataset.h === 'rback') {
-          const rv = st.live.reveal || {}, r = V.revealMove(sc.places, rv.step, rv.shown, b.dataset.h === 'rnext' ? 1 : -1);
+          const rv = st.live.reveal || {}, r = V.revealMove(sc.lock, rv.step, rv.shown, b.dataset.h === 'rnext' ? 1 : -1);
           if (r) await lf.setDoc(liveRef(), { reveal: { ...r, music: null } }, { merge: true }); // the song plays again if 1st is revealed again
         } else if (b.dataset.h === 'rmusic') await lf.setDoc(liveRef(), { reveal: { music: st.live.reveal?.music === 'off' ? null : 'off' } }, { merge: true });
         else if (b.dataset.h === 'rend') { if (await ask('End the winner reveal? The big screen goes back to the night.', { ok: 'End it' })) await lf.setDoc(liveRef(), { reveal: { on: false } }, { merge: true }); }
@@ -764,11 +909,12 @@ export function night(c) {
           await batch.commit();
         }
         else if (b.dataset.h === 'clear') {
-          if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles), votes and judges\' scores are deleted, and requests close.', { ok: 'Clear it all' })) return;
+          if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles), votes, judges\' scores and best dressed photos are deleted, and requests close.', { ok: 'Clear it all' })) return;
           b.disabled = true;
           const docs = [...st.reqs.map((r) => ref(r.id)), ...st.lookups.map((l) => lookupRef(l.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
             ...sc.votes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'votes', `${v.rid}_${v.uid}`)), ...sc.scores.map((x) => lf.doc(live.ldb, 'clubEvents', eid, 'scores', `${x.rid}_${x.jid}`)),
-            ...(sc.places.length ? [revealRef()] : []), lf.doc(live.ldb, 'clubEventLive', eid)];
+            ...sc.outfits.map((o) => lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid)), ...sc.dvotes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', v.uid)),
+            ...(sc.lock.at ? [revealRef()] : []), lf.doc(live.ldb, 'clubEventLive', eid)];
           for (let i = 0; i < docs.length; i += 400) { const batch = lf.writeBatch(live.ldb); docs.slice(i, i + 400).forEach((d) => batch.delete(d)); await batch.commit(); }
         } else if (b.dataset.h === 'kfon' || b.dataset.h === 'kfoff') {
           kf.on = b.dataset.h === 'kfon';
@@ -870,7 +1016,11 @@ export function night(c) {
     let votes = [];
     const votesIn = (rid) => votes.filter((v) => v.rid === rid && last.here.some((h) => h.uid === v.uid)).length;
     // The winner reveal: the locked-in top 3 (organizers only), the slides, and the celebration song when 1st is out
-    let places = [], lastRev = null, wasOut = false, fade = 0;
+    let lock = {}, lastRev = null, wasOut = false, fade = 0;
+    // Best dressed: the shortlisted photos and the picks so far
+    const dressing = !!ev.prizes?.bestDressed;
+    let outfits = [], dvotes = [];
+    const shortlist = () => outfits.filter((o) => o.shortlisted);
     const cel = new Audio(CELEBRATION);
     cel.preload = 'auto';
     function fadeOut() {
@@ -884,7 +1034,7 @@ export function night(c) {
     }
     const play = () => { clearInterval(fade); fade = 0; cel.volume = 0.9; cel.play().catch(() => {}); };
     function music() {
-      const rv = last?.live.reveal, out = !!rv?.on && V.winnerOut(places, rv.step, rv.shown);
+      const rv = last?.live.reveal, out = !!rv?.on && V.winnerOut(lock, rv.step, rv.shown);
       if (out && !wasOut) { cel.currentTime = 0; if (rv.music !== 'off') play(); }
       else if (out && rv.music === 'off') fadeOut();
       else if (out && cel.paused && !cel.ended && cel.currentTime > 0) play(); // the host turned it back on
@@ -893,14 +1043,22 @@ export function night(c) {
     }
     stops.push(() => { clearInterval(fade); cel.pause(); });
     function revealSlide(rv) {
-      const steps = V.revealSteps(places), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, step = steps[i];
+      const steps = V.revealSteps(lock), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, step = steps[i];
       // Only what was just revealed animates in: redraws for other reasons (a photo loading) don't replay it
       const entering = !lastRev || lastRev[0] !== i, fresh = !entering && k > lastRev[1];
       lastRev = [i, k];
       if (step === 'soon' || step === 'thanks') {
         return `<div class="scr scr-rev rev-${step}${entering ? ' enter' : ''}"><div class="scr-center">${logo('scr-logo')}<h1 class="rev-big">${step === 'soon' ? 'Results coming shortly' : 'Thank you for coming!'}</h1></div></div>`;
       }
-      const n = Number(step[1]), r = last.reqs.find((x) => x.id === V.revealRid(places, step));
+      if (step === 'bd') { // best dressed: their outfit photo
+        const o = outfits.find((x) => x.uid === lock.dressed), last1 = !steps.includes('p1');
+        return `<div class="scr scr-rev rev-place rev-bd${last1 ? ' place-1' : ''}${entering ? ' enter' : ''}${last1 && fresh ? ' win-shake' : ''}">
+          <div class="rev-cup">${trophySvg(1)}<span class="rev-rank">BEST<br>DRESSED</span></div>
+          <div class="rev-winner${k ? (fresh ? ' pop' : '') : ' hidden'}">${last1 && k ? '<div class="win-rays" aria-hidden="true"></div>' : ''}
+            ${k ? `${o?.photo ? `<img class="rev-outfit" src="${esc(o.photo)}" alt="">` : ''}<span class="rev-name">${esc(lock.dressedName || o?.name || '')}</span>` : '<span class="rev-q">?</span>'}</div>
+          ${k && (last1 || fresh) ? `<i class="confetti-mark" data-level="${last1 ? 1 : 2}" hidden></i>` : ''}</div>`;
+      }
+      const n = Number(step[1]), r = last.reqs.find((x) => x.id === V.revealRid(lock, step));
       return `<div class="scr scr-rev rev-place place-${n}${entering ? ' enter' : ''}${n === 1 && fresh ? ' win-shake' : ''}">
         <div class="rev-cup">${trophySvg(n)}<span class="rev-rank">${V.PLACE[n].toUpperCase()}</span></div>
         <div class="rev-winner${k ? (fresh ? ' pop' : '') : ' hidden'}">${n === 1 && k ? '<div class="win-rays" aria-hidden="true"></div>' : ''}
@@ -918,10 +1076,14 @@ export function night(c) {
     let last = null, shown = '';
     function draw() {
       if (!location.hash.startsWith('#screen/') || !last) return;
-      const now = Date.now(), sc = voting ? V.withVote(Q.screenScene(last.reqs, last.live, slides), last.live, last.reqs, now) : Q.screenScene(last.reqs, last.live, slides);
-      const slide = sc.kind === 'preshow' ? Q.slideAt(slides, now) : '', n = sc.kind === 'vote' ? votesIn(sc.r.id) : 0;
+      const now = Date.now();
+      let sc = voting ? V.withVote(Q.screenScene(last.reqs, last.live, slides), last.live, last.reqs, now) : Q.screenScene(last.reqs, last.live, slides);
+      if (dressing) sc = V.withDressed(sc, last.live, shortlist(), now);
+      const short = sc.kind === 'dressed' ? shortlist() : [];
+      const slide = sc.kind === 'preshow' ? Q.slideAt(slides, now) : '', n = sc.kind === 'vote' ? votesIn(sc.r.id) : sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : 0;
       const rv = last.live.reveal;
-      const key = rv?.on ? JSON.stringify(['reveal', rv.step, rv.shown, places]) : JSON.stringify([sc.kind, slide, sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length, sc.r && [sc.r.id, sc.r.names], sc.left, n]);
+      const key = rv?.on ? JSON.stringify(['reveal', rv.step, rv.shown, lock.places, lock.dressed, !!outfits.find((o) => o.uid === lock.dressed)])
+        : JSON.stringify([sc.kind, slide, sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length, sc.r && [sc.r.id, sc.r.names], sc.left, n, short.map((o) => o.uid)]);
       music();
       if (key === shown) return;
       shown = key;
@@ -945,6 +1107,10 @@ export function night(c) {
             <ul><li>${ICON.note}<span>${esc(r.song)}</span></li></ul>
             <p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div>${qrBox('vote', 'Vote 1 to 10', 'Scan, or open the event page')}</div>
           ${nextHtml(sc.next)}</div>`;
+      } else if (sc.kind === 'dressed') {
+        html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">Vote for best dressed!</h1>
+          <div class="scr-body"><div class="scr-outfits n${Math.min(short.length, 12)}">${short.slice(0, 12).map((o) => `<figure><img src="${esc(o.photo)}" alt=""><figcaption>${esc(o.name)}</figcaption></figure>`).join('')}</div>
+            <div class="scr-dress-side">${qrBox('vote', 'Pick your favourite', 'Scan, or open the event page')}<p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div></div></div>`;
       } else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
       else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : '<p class="scr-lede">Request a song to get the night started!</p>'}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
       $('scrStage').innerHTML = html;
@@ -962,7 +1128,11 @@ export function night(c) {
     const w = await watch(eid, (st) => { last = st; draw(); });
     if (voting) {
       stops.push(w.lf.onSnapshot(w.lf.collection(w.ldb, 'clubEvents', eid, 'votes'), (q) => { votes = q.docs.map((d) => d.data()); draw(); }, (e) => console.warn(e)));
-      stops.push(w.lf.onSnapshot(w.lf.doc(w.ldb, 'clubEvents', eid, 'private', 'reveal'), (d) => { places = d.data()?.places || []; draw(); }, (e) => console.warn(e)));
+    }
+    if (voting || dressing) stops.push(w.lf.onSnapshot(w.lf.doc(w.ldb, 'clubEvents', eid, 'private', 'reveal'), (d) => { lock = d.data() || {}; draw(); }, (e) => console.warn(e)));
+    if (dressing) {
+      stops.push(w.lf.onSnapshot(w.lf.collection(w.ldb, 'clubEvents', eid, 'outfits'), (q) => { outfits = q.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => msOf(a.at) - msOf(b.at)); shown = ''; draw(); }, (e) => console.warn(e)));
+      stops.push(w.lf.onSnapshot(w.lf.collection(w.ldb, 'clubEvents', eid, 'dressedVotes'), (q) => { dvotes = q.docs.map((d) => ({ uid: d.id, ...d.data() })); draw(); }, (e) => console.warn(e)));
     }
     tick = setInterval(draw, 1000); // the pre-show slides and the vote's clock move on by the clock
   }
