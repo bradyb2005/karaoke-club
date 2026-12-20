@@ -1,4 +1,10 @@
-# SUO Karaoke Club
+<p align="center">
+  <picture>
+    <img src="img/kc-regular-outline.png" alt="SUO Karaoke Club Logo with Outline" width="300">
+  </picture>
+</p>
+
+# SUO Karaoke Club Website
 
 The Karaoke Club's website, hosted on GitHub Pages: https://karaokeclubsuo.ca
 
