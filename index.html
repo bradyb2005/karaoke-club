@@ -26,7 +26,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/club.css?v=10">
+<link rel="stylesheet" href="/assets/club.css?v=11">
+<script src="/assets/theme.js?v=1"></script>
 <script>document.documentElement.classList.add('js');</script>
 <style>
   /* Colours from the club's Canva designs (roll-up banner, hiring posts) */
@@ -160,7 +161,7 @@
   #events { padding: 24px 0 88px; }
   .upcoming {
     display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding: 26px; border-radius: 20px;
-    background: linear-gradient(180deg, #3356d2, #2d4dc6); border: 1px solid rgba(255, 255, 255, .12); box-shadow: var(--shadow); color: inherit; text-decoration: none;
+    background: var(--card-bg); border: 1px solid rgba(255, 255, 255, .12); box-shadow: var(--shadow); color: inherit; text-decoration: none;
     transition: transform .15s, border-color .15s, box-shadow .15s;
   }
   .upcoming:hover { transform: translateY(-3px); border-color: rgba(255, 196, 149, .6); box-shadow: var(--shadow-up); }
@@ -230,7 +231,7 @@
     </div>
   </nav>
 </header>
-<script type="module" src="/assets/header.js?v=7"></script>
+<script type="module" src="/assets/header.js?v=8"></script>
 <div class="glow"></div>
 <div class="glow two"></div>
 <div class="doodles" aria-hidden="true"></div>

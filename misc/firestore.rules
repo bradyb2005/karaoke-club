@@ -148,6 +148,17 @@ service cloud.firestore {
     // tells the new owner the code in person; signed in on their own account, they type it on their profile, which in
     // one write marks the transfer used (code, acceptedAt) and makes them the owner (site/admins owner, voice/hosts owner).
     // A code works once, only for that person, only before it expires, and only while the person who made it is owner.
+    // site/theme { colours, fonts, bg, updatedAt, updatedBy }: the club site's look (assets/theme-logic.js), set by
+    // organizers at /events/#look. Everyone reads it (every club page puts it on); deleting it is the club's own look.
+    match /site/theme {
+      allow read: if true;
+      allow delete: if isClubOrganizer();
+      allow create, update: if isClubOrganizer()
+        && request.resource.data.keys().hasOnly(['colours', 'fonts', 'bg', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('colours', {}) is map && request.resource.data.get('colours', {}).size() <= 20
+        && request.resource.data.get('fonts', {}) is map && request.resource.data.get('fonts', {}).size() <= 2
+        && request.resource.data.get('bg', {}) is map;
+    }
     function transferPath() { return /databases/$(database)/documents/site/ownerTransfer; }
     function transferKeyPath() { return /databases/$(database)/documents/site/ownerTransferKey; }
     function freshSignIn() { // signed in with Google in the last 5 minutes (not just an old session that's still open)

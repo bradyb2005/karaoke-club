@@ -2,12 +2,15 @@
 // Events / Instagram, and Sign in or your photo with its menu (My Profile, All members for organizers, Sign Out).
 // On phones the links fold into the ☰ button to the right of your photo. The markup is the same on every page
 // (tests/pages.test.js checks it); this script only fills in the sign-in part and opens and closes the menus.
+// It also puts on the club site's look (assets/site-theme.js), if organizers changed it.
 import { fb, fbAuth } from './fb.js?v=2';
 import { clubRoles } from './roles.js?v=1';
 import { bigPhoto } from '../events/events-logic.js?v=9';
 import { initials } from './team-logic.js?v=1';
 import { toast } from './ui.js?v=1';
+import { refreshTheme } from './site-theme.js?v=1';
 
+refreshTheme(); // the club site's look (site/theme), if organizers changed it
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const meSlot = $('meSlot'), links = $('navLinks'), burger = $('navBurger');

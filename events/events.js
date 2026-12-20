@@ -4,6 +4,7 @@
 //   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
 //   /events/#checkin/ID, ?join=CODE   check-in desk, a new guest's sign-up; /profile/ (this script too) your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
+//   /events/#look         the club site's colours, fonts and background (organizers; site-look.js)
 //   /events/#host/ID, #screen/ID  running the night (queue, KaraFun, voting) and the big screen on the KaraFun Mac (night.js)
 // Best performance voting: the form's voting time and judges (club execs on Our Team with an email), vote-logic.js.
 // Feedback after the night: the form's Feedback form panel edits the questions (feedback-logic.js); guests answer on the
@@ -21,6 +22,7 @@ import * as S from './screen-logic.js?v=1';
 import { feedbackCard } from './feedback.js?v=1';
 import { questionProblems } from '../the-voice/feedback-logic.js?v=3';
 import { editorHtml, editInput, editClick, questionHtml } from '../the-voice/feedback-ui.js?v=1';
+import { siteLook } from './site-look.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +30,7 @@ const main = $('app'), dlg = $('fontDialog');
 const params = new URLSearchParams(location.search);
 if (params.has('me')) location.replace('/profile/'); // the profile's old address
 const publicId = params.get('e'), joinCode = params.get('join'), meView = document.body.dataset.view === 'me';
-let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
+let acc = null, nt = null, look = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue; site-look.js
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, isOwnerNow = false, admins = null, authKnown = false;
 let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false, hadFeedback = false, hadScreen = false;
@@ -78,6 +80,7 @@ async function init() {
   acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
   nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer, theme, loadQr, qrSvg });
+  look = siteLook({ fs, db, app, SDK, main, esc, user: () => user, ask, toast });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
     ({ owner: isOwnerNow, admin: isAdmin, admins } = await clubRoles(u)); // only the owner and the admins can read site/admins
@@ -92,6 +95,7 @@ async function route() {
   if (!authKnown) return;
   document.body.classList.remove('desk-mode', 'screen-mode'); // the check-in desk and the big screen set them again
   nt.stop(); // the queue's live updates
+  if (location.hash !== '#look') look.revert(); // left the site look editor: the saved look again
   if (publicId) return showPublic(publicId);
   if (joinCode) return acc.showJoin(joinCode);
   if (meView) return acc.showProfile();
@@ -112,6 +116,7 @@ async function route() {
   if (h.startsWith('#host/')) { draft = null; draftId = null; return nt.showHost(decodeURIComponent(h.slice(6))); }
   if (h.startsWith('#screen/')) { draft = null; draftId = null; return nt.showScreen(decodeURIComponent(h.slice(8))); }
   if (h === '#members') { draft = null; draftId = null; return acc.showMembers(); }
+  if (h === '#look') { draft = null; draftId = null; return look.show(); }
   if (h.startsWith('#member/')) { draft = null; draftId = null; return acc.showMember(decodeURIComponent(h.slice(8))); }
   if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
   dirty = false; draft = null; draftId = null;
@@ -144,7 +149,7 @@ async function showList(msg) {
   try { await loadEvents(); } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the events: ${esc(e.code || e.message)}</p>`; return; }
   const { upcoming, past } = L.splitEvents(events);
   main.innerHTML = `<div class="head-row"><div><h1>Event player</h1><p class="muted" style="margin:0">Create an event here and publish it to list it under Upcoming events on the club's site.</p></div>
-      <div class="row"><a class="btn" href="#members">All members</a><a class="btn primary" href="#new">＋ Create event</a></div></div>
+      <div class="row"><a class="btn" href="#members">All members</a><a class="btn" href="#look">Site look</a><a class="btn primary" href="#new">＋ Create event</a></div></div>
     ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
     <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
     ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}

@@ -10,6 +10,8 @@
   --blue: #2747bf; --blue-card: #2f50c9; --blue-deep: #1d2f86; --line: rgba(255, 255, 255, .16);
   --orange: #fe5614; --orange-2: #ff6309; --peach: #ffc495; --launch: #ffc696; --cream: #fff1e4;
   --maroon: #640b11; --pink: #ffeced; --text: #ffffff; --muted: #dfe5ff; --bad: #ffb4a8; --good: #9ff0c4;
+  /* cards, text boxes and the page: organizers can change the look on the site (/events/#look, assets/theme-logic.js) */
+  --card-bg: linear-gradient(180deg, #3356d2, #2d4dc6); --field: rgba(16, 28, 100, .55); --field-focus: rgba(16, 28, 100, .75);
   --font: Poppins, ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   /* depth: a soft blue-black shadow under raised things, and a faint light edge along their top */
   --shadow: 0 1px 0 rgba(255, 255, 255, .10) inset, 0 10px 30px rgba(10, 20, 80, .30);
@@ -20,7 +22,7 @@
 * { box-sizing: border-box; }
 html, body { overscroll-behavior-y: none; }
 body {
-  margin: 0; background: var(--blue); color: var(--text); overflow-x: hidden;
+  margin: 0; background: var(--page-bg, var(--blue)); color: var(--text); overflow-x: hidden;
   min-height: 100vh; min-height: 100dvh;
   font: 16px/1.6 var(--font);
   padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
@@ -37,7 +39,7 @@ a { color: var(--peach); }
 b, strong { font-weight: 700; }
 
 /* Headings: white and heavy, no shadow (as on the posts); peach is for labels and small headings */
-h1, h2, h3 { font-family: var(--font); color: var(--text); }
+h1, h2, h3 { font-family: var(--font-head, var(--font)); color: var(--text); }
 h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; letter-spacing: -.02em; font-weight: 800; margin: 10px 0 14px; text-shadow: none; }
 h2 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; letter-spacing: -.01em; font-weight: 800; margin: 0 0 14px; }
 h3 { font-size: 18px; line-height: 1.3; font-weight: 700; margin: 0; }
@@ -132,17 +134,17 @@ h3 { font-size: 18px; line-height: 1.3; font-weight: 700; margin: 0; }
 
 /* Cards and panels: a touch lighter than the page, with a soft shadow under them */
 .card, .panel {
-  background: linear-gradient(180deg, #3356d2, #2d4dc6); border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px;
+  background: var(--card-bg); border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px;
   box-shadow: var(--shadow);
 }
 
 /* Text boxes (in :where(), so a page's own rule for a box always wins) */
 :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), textarea, select) {
-  font: inherit; font-size: 15px; color: var(--text); background: rgba(16, 28, 100, .55); border: 1px solid rgba(255, 255, 255, .18);
+  font: inherit; font-size: 15px; color: var(--text); background: var(--field); border: 1px solid rgba(255, 255, 255, .18);
   border-radius: 10px; padding: 10px 12px; width: 100%; transition: border-color .15s, background .15s;
 }
 :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), textarea, select):focus {
-  outline: 2px solid var(--peach); outline-offset: 0; border-color: transparent; background: rgba(16, 28, 100, .75); }
+  outline: 2px solid var(--peach); outline-offset: 0; border-color: transparent; background: var(--field-focus); }
 ::placeholder { color: rgba(223, 229, 255, .6); }
 input[type=checkbox], input[type=radio] { accent-color: var(--orange); }
 /* Phones zoom the page in when you tap a box with text under 16px, so on touch screens boxes are 16px */
