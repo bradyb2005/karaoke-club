@@ -4,7 +4,7 @@
 // (tests/pages.test.js checks it); this script only fills in the sign-in part and opens and closes the menus.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
-import { bigPhoto } from '../events/events-logic.js?v=8';
+import { bigPhoto } from '../events/events-logic.js?v=9';
 import { initials } from './team-logic.js?v=1';
 import { toast } from './ui.js?v=1';
 

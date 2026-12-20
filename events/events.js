@@ -7,9 +7,9 @@
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
 import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
-import * as L from './events-logic.js?v=8';
-import { accounts } from './accounts.js?v=13';
-import { night } from './night.js?v=8';
+import * as L from './events-logic.js?v=9';
+import { accounts } from './accounts.js?v=14';
+import { night } from './night.js?v=9';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -227,7 +227,7 @@ function drawEditor() {
     <section class="panel"><h2>Look</h2>
       <p class="hint">Upload the logo first: the colours fill in from it, and you can change any of them after.</p>
       <div class="logo-box">
-        <div class="logo" id="logoBox" style="${d.logo ? `background-image:url('${d.logo}')` : ''}">${d.logo ? '' : 'No logo yet'}</div>
+        <div class="logo" id="logoBox" style="${d.logo ? `background-image:url('${esc(d.logo)}')` : ''}">${d.logo ? '' : 'No logo yet'}</div>
         <div class="row"><button type="button" class="btn" data-e="logo">${d.logo ? 'Change logo' : 'Upload logo'}</button>
           ${d.logo ? '<button type="button" class="btn" data-e="fromlogo">Colours from logo again</button><button type="button" class="linkish" data-e="nologo">Remove logo</button>' : ''}</div>
       </div>
@@ -274,11 +274,11 @@ function drawPreview() {
   box.style.background = p.background;
   box.style.color = p.text;
   box.style.fontFamily = fontStack(d.fontBody) || 'inherit';
-  box.innerHTML = `${d.logo ? `<img src="${d.logo}" alt="">` : '<img src="../img/logo-mic.png" alt="">'}
-    <div><span class="p-tag" style="background:${p.accent};color:${L.textOn(p.accent)}">${esc(L.eventWhen(d) || 'Date · Doors · Show')}</span>
-      <div class="p-name" style="font-family:${esc(fontStack(d.fontHeading) || 'inherit')};color:${p.secondary};text-shadow:2px 2px 0 ${p.primary};font-weight:900">${esc(d.name || 'Event name')}</div>
+  box.innerHTML = `${d.logo ? `<img src="${esc(d.logo)}" alt="">` : '<img src="../img/logo-mic.png" alt="">'}
+    <div><span class="p-tag" style="background:${esc(p.accent)};color:${esc(L.textOn(p.accent))}">${esc(L.eventWhen(d) || 'Date · Doors · Show')}</span>
+      <div class="p-name" style="font-family:${esc(fontStack(d.fontHeading) || 'inherit')};color:${esc(p.secondary)};text-shadow:2px 2px 0 ${esc(p.primary)};font-weight:900">${esc(d.name || 'Event name')}</div>
       <div>${esc(d.short || 'The short description goes here.')}</div>
-      <span class="p-btn" style="background:${p.primary};color:${L.textOn(p.primary)}">Get tickets</span></div>`;
+      <span class="p-btn" style="background:${esc(p.primary)};color:${esc(L.textOn(p.primary))}">Get tickets</span></div>`;
 }
 const say = (t, bad) => { const m = $('saveMsg'); if (m) { m.textContent = t; m.className = `msg ${bad ? 'bad' : 'muted'}`; } };
 

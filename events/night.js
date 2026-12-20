@@ -4,7 +4,7 @@
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins.
 import * as Q from './queue-logic.js?v=1';
-import * as L from './events-logic.js?v=8';
+import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
@@ -208,7 +208,7 @@ export function night(c) {
     async function addFakes(n) {
       const lf = live.lf, batch = lf.writeBatch(live.ldb);
       for (let i = 0; i < n; i++) {
-        const uid = `test-${Math.random().toString(36).slice(2, 10)}`;
+        const uid = `test-${crypto.randomUUID().slice(0, 8)}`;
         batch.set(lf.doc(live.ldb, 'clubEvents', eid, 'checkins', uid), {
           first: FIRST[Math.floor(Math.random() * FIRST.length)], last: LAST[Math.floor(Math.random() * LAST.length)], at: lf.serverTimestamp(), by: 'test', test: true });
       }

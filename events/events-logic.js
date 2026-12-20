@@ -250,7 +250,11 @@ export function findMembers(list, typed, max = 12) {
 export const TOKEN_MINUTES = 15;
 export function newToken(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  return [...rand(22)].map((b) => abc[b % abc.length]).join('');
+  // Keep only bytes below the largest multiple of abc.length, so every letter is equally likely
+  const cap = 256 - (256 % abc.length);
+  let out = '';
+  while (out.length < 22) for (const b of rand(22)) if (b < cap && out.length < 22) out += abc[b % abc.length];
+  return out;
 }
 export const joinUrl = (token, origin = 'https://karaokeclubsuo.ca') => `${origin}/events/?join=${encodeURIComponent(token)}`;
 // Why a code can't be used, or '' when it can
