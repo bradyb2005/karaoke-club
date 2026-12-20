@@ -205,3 +205,9 @@ export function kfCheck(want, kfq) {
   const rows = kfq?.rows || [], m = kfMatch(want, rows), t = kfTarget(want, rows, !!kfq?.playing);
   return { inOrder: t.every((k, i) => k === i), missing: want.filter((w, i) => m[i] == null), extra: rows.filter((r, k) => !m.includes(k)) };
 }
+
+// ---- Songs taken off the site's queue come out of KaraFun's too. The host page remembers the songs in KaraFun
+// (not sung yet) and, when one is gone from the requests (removed, taken back, cleared), asks the helper to remove it.
+export const kfTracked = (reqs) => new Map(reqs.filter((r) => r.kf && r.status !== 'sung')
+  .map((r) => [r.id, { id: r.id, title: r.kfTitle || r.song, singer: kfSinger(r) }]));
+export const kfGone = (before, reqs) => [...before.values()].filter((x) => !reqs.some((r) => r.id === x.id));

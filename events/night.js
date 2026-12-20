@@ -6,7 +6,7 @@
 //   KaraFun, song lengths, and community lookups for guests' songs that aren't in KaraFun's main list.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
 //   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}.
-import * as Q from './queue-logic.js?v=3';
+import * as Q from './queue-logic.js?v=4';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
@@ -297,7 +297,7 @@ export function night(c) {
 
     // ---- KaraFun on this computer (events/tools/karafun-helper.py). Only after a host connects it on this computer
     // (remembered), so tablets at the door never ask for local network access.
-    const kf = { on: localStorage.getItem('kfHelper') === '1', ok: null, seq: 0, st: null, sent: new Set(), err: '', shown: '' };
+    const kf = { on: localStorage.getItem('kfHelper') === '1', ok: null, seq: 0, st: null, sent: new Set(), err: '', shown: '', toRemove: [] };
     const helperCmd = () => `cd ~/Downloads && curl -fsSLO ${location.origin}/the-voice/tools/now-playing.py && curl -fsSLO ${location.origin}/events/tools/karafun-helper.py && python3 karafun-helper.py`;
     async function helperPost(path, songs) {
       const r = await fetch(HELPER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songs }) });
@@ -317,6 +317,7 @@ export function night(c) {
         for (const res of st.results) await applyResult(res);
         kf.seq = Math.max(kf.seq, st.seq);
         await sendLookups();
+        await sendRemovals();
         await autoSync();
       } catch { kf.ok = false; kf.st = null; }
       const shown = JSON.stringify([kf.ok, kf.st && [kf.st.running, kf.st.busy, kf.st.todo.length, kf.st.fake, kf.st.kfq], kf.err, kf.syncErr]);
@@ -329,7 +330,7 @@ export function night(c) {
     async function applyResult(res) {
       const lf = live.lf, info = Q.songInfo(res), warn = (e) => console.warn(e);
       if (info) await lf.setDoc(lf.doc(live.ldb, 'karafunSongs', res.id), { ...info, at: lf.serverTimestamp() }, { merge: true }).catch(warn);
-      if (res.kind === 'sync') { kf.syncErr = res.ok ? '' : String(res.error || ''); return; }
+      if (res.kind === 'sync' || res.kind === 'remove') { kf.syncErr = res.ok ? '' : String(res.error || ''); return; }
       if (res.kind === 'queue') {
         if (!last.reqs.some((r) => r.id === res.id)) return;
         await lf.updateDoc(ref(res.id), res.ok ? { kf: lf.serverTimestamp(), kfErr: lf.deleteField(), kfTitle: String(res.title || res.song).slice(0, 200), ...(info?.secs ? { secs: info.secs } : {}) }
@@ -359,6 +360,17 @@ export function night(c) {
       if (!q?.rows || syncing() || sig === kf.syncSig) return;
       kf.syncSig = sig;
       if (!Q.kfCheck(want, q).inOrder) await helperPost('/sync', want);
+    }
+    // Songs that were in KaraFun and are gone from the queue here: take them out of KaraFun too (sent once connected)
+    let tracked = null;
+    function trackGone(st) {
+      if (tracked) Q.kfGone(tracked, st.reqs).forEach((x) => { if (!kf.toRemove.some((y) => y.id === x.id)) kf.toRemove.push(x); });
+      tracked = Q.kfTracked(st.reqs);
+      if (kf.toRemove.length && kf.ok) sendRemovals().catch((e) => console.warn(e));
+    }
+    async function sendRemovals() {
+      const list = kf.toRemove.splice(0);
+      if (list.length) await helperPost('/remove', list);
     }
     async function toKaraFun(only) {
       const list = Q.toKaraFun(Q.queueOrder(last.reqs), nowReq(last.reqs), kfBusy()).filter((x) => !only || x.id === only);
@@ -421,12 +433,12 @@ export function night(c) {
           : '⚠ KaraFun\'s queue is in a different order.'}${!c.inOrder && !busy ? ' <button class="btn sm" data-h="kfsync">Fix KaraFun\'s order</button>' : ''}</p>
         ${kf.syncErr ? `<p class="bad">${esc(kf.syncErr)}</p>` : ''}
         ${c.missing.length ? `<p class="bad">Not in KaraFun's queue any more: ${c.missing.map((w) => `${esc(w.title)} <button class="linkish" data-h="kfre" data-id="${esc(w.id)}">Add again</button>`).join(', ')}</p>` : ''}
-        ${extra.length ? `<p class="hint">Also in KaraFun's queue, but not in tonight's queue${n ? ' (they stay after tonight\'s songs)' : ''}: ${extra.map((x) => esc(x.title)).join(', ')}</p>` : ''}`;
+        ${extra.length ? `<p class="hint">Also in KaraFun's queue, but not in tonight's queue${n ? ' (they stay after tonight\'s songs)' : ''}: ${extra.map((x) => `${esc(x.title)}${x.singer ? ` (${esc(x.singer)})` : ''} <button class="linkish" data-h="kfrm" data-t="${esc(x.title)}" data-s="${esc(x.singer || '')}">Remove</button>`).join(', ')}</p>` : ''}`;
     }
     const kfMark = (r) => `${r.secs > 0 ? ` · ${Q.fmtLen(r.secs)}` : ''}${r.kf ? ' <small class="q-tag kf-in">✓ in KaraFun</small>' : r.kfErr ? ` <small class="bad">KaraFun: ${esc(r.kfErr)}</small>` : ''}`;
     const kfOne = (r) => (kf.ok && !r.kf ? `<button class="linkish" data-h="kf1" data-id="${esc(r.id)}">→ KaraFun</button>` : '');
 
-    live = await watch(eid, (st) => { last = st; draw(); fillLens(st); });
+    live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); });
     tick = setInterval(() => last && draw(), 30000);
     pollHelper();
 
@@ -525,6 +537,7 @@ export function night(c) {
           navigator.clipboard.writeText(helperCmd()).then(() => toast('Copied. Paste it in Terminal and press Return.'), () => toast('Couldn\'t copy: select the command and copy it.', 'bad'));
         } else if (b.dataset.h === 'kfall') { b.disabled = true; await toKaraFun(); }
         else if (b.dataset.h === 'kf1') { b.disabled = true; await toKaraFun(id); }
+        else if (b.dataset.h === 'kfrm') { b.disabled = true; await helperPost('/remove', [{ id: `kf:${b.dataset.t}:${b.dataset.s}`, title: b.dataset.t, singer: b.dataset.s }]); pollHelper(); }
         else if (b.dataset.h === 'kfsync') { b.disabled = true; kf.syncErr = ''; kf.syncSig = JSON.stringify(kfWant().map((w) => w.id)); await helperPost('/sync', kfWant()); pollHelper(); }
         else if (b.dataset.h === 'kfre') {
           const r = last.reqs.find((x) => x.id === id);

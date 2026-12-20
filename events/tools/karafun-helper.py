@@ -12,6 +12,7 @@ What it does, for the host page open in a browser on this Mac (http://127.0.0.1:
   - "Add all to KaraFun": queues the night's songs in KaraFun in queue order, with the singers' names
   - reads each song's length from KaraFun's search results (the page saves it for every event's queue times)
   - looks up songs guests asked for that aren't in KaraFun's main list among KaraFun's community versions
+  - takes songs out of KaraFun's queue when they're removed on the site
   - keeps KaraFun's queue in the site's order (by typing each song's new number in KaraFun's # column; while a song
     plays, KaraFun's #1 is left alone)
 Stop it with Ctrl+C.
@@ -26,6 +27,7 @@ Try it from Terminal:
     python3 karafun-helper.py --queue "Bohemian Rhapsody" "Queen" "Sam T."
     python3 karafun-helper.py --queue-list                (KaraFun's queue as the helper reads it)
     python3 karafun-helper.py --move "Mamma Mia" 1        (move a song in KaraFun's queue: 1 = the top)
+    python3 karafun-helper.py --remove "Mamma Mia"        (take a song out of KaraFun's queue)
     python3 karafun-helper.py --dump      (everything it sees in KaraFun, for fixing problems)
 Testing without a Mac or KaraFun: python3 karafun-helper.py --fake
 """
@@ -134,7 +136,7 @@ def queue_rows(nodes):
     rows, cur = [], None
     for n in nodes[t0 + 1:end]:
         if n['role'] == 'AXRow':
-            cur = {'x': n['x'], 'y': n['y'], 'w': n['w'], 'h': n['h'], 'texts': []}
+            cur = {'x': n['x'], 'y': n['y'], 'w': n['w'], 'h': n['h'], 'texts': [], 'el': n['el'], 'table': table['el']}
             rows.append(cur)
         elif cur is not None and n['role'] in ('AXStaticText', 'AXTextField'):
             cur['texts'].append(n)
@@ -232,6 +234,62 @@ def sync_queue(want):
         ok = [ident(r) for r in read_queue(ax)] == goal
         return {'ok': ok, 'moved': moved, **({'msg': f'Moved {moved} song{"s" if moved != 1 else ""} in KaraFun.'} if ok else
                                              {'error': "KaraFun didn't take every move. Check its queue."})}
+    finally:
+        ax.close()
+
+
+KEY_DELETE = 51
+
+
+def remove_from_queue(title, singer='', ways=('menu', 'key'), back=None):
+    """Take a song out of KaraFun's queue. First in the background: select its row and use Edit > Delete (only once
+    the queue table really has the focus and the row is selected, so nothing else gets deleted); else with KaraFun in
+    front: click the row's title and press Delete. Checks the queue got one shorter. Never the song playing now.
+    Returns (how, message); back() puts the show's browser back in front afterwards."""
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        rows = read_queue(ax)
+        i = find_row(rows, title, singer)
+        if i is None:
+            return 'gone', f'"{title}" isn\'t in KaraFun\'s queue.'
+        if i == 0 and NP.kf_playing():
+            return '', f'"{title}" is playing in KaraFun right now, so I left it.'
+        n = len(rows)
+        gone = lambda: len(read_queue(ax)) == n - 1
+        tried = []
+        if 'menu' in ways:
+            r = rows[i]
+            ax.AS.AXUIElementSetAttributeValue(r['table'], ax.s('AXFocused'), ax.true)
+            ax.AS.AXUIElementSetAttributeValue(r['el'], ax.s('AXSelected'), ax.true)
+            time.sleep(0.2)
+            item = {NP.text_of(m): m for m in ax.menu_items('Edit')}.get('Delete')
+            if ax.get(r['el'], 'AXSelected') is True and ax.get(r['table'], 'AXFocused') is True and item and item['enabled'] is not False:
+                ax.press(item['el'])
+                time.sleep(0.6)
+                if gone():
+                    return 'menu', f'Took "{title}" out of KaraFun\'s queue.'
+                tried.append('Edit > Delete')
+            else:
+                tried.append("selecting it in the background (KaraFun didn't let me)")
+        if 'key' in ways:
+            rows = read_queue(ax)
+            i = find_row(rows, title, singer)
+            if i is None:
+                return 'gone', f'"{title}" isn\'t in KaraFun\'s queue.'
+            r = rows[i]
+            NP.kf_in_front()
+            try:
+                ax.click(r['x'] + r['w'] * 0.45, r['y'] + r['h'] / 2)  # the title column, away from the # and singer boxes
+                time.sleep(0.3)
+                ax.key(KEY_DELETE)
+                time.sleep(0.6)
+                if gone():
+                    return 'key', f'Took "{title}" out of KaraFun\'s queue.'
+                tried.append('clicking it and pressing Delete')
+            finally:
+                if back:
+                    back()
+        return '', f'Couldn\'t take "{title}" out of KaraFun\'s queue ({" and ".join(tried)} didn\'t work). Remove it in KaraFun.'
     finally:
         ax.close()
 
@@ -345,6 +403,23 @@ class Jobs:
         self.kf = NP.KaraFun()
         self.kfq, self.kfq_at = None, 0  # KaraFun's queue as last read: {rows, playing} or {error}
 
+    def add_remove(self, items):
+        """Songs to take out of KaraFun's queue: [{id, title, singer}]."""
+        n = 0
+        with self.cv:
+            have = {j['id'] for j in self.todo if j['kind'] == 'remove'}
+            for it in items[:200]:
+                if not isinstance(it, dict) or not str(it.get('title') or '').strip():
+                    continue
+                j = {'kind': 'remove', 'id': str(it.get('id') or it['title'])[:200], 'song': str(it['title'])[:200], 'artist': '',
+                     'singer': str(it.get('singer') or '')[:60]}
+                if j['id'] not in have:
+                    have.add(j['id'])
+                    self.todo.append(j)
+                    n += 1
+            self.cv.notify()
+        return n
+
     def add_sync(self, want):
         """Put KaraFun in this order: replaces a sync that hasn't started yet (only the newest order matters)."""
         want = [{'title': str(w.get('title') or '')[:200], 'singer': str(w.get('singer') or '')[:60]} for w in want[:200] if isinstance(w, dict)]
@@ -418,6 +493,12 @@ class Jobs:
     def run(self, j):
         if j['kind'] == 'lookup':
             return self.lookup(j)
+        if j['kind'] == 'remove':
+            if not NP.kf_running():
+                return {'ok': False, 'error': "KaraFun isn't open on this Mac."}
+            was_front = NP.front_app() == NP.KF_BUNDLE
+            how, msg = remove_from_queue(j['song'], j['singer'], back=None if was_front else self.kf.back)
+            return {'ok': bool(how), 'how': how, **({'msg': msg} if how else {'error': msg})}
         if j['kind'] == 'sync':
             if not NP.kf_running():
                 return {'ok': False, 'error': "KaraFun isn't open on this Mac."}
@@ -466,6 +547,11 @@ class FakeJobs(Jobs):
 
     def run(self, j):
         time.sleep(0.8)
+        if j['kind'] == 'remove':
+            k = find_row(self.fq, j['song'], j['singer'])
+            if k is not None:
+                self.fq.pop(k)
+            return {'ok': True, 'how': 'menu' if k is not None else 'gone', 'msg': '(fake) Taken out of KaraFun\'s queue.'}
         if j['kind'] == 'sync':
             t = target_order(j['want'], self.fq, False)
             moved = sum(1 for i, k in enumerate(t) if i != k)
@@ -523,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin()[0]:
             return self.reply(403)
         path = urlparse(self.path).path
-        if path not in ('/queue', '/lookup', '/sync'):
+        if path not in ('/queue', '/lookup', '/sync', '/remove'):
             return self.reply(404)
         try:
             body = json.loads(self.rfile.read(min(200000, int(self.headers.get('Content-Length') or 0))) or b'{}')
@@ -532,15 +618,19 @@ class Handler(BaseHTTPRequestHandler):
         songs = body.get('songs') if isinstance(body, dict) else None
         if not isinstance(songs, list):
             return self.reply(400, {'ok': False})
-        self.reply(202, {'ok': True, 'added': jobs.add_sync(songs) if path == '/sync' else jobs.add(path[1:], songs)})
+        self.reply(202, {'ok': True, 'added': jobs.add_sync(songs) if path == '/sync' else jobs.add_remove(songs) if path == '/remove' else jobs.add(path[1:], songs)})
 
     def log_message(self, *args):
         pass
 
 
 def main():
-    if '--queue-list' in sys.argv or '--move' in sys.argv:
+    if '--queue-list' in sys.argv or '--move' in sys.argv or '--remove' in sys.argv:
         try:
+            if '--remove' in sys.argv:
+                rest = sys.argv[sys.argv.index('--remove') + 1:]
+                how, msg = remove_from_queue(rest[0], rest[1] if len(rest) > 1 else '')
+                print(msg + (f' (by {"Edit > Delete in the background" if how == "menu" else "clicking it and pressing Delete"})' if how in ('menu', 'key') else ''))
             if '--move' in sys.argv:
                 rest = sys.argv[sys.argv.index('--move') + 1:]
                 print(move_in_queue(rest[0], rest[1], rest[2] if len(rest) > 2 else '')[1])

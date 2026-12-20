@@ -88,6 +88,14 @@ test('KaraFun order: the site wins; KaraFun\'s #1 stays while a song plays; song
   assert.deepEqual(Q.kfMatch(dup, [row('Hello', 'Quinn'), row('Hello', 'Pat')]), [1, 0]);
 });
 
+test('songs removed here (taken back, removed, cleared) come out of KaraFun; sung ones and ones never in KaraFun don\'t', () => {
+  const before = Q.kfTracked([r('a', { kf: 1, names: ['Al'] }), r('b', { kf: 1, kfTitle: 'B (Remastered)', names: ['Bo'] }), r('c'), r('d', { kf: 1, status: 'sung' })]);
+  assert.deepEqual([...before.keys()], ['a', 'b']);
+  assert.deepEqual(Q.kfGone(before, [r('a', { kf: 1 }), r('d', { kf: 1, status: 'sung' })]), [{ id: 'b', title: 'B (Remastered)', singer: 'Bo' }]);
+  assert.deepEqual(Q.kfGone(before, [r('a'), r('b')]), []);
+  assert.deepEqual(Q.kfGone(new Map(), []), []);
+});
+
 test('KaraFun helper (Python): lengths go to the right row, lookups need the artist too, fake jobs report results', (t) => {
   const py = `
 import importlib.util, json, sys, time, threading
@@ -111,7 +119,7 @@ pick = m.NP.kf_pick(c, 'Shake It Off', 'Taylor Swift')
 other = m.lookup_pick(c, 'Shake It Off', 'Someone Else')
 none = m.lookup_pick([c[4], c[5]], 'Shake It Off', 'Taylor Swift')
 # KaraFun's queue panel, as --dump showed it (the # and singer are text fields)
-N = lambda role, v='', x=0, y=0, w=10, h=10: {'role': role, 'subrole': '', 'value': v, 'title': '', 'desc': '', 'x': x, 'y': y, 'w': w, 'h': h}
+N = lambda role, v='', x=0, y=0, w=10, h=10: {'role': role, 'subrole': '', 'value': v, 'title': '', 'desc': '', 'x': x, 'y': y, 'w': w, 'h': h, 'el': None}
 nodes = [N('AXTable'), N('AXRow'), N('AXStaticText', 'Mamma Mia'), N('AXPopUpButton', 'Queue'), N('AXStaticText', '3 songs — 13min'), N('AXTable', '', 980, 627)]
 for k, (t, a, sg) in enumerate([('Shake It Off', 'sung by Test', 'Test'), ('Bohemian Rhapsody', 'Queen', 'Test 2'), ('Mamma Mia', 'Mamma Mia! (film) (Meryl Streep)', 'Hello')]):
   y = 633 + 40 * k
@@ -131,8 +139,10 @@ for _ in range(60):
   time.sleep(0.1)
 st = j.status(0)
 j.add_sync([{'title': 'Nope Song'}]); j.add_sync([{'title': 'Creep', 'singer': 'Sam'}])
-for _ in range(60):
-  if j.status(0)['seq'] >= 3: break
+j.add('queue', [{'id': 'h', 'song': 'Hello', 'artist': 'Adele', 'singer': 'Jo'}])
+j.add_remove([{'id': 'h', 'title': 'Hello', 'singer': 'Jo'}, {'id': 'h', 'title': 'Hello'}, {'title': ''}])
+for _ in range(80):
+  if j.status(0)['seq'] >= 5: break
   time.sleep(0.1)
 syncs = [x for x in j.status(0)['results'] if x['kind'] == 'sync']
 print(json.dumps({'targets': targets, 'syncs': len(syncs), 'fq': j.status(0)['kfq'], 'queue': [[r['pos'], r['title'], r['artist'], r['singer'], r['y']] for r in q], 'row': [m.find_row(q, 'mamma mia'), m.find_row(q, 'Bohemian Rhapsody', 'test 2'), m.find_row(q, 'Bohemian Rhapsody', 'Hello')], 'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
@@ -157,6 +167,7 @@ print(json.dumps({'targets': targets, 'syncs': len(syncs), 'fq': j.status(0)['kf
   assert.deepEqual(res.results.slice(0, 2), [['queue', 'a', true, null], ['lookup', 'b', null, false]]);
   assert.deepEqual(res.targets, [[2, 0, 3, 1], [0, 2, 3, 1], [2, 0, 3]]); // the same as kfTarget / kfMatch in queue-logic.js
   assert.equal(res.syncs, 1); // a newer order replaces one that hasn't started
+  // queued then removed: only Creep is left in the pretend KaraFun
   assert.deepEqual(res.fq, { rows: [{ title: 'Creep', artist: 'Radiohead', singer: 'Sam' }], playing: false });
   assert.equal(res.later, 0); // the page only gets results it hasn't seen
 });
