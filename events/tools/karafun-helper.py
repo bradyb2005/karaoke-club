@@ -22,6 +22,8 @@ devices on your local network: allow it.
 Try it from Terminal:
     python3 karafun-helper.py --lookup "Bohemian Rhapsody" "Queen"     (search only: what it would pick, and lengths)
     python3 karafun-helper.py --queue "Bohemian Rhapsody" "Queen" "Sam T."
+    python3 karafun-helper.py --queue-list                (KaraFun's queue as the helper reads it)
+    python3 karafun-helper.py --move "Mamma Mia" 1        (move a song in KaraFun's queue: 1 = the top)
     python3 karafun-helper.py --dump      (everything it sees in KaraFun, for fixing problems)
 Testing without a Mac or KaraFun: python3 karafun-helper.py --fake
 """
@@ -110,6 +112,106 @@ def read_lengths(cands):
         return attach_lengths(cands, lens)
     except Exception:
         return cands  # lengths are a nice-to-have: never fail a queue or lookup over them
+    finally:
+        ax.close()
+
+
+# ---------------------------------------------------------------- KaraFun's queue
+def queue_rows(nodes):
+    """KaraFun's queue as [{pos, title, artist, singer, field, x, y, w, h}], top first. nodes: kf_main's (screen-reader
+    order). The queue is the table after the "Queue" pop-up button; each row reads #, (options), title, artist, singer,
+    and the # and the singer are text fields."""
+    start = next((i for i, n in enumerate(nodes) if n['role'] == 'AXPopUpButton' and NP.text_of(n) == 'Queue'), None)
+    if start is None:
+        return None
+    table = next((n for n in nodes[start:] if n['role'] == 'AXTable'), None)
+    if not table:
+        return None
+    t0 = nodes.index(table)
+    end = next((i for i in range(t0 + 1, len(nodes)) if nodes[i]['role'] in ('AXColumn', 'AXToolbar')), len(nodes))
+    rows, cur = [], None
+    for n in nodes[t0 + 1:end]:
+        if n['role'] == 'AXRow':
+            cur = {'x': n['x'], 'y': n['y'], 'w': n['w'], 'h': n['h'], 'texts': []}
+            rows.append(cur)
+        elif cur is not None and n['role'] in ('AXStaticText', 'AXTextField'):
+            cur['texts'].append(n)
+    out = []
+    for r in rows:
+        t = r.pop('texts')
+        if not t or not str(NP.text_of(t[0])).strip().isdigit():
+            continue
+        vals = [NP.text_of(n) for n in t[1:]] + ['', '', '']
+        out.append({**r, 'pos': int(NP.text_of(t[0])), 'field': t[0], 'title': vals[0], 'artist': vals[1],
+                    'singer': NP.text_of(t[-1]) if len(t) >= 4 and t[-1]['role'] == 'AXTextField' else ''})
+    return out
+
+
+def read_queue(ax):
+    _, nodes, _ = NP.kf_main(ax)
+    rows = queue_rows(nodes)
+    if rows is None:
+        raise RuntimeError("Couldn't find KaraFun's queue. Show it on the right (View > Queue).")
+    return rows
+
+
+def find_row(rows, title, singer=''):
+    nt, ns = NP.kf_norm(title), NP.kf_norm(singer)
+    return next((i for i, r in enumerate(rows) if NP.kf_norm(r['title']) == nt and (not ns or NP.kf_norm(r['singer']) == ns)), None)
+
+
+def drag(ax, x0, y0, x1, y1):
+    """A real mouse drag from (x0, y0) to (x1, y1) (KaraFun must be in front)."""
+    CG, P = ax.CG, NP.CGPoint
+    ax.post(CG.CGEventCreateMouseEvent(None, 5, P(round(x0), round(y0)), 0))  # moved
+    time.sleep(0.05)
+    ax.post(CG.CGEventCreateMouseEvent(None, 1, P(round(x0), round(y0)), 0))  # left down
+    time.sleep(0.15)
+    for k in range(1, 13):
+        f = k / 12
+        ax.post(CG.CGEventCreateMouseEvent(None, 6, P(round(x0 + (x1 - x0) * f), round(y0 + (y1 - y0) * f)), 0))  # dragged
+        time.sleep(0.03)
+    time.sleep(0.15)
+    ax.post(CG.CGEventCreateMouseEvent(None, 2, P(round(x1), round(y1)), 0))  # left up
+    time.sleep(0.4)
+
+
+def move_in_queue(title, to, singer='', ways=('number', 'drag')):
+    """Move a song to position `to` (1 = top) in KaraFun's queue. Tries typing the new number in its # box, then
+    dragging its row; checks KaraFun's queue after each. Returns (how, message)."""
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        rows = read_queue(ax)
+        i = find_row(rows, title, singer)
+        if i is None:
+            return '', f'"{title}" isn\'t in KaraFun\'s queue.'
+        to = max(1, min(len(rows), int(to)))
+        if i + 1 == to:
+            return 'already', f'"{title}" is already #{to}.'
+        order = lambda rs: [NP.kf_norm(r['title']) for r in rs]
+        want = order(rows)
+        want.insert(to - 1, want.pop(i))
+        tried = []
+        if 'number' in ways:
+            f = rows[i]['field']
+            ok = ax.focus(f['el']) and ax.set_text(f['el'], str(to))
+            ax.action(f['el'], 'AXConfirm')
+            ax.key_to_app(NP.KEY_RETURN)
+            time.sleep(0.6)
+            if order(read_queue(ax)) == want:
+                return 'number', f'Moved "{title}" to #{to} by typing its number.'
+            tried.append('typing its number' + ('' if ok else " (KaraFun wouldn't let me change it)"))
+            rows = read_queue(ax)
+            i = find_row(rows, title, singer)
+        if 'drag' in ways and i is not None:
+            NP.kf_in_front()
+            r, t = rows[i], rows[to - 1]
+            y1 = t['y'] + (4 if to - 1 < i else t['h'] - 4)  # top edge of the row it goes above, or bottom of the one it goes under
+            drag(ax, r['x'] + r['w'] * 0.45, r['y'] + r['h'] / 2, r['x'] + r['w'] * 0.45, y1)
+            if order(read_queue(ax)) == want:
+                return 'drag', f'Moved "{title}" to #{to} by dragging it.'
+            tried.append('dragging it')
+        return '', f'Couldn\'t move "{title}" ({" and ".join(tried)} didn\'t change KaraFun\'s order).'
     finally:
         ax.close()
 
@@ -317,6 +419,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    if '--queue-list' in sys.argv or '--move' in sys.argv:
+        try:
+            if '--move' in sys.argv:
+                rest = sys.argv[sys.argv.index('--move') + 1:]
+                print(move_in_queue(rest[0], rest[1], rest[2] if len(rest) > 2 else '')[1])
+            ax = NP.Ax(NP.kf_pid())
+            try:
+                for r in read_queue(ax):
+                    print(f"  {r['pos']:>2}. {r['title']!r} by {r['artist']!r}, sung by {r['singer']!r}")
+            finally:
+                ax.close()
+        except Exception as e:
+            print(NP.kf_err(e))
+        return
     if '--dump' in sys.argv:
         try:
             dump()

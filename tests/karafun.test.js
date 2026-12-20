@@ -91,6 +91,15 @@ m.attach_lengths(g, [(713, 287, 362), (1205, 287, 298), (1205, 1181, 352)])
 pick = m.NP.kf_pick(c, 'Shake It Off', 'Taylor Swift')
 other = m.lookup_pick(c, 'Shake It Off', 'Someone Else')
 none = m.lookup_pick([c[4], c[5]], 'Shake It Off', 'Taylor Swift')
+# KaraFun's queue panel, as --dump showed it (the # and singer are text fields)
+N = lambda role, v='', x=0, y=0, w=10, h=10: {'role': role, 'subrole': '', 'value': v, 'title': '', 'desc': '', 'x': x, 'y': y, 'w': w, 'h': h}
+nodes = [N('AXTable'), N('AXRow'), N('AXStaticText', 'Mamma Mia'), N('AXPopUpButton', 'Queue'), N('AXStaticText', '3 songs — 13min'), N('AXTable', '', 980, 627)]
+for k, (t, a, sg) in enumerate([('Shake It Off', 'sung by Test', 'Test'), ('Bohemian Rhapsody', 'Queen', 'Test 2'), ('Mamma Mia', 'Mamma Mia! (film) (Meryl Streep)', 'Hello')]):
+  y = 633 + 40 * k
+  nodes += [N('AXRow', '', 981, y, 504, 40), N('AXCell'), N('AXTextField', str(k + 1)), N('AXCell'), N('AXButton'), N('AXCell'), N('AXStaticText', t),
+            N('AXCell'), N('AXStaticText', a), N('AXCell'), N('AXTextField', sg)]
+nodes += [N('AXColumn'), N('AXButton', '#'), N('AXToolbar'), N('AXStaticText', 'Favorites')]
+q = m.queue_rows(nodes)
 j = m.FakeJobs()
 threading.Thread(target=j.worker, daemon=True).start()
 n = j.add('queue', [{'id': 'a', 'song': 'Creep', 'artist': 'Radiohead', 'singer': 'Sam'}, {'id': 'a', 'song': 'Creep'}, {'id': '', 'song': 'x'}, 'junk'])
@@ -99,7 +108,7 @@ for _ in range(60):
   if j.status(0)['seq'] >= 2: break
   time.sleep(0.1)
 st = j.status(0)
-print(json.dumps({'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
+print(json.dumps({'queue': [[r['pos'], r['title'], r['artist'], r['singer'], r['y']] for r in q], 'row': [m.find_row(q, 'mamma mia'), m.find_row(q, 'Bohemian Rhapsody', 'test 2'), m.find_row(q, 'Bohemian Rhapsody', 'Hello')], 'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
   'lens': [m.parse_len('3:45'), m.parse_len('1:02:03'), m.parse_len('3:75'), m.parse_len('x')], 'n': n,
   'results': [[x['kind'], x['id'], x.get('ok'), x.get('found')] for x in st['results']], 'later': len(j.status(st['seq'])['results'])}))
 `;
@@ -108,6 +117,9 @@ print(json.dumps({'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for
   assert.equal(out.status, 0, out.stderr);
   const res = JSON.parse(out.stdout.trim().split("\n").pop()); // the helper also logs each job
   assert.deepEqual(res.secs, [219, null, 242, null, 300, null]);
+  assert.deepEqual(res.queue, [[1, 'Shake It Off', 'sung by Test', 'Test', 633], [2, 'Bohemian Rhapsody', 'Queen', 'Test 2', 673],
+    [3, 'Mamma Mia', 'Mamma Mia! (film) (Meryl Streep)', 'Hello', 713]]); // only the table after the Queue button
+  assert.deepEqual(res.row, [2, 1, null]);
   assert.deepEqual(res.grid, [362, null, 298, null, 352, null]); // the right-hand column gets its own lengths
   assert.equal(res.rows, 3);
   assert.deepEqual(res.pick, ['Karaoke · Taylor Swift', 242]); // KaraFun's own version first, with its length
