@@ -69,6 +69,25 @@ test('a finished lookup: found → a request that keeps the guest\'s place (thei
   assert.deepEqual(Q.lookupRequest(l, { found: true }, [{ id: 'k' }]), { status: 'taken' });
 });
 
+test('KaraFun order: the site wins; KaraFun\'s #1 stays while a song plays; songs added by hand go last', () => {
+  const want = Q.kfWant([r('b', { kf: 1, names: ['Bo'] }), r('x'), r('c', { kf: 1, kfTitle: 'Song C (Remastered)', names: ['Cy'] })], r('a', { kf: 1, names: ['Al'] }));
+  assert.deepEqual(want.map((w) => [w.id, w.title, w.singer]), [['a', 'Song a', 'Al'], ['b', 'Song b', 'Bo'], ['c', 'Song C (Remastered)', 'Cy']]);
+  const row = (title, singer) => ({ title, artist: 'Band', singer });
+  const rows = [row('Song b', 'Bo'), row('Hand added', 'Zed'), row('Song a', 'Al'), row('Song C', '')];
+  assert.deepEqual(Q.kfMatch(want, rows), [2, 0, 3]); // Song C: no singer in KaraFun, but the only one with that title
+  assert.deepEqual(Q.kfTarget(want, rows, false), [2, 0, 3, 1]);
+  assert.deepEqual(Q.kfTarget(want, rows, true), [0, 2, 3, 1]); // Song b is playing: it stays #1
+  const c = Q.kfCheck(want, { rows, playing: false });
+  assert.equal(c.inOrder, false);
+  assert.deepEqual(c.extra.map((x) => x.title), ['Hand added']);
+  assert.deepEqual(Q.kfCheck(want, { rows: [rows[2], rows[0], rows[3], rows[1]], playing: false }).inOrder, true);
+  const gone = Q.kfCheck(want, { rows: [rows[2], rows[3]] });
+  assert.deepEqual([gone.inOrder, gone.missing.map((w) => w.id)], [true, ['b']]);
+  // two songs with the same title: the singer decides
+  const dup = [{ id: 'p', title: 'Hello', singer: 'Pat' }, { id: 'q', title: 'Hello', singer: 'Quinn' }];
+  assert.deepEqual(Q.kfMatch(dup, [row('Hello', 'Quinn'), row('Hello', 'Pat')]), [1, 0]);
+});
+
 test('KaraFun helper (Python): lengths go to the right row, lookups need the artist too, fake jobs report results', (t) => {
   const py = `
 import importlib.util, json, sys, time, threading
@@ -100,6 +119,9 @@ for k, (t, a, sg) in enumerate([('Shake It Off', 'sung by Test', 'Test'), ('Bohe
             N('AXCell'), N('AXStaticText', a), N('AXCell'), N('AXTextField', sg)]
 nodes += [N('AXColumn'), N('AXButton', '#'), N('AXToolbar'), N('AXStaticText', 'Favorites')]
 q = m.queue_rows(nodes)
+kq = [{'title': 'Song b', 'singer': 'Bo'}, {'title': 'Hand added', 'singer': 'Zed'}, {'title': 'Song a', 'singer': 'Al'}, {'title': 'Song C', 'singer': ''}]
+kw = [{'title': 'Song a', 'singer': 'Al'}, {'title': 'Song b', 'singer': 'Bo'}, {'title': 'Song C (Remastered)', 'singer': 'Cy'}]
+targets = [m.target_order(kw, kq, False), m.target_order(kw, kq, True), m.match_rows(kw, kq)]
 j = m.FakeJobs()
 threading.Thread(target=j.worker, daemon=True).start()
 n = j.add('queue', [{'id': 'a', 'song': 'Creep', 'artist': 'Radiohead', 'singer': 'Sam'}, {'id': 'a', 'song': 'Creep'}, {'id': '', 'song': 'x'}, 'junk'])
@@ -108,9 +130,14 @@ for _ in range(60):
   if j.status(0)['seq'] >= 2: break
   time.sleep(0.1)
 st = j.status(0)
-print(json.dumps({'queue': [[r['pos'], r['title'], r['artist'], r['singer'], r['y']] for r in q], 'row': [m.find_row(q, 'mamma mia'), m.find_row(q, 'Bohemian Rhapsody', 'test 2'), m.find_row(q, 'Bohemian Rhapsody', 'Hello')], 'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
+j.add_sync([{'title': 'Nope Song'}]); j.add_sync([{'title': 'Creep', 'singer': 'Sam'}])
+for _ in range(60):
+  if j.status(0)['seq'] >= 3: break
+  time.sleep(0.1)
+syncs = [x for x in j.status(0)['results'] if x['kind'] == 'sync']
+print(json.dumps({'targets': targets, 'syncs': len(syncs), 'fq': j.status(0)['kfq'], 'queue': [[r['pos'], r['title'], r['artist'], r['singer'], r['y']] for r in q], 'row': [m.find_row(q, 'mamma mia'), m.find_row(q, 'Bohemian Rhapsody', 'test 2'), m.find_row(q, 'Bohemian Rhapsody', 'Hello')], 'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
   'lens': [m.parse_len('3:45'), m.parse_len('1:02:03'), m.parse_len('3:75'), m.parse_len('x')], 'n': n,
-  'results': [[x['kind'], x['id'], x.get('ok'), x.get('found')] for x in st['results']], 'later': len(j.status(st['seq'])['results'])}))
+  'results': [[x['kind'], x['id'], x.get('ok'), x.get('found')] for x in st['results']], 'later': len(j.status(j.status(0)['seq'])['results'])}))
 `;
   const out = spawnSync('python3', ['-I', '-c', py], { encoding: 'utf8', timeout: 20000 });
   if (out.error) return t.skip('python3 not available');
@@ -127,6 +154,9 @@ print(json.dumps({'queue': [[r['pos'], r['title'], r['artist'], r['singer'], r['
   assert.equal(res.none, null); // Taylor Swift's isn't among someone else's
   assert.deepEqual(res.lens, [225, 3723, 0, 0]);
   assert.equal(res.n, 1); // the double and the bad ones are left out
-  assert.deepEqual(res.results, [['queue', 'a', true, null], ['lookup', 'b', null, false]]);
+  assert.deepEqual(res.results.slice(0, 2), [['queue', 'a', true, null], ['lookup', 'b', null, false]]);
+  assert.deepEqual(res.targets, [[2, 0, 3, 1], [0, 2, 3, 1], [2, 0, 3]]); // the same as kfTarget / kfMatch in queue-logic.js
+  assert.equal(res.syncs, 1); // a newer order replaces one that hasn't started
+  assert.deepEqual(res.fq, { rows: [{ title: 'Creep', artist: 'Radiohead', singer: 'Sam' }], playing: false });
   assert.equal(res.later, 0); // the page only gets results it hasn't seen
 });

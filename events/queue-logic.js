@@ -176,3 +176,32 @@ export function lookupRequest(l, res, reqs) {
   if (secs > 0 && secs < 3600) req.secs = secs;
   return { status: 'added', req };
 }
+
+// ---- Keeping KaraFun's queue in the site's order. The helper reports KaraFun's queue ({rows: [{title, artist, singer}],
+// playing}); the site's order wins. Same matching as karafun-helper.py (match_rows, target_order).
+// What the site wants in KaraFun: the songs already sent there, the one on stage first, then the queue's order
+export const kfWant = (order, current = null) => [current, ...order].filter((r) => r && r.kf)
+  .map((r) => ({ id: r.id, title: r.kfTitle || r.song, singer: kfSinger(r) }));
+// Each wanted song's row in KaraFun's queue (or null): same title and singer, else the only row left with that title
+export function kfMatch(want, rows) {
+  const used = new Set();
+  return want.map((w) => {
+    const t = kfNorm(w.title), s = kfNorm(w.singer);
+    let i = rows.findIndex((r, k) => !used.has(k) && kfNorm(r.title) === t && kfNorm(r.singer) === s);
+    if (i < 0) { const same = rows.map((r, k) => k).filter((k) => !used.has(k) && kfNorm(rows[k].title) === t); i = same.length === 1 ? same[0] : -1; }
+    if (i >= 0) used.add(i);
+    return i >= 0 ? i : null;
+  });
+}
+// KaraFun's rows (indexes now) in the order they should be; while a song plays (lockFirst), KaraFun's #1 stays put
+export function kfTarget(want, rows, lockFirst) {
+  const head = lockFirst && rows.length ? [0] : [];
+  const mine = kfMatch(want, rows).filter((i) => i != null && !head.includes(i));
+  return [...head, ...mine, ...rows.map((r, k) => k).filter((k) => !mine.includes(k) && !head.includes(k))];
+}
+// How KaraFun's queue compares: in order? songs sent to KaraFun that aren't in its queue (missing), and its songs that
+// aren't in tonight's queue (extra: added by hand, or already done here)
+export function kfCheck(want, kfq) {
+  const rows = kfq?.rows || [], m = kfMatch(want, rows), t = kfTarget(want, rows, !!kfq?.playing);
+  return { inOrder: t.every((k, i) => k === i), missing: want.filter((w, i) => m[i] == null), extra: rows.filter((r, k) => !m.includes(k)) };
+}

@@ -12,6 +12,8 @@ What it does, for the host page open in a browser on this Mac (http://127.0.0.1:
   - "Add all to KaraFun": queues the night's songs in KaraFun in queue order, with the singers' names
   - reads each song's length from KaraFun's search results (the page saves it for every event's queue times)
   - looks up songs guests asked for that aren't in KaraFun's main list among KaraFun's community versions
+  - keeps KaraFun's queue in the site's order (by typing each song's new number in KaraFun's # column; while a song
+    plays, KaraFun's #1 is left alone)
 Stop it with Ctrl+C.
 
 The first time, switch on Terminal in System Settings > Privacy & Security > Accessibility (and Screen & System
@@ -147,6 +149,14 @@ def queue_rows(nodes):
     return out
 
 
+def read_queue_now():
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        return read_queue(ax)
+    finally:
+        ax.close()
+
+
 def read_queue(ax):
     _, nodes, _ = NP.kf_main(ax)
     rows = queue_rows(nodes)
@@ -158,6 +168,72 @@ def read_queue(ax):
 def find_row(rows, title, singer=''):
     nt, ns = NP.kf_norm(title), NP.kf_norm(singer)
     return next((i for i, r in enumerate(rows) if NP.kf_norm(r['title']) == nt and (not ns or NP.kf_norm(r['singer']) == ns)), None)
+
+
+def match_rows(want, rows):
+    """For each song the site wants in KaraFun ([{title, singer}]), the index of its row in KaraFun's queue, or None:
+    the same title and singer, else the only row left with that title (KaraFun may not have the singer's name).
+    Same as kfMatch in queue-logic.js."""
+    used, out = set(), []
+    for w in want:
+        t, sg = NP.kf_norm(w.get('title')), NP.kf_norm(w.get('singer'))
+        i = next((k for k, r in enumerate(rows) if k not in used and NP.kf_norm(r['title']) == t and NP.kf_norm(r['singer']) == sg), None)
+        if i is None:
+            same = [k for k, r in enumerate(rows) if k not in used and NP.kf_norm(r['title']) == t]
+            i = same[0] if len(same) == 1 else None
+        if i is not None:
+            used.add(i)
+        out.append(i)
+    return out
+
+
+def target_order(want, rows, lock_first):
+    """KaraFun's rows (their indexes now) in the order they should be: the site's songs in the site's order, then any
+    others (added by hand) as they are. lock_first: a song is playing, so KaraFun's #1 stays put.
+    Same as kfTarget in queue-logic.js."""
+    head = [0] if lock_first and rows else []
+    mine = [i for i in match_rows(want, rows) if i is not None and i not in head]
+    return head + mine + [k for k in range(len(rows)) if k not in mine and k not in head]
+
+
+def type_pos(ax, row, to):
+    """Move a queue row to position `to` by typing it in the row's # box (KaraFun can stay in the background)."""
+    f = row['field']
+    ax.focus(f['el'])
+    ok = ax.set_text(f['el'], str(to))
+    ax.action(f['el'], 'AXConfirm')
+    ax.key_to_app(NP.KEY_RETURN)
+    time.sleep(0.5)
+    return ok
+
+
+def sync_queue(want):
+    """Put KaraFun's queue in the site's order, one move at a time, checking KaraFun's queue before each."""
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        rows = read_queue(ax)
+        lock = bool(rows) and NP.kf_playing()
+        target = target_order(want, rows, lock)
+        if target == list(range(len(rows))):
+            return {'ok': True, 'moved': 0, 'msg': "KaraFun's order already matches."}
+        ident = lambda r: (r['title'], r['artist'], r['singer'])
+        goal = [ident(rows[k]) for k in target]
+        moved = 0
+        for i in range(len(goal)):
+            cur = read_queue(ax)
+            ids = [ident(r) for r in cur]
+            if i < len(ids) and ids[i] == goal[i]:
+                continue
+            j = next((k for k in range(i, len(ids)) if ids[k] == goal[i]), None)
+            if j is None:
+                return {'ok': False, 'moved': moved, 'error': "KaraFun's queue changed while I was moving songs. Try again."}
+            type_pos(ax, cur[j], i + 1)
+            moved += 1
+        ok = [ident(r) for r in read_queue(ax)] == goal
+        return {'ok': ok, 'moved': moved, **({'msg': f'Moved {moved} song{"s" if moved != 1 else ""} in KaraFun.'} if ok else
+                                             {'error': "KaraFun didn't take every move. Check its queue."})}
+    finally:
+        ax.close()
 
 
 def drag(ax, x0, y0, x1, y1):
@@ -267,6 +343,30 @@ class Jobs:
         self.results = []  # the last 300: {seq, kind, id, ...}
         self.seq = 0
         self.kf = NP.KaraFun()
+        self.kfq, self.kfq_at = None, 0  # KaraFun's queue as last read: {rows, playing} or {error}
+
+    def add_sync(self, want):
+        """Put KaraFun in this order: replaces a sync that hasn't started yet (only the newest order matters)."""
+        want = [{'title': str(w.get('title') or '')[:200], 'singer': str(w.get('singer') or '')[:60]} for w in want[:200] if isinstance(w, dict)]
+        with self.cv:
+            self.todo = deque(j for j in self.todo if j['kind'] != 'sync')
+            self.todo.append({'kind': 'sync', 'id': 'sync', 'song': "KaraFun's order", 'artist': '', 'want': want})
+            self.cv.notify()
+        return 1
+
+    def read_kf(self):
+        rows = read_queue_now()
+        return {'rows': [{k: r[k] for k in ('title', 'artist', 'singer')} for r in rows], 'playing': bool(rows) and NP.kf_playing()}
+
+    def kf_queue(self):
+        """KaraFun's queue for the page (read at most every 3 seconds, and not while a job is working KaraFun)."""
+        if time.time() - self.kfq_at > 3 and not self.current:
+            self.kfq_at = time.time()
+            try:
+                self.kfq = self.read_kf()
+            except Exception as e:
+                self.kfq = {'error': NP.kf_err(e)}
+        return self.kfq
 
     def add(self, kind, items):
         n = 0
@@ -286,11 +386,12 @@ class Jobs:
         return n
 
     def status(self, since):
+        kfq = self.kf_queue()
         with self.cv:
             return {'helper': 'events', 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
                     'busy': self.current and {k: self.current[k] for k in ('kind', 'id', 'song')},
                     'todo': [{'kind': j['kind'], 'id': j['id']} for j in self.todo],
-                    'seq': self.seq, 'results': [r for r in self.results if r['seq'] > since]}
+                    'seq': self.seq, 'results': [r for r in self.results if r['seq'] > since], 'kfq': kfq}
 
     def worker(self):
         while True:
@@ -307,6 +408,7 @@ class Jobs:
                 r = {'seq': self.seq, 'kind': j['kind'], 'id': j['id'], 'song': j['song'], 'artist': j['artist'], **r}
                 self.results = (self.results + [r])[-300:]
                 self.current = None
+                self.kfq_at = 0  # read KaraFun's queue again on the next /status
             what = f'"{j["song"]}" by {j["artist"]}'
             if r.get('error'):
                 print(f'{j["kind"]} {what}: failed: {r["error"]}', flush=True)
@@ -316,6 +418,10 @@ class Jobs:
     def run(self, j):
         if j['kind'] == 'lookup':
             return self.lookup(j)
+        if j['kind'] == 'sync':
+            if not NP.kf_running():
+                return {'ok': False, 'error': "KaraFun isn't open on this Mac."}
+            return sync_queue(j['want'])
         return self.queue(j)
 
     def lookup(self, j):
@@ -351,8 +457,22 @@ class Jobs:
 class FakeJobs(Jobs):
     """Pretend KaraFun, for trying the page without a Mac: every song is found (3:35) except titles with "nope"."""
 
+    def __init__(self):
+        super().__init__()
+        self.fq = []  # the pretend KaraFun queue
+
+    def read_kf(self):
+        return {'rows': list(self.fq), 'playing': False}
+
     def run(self, j):
         time.sleep(0.8)
+        if j['kind'] == 'sync':
+            t = target_order(j['want'], self.fq, False)
+            moved = sum(1 for i, k in enumerate(t) if i != k)
+            self.fq = [self.fq[k] for k in t]
+            return {'ok': True, 'moved': moved, 'msg': f'(fake) Put KaraFun in the site\'s order ({moved} out of place).'}
+        if j['kind'] == 'queue':
+            self.fq.append({'title': j['song'], 'artist': j['artist'], 'singer': j['singer']})
         if j['kind'] == 'lookup':
             if 'nope' in j['song'].lower():
                 return {'found': False, 'msg': '(fake) Not on KaraFun.'}
@@ -403,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin()[0]:
             return self.reply(403)
         path = urlparse(self.path).path
-        if path not in ('/queue', '/lookup'):
+        if path not in ('/queue', '/lookup', '/sync'):
             return self.reply(404)
         try:
             body = json.loads(self.rfile.read(min(200000, int(self.headers.get('Content-Length') or 0))) or b'{}')
@@ -412,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
         songs = body.get('songs') if isinstance(body, dict) else None
         if not isinstance(songs, list):
             return self.reply(400, {'ok': False})
-        self.reply(202, {'ok': True, 'added': jobs.add(path[1:], songs)})
+        self.reply(202, {'ok': True, 'added': jobs.add_sync(songs) if path == '/sync' else jobs.add(path[1:], songs)})
 
     def log_message(self, *args):
         pass
