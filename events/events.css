@@ -334,7 +334,7 @@ body.screen-mode main { padding: 0; margin: 0; }
 .scr { position: absolute; inset: 0; padding: 6vh 6vw 5vh; display: flex; flex-direction: column; animation: scr-in .6s ease both; }
 @keyframes scr-in { from { opacity: 0; transform: translateY(2vh); } }
 @media (prefers-reduced-motion: reduce) { .scr { animation: none; } }
-.scr-head { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 9vh; line-height: 1.05; color: var(--ev-secondary);
+.scr-head { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: calc(9vh * var(--scr-head, 1)); line-height: 1.05; color: var(--ev-secondary);
   text-shadow: .5vh .5vh 0 var(--ev-primary); text-transform: uppercase; letter-spacing: .01em; }
 .scr-corner { position: absolute; top: 4vh; right: 4vw; height: 14vh; width: auto; max-width: 24vw; object-fit: contain; margin: 0; }
 h1.scr-corner { height: auto; font-size: 4vh; text-align: right; }
@@ -342,9 +342,9 @@ h1.scr-corner { height: auto; font-size: 4vh; text-align: right; }
 .scr-body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 5vw; padding: 3vh 0; }
 .scr-info { min-width: 0; flex: 1; }
 .scr-name { font-family: var(--ev-heading, inherit); font-weight: 900; line-height: 1.02; overflow-wrap: anywhere; }
-.scr-info ul { list-style: none; margin: 3vh 0 0; padding: 0; display: grid; gap: 1.6vh; font-size: 5vh; font-weight: 700; }
+.scr-info ul { list-style: none; margin: 3vh 0 0; padding: 0; display: grid; gap: 1.6vh; font-size: calc(5vh * var(--scr-info, 1)); font-weight: 700; }
 .scr-info li { display: flex; align-items: center; gap: 1.6vw; line-height: 1.15; }
-.scr-info li svg { flex: none; width: 4.6vh; height: 4.6vh; fill: var(--ev-secondary); }
+.scr-info li svg { flex: none; width: .92em; height: .92em; fill: var(--ev-secondary); }
 /* Photos: one big circle; a group overlaps */
 .scr-pics { display: flex; flex: none; }
 .scr-pic { display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--ev-accent); color: var(--ev-on-accent, #fff);
@@ -358,7 +358,7 @@ h1.scr-corner { height: auto; font-size: 4vh; text-align: right; }
 .scr-pics.sm .scr-pic { width: 8vh; height: 8vh; border-width: .35vh; } .scr-pics.sm .scr-pic b { font-size: 3vh; }
 .scr-pics.sm .scr-pic + .scr-pic { margin-left: -2.4vh; }
 /* Up next, along the bottom */
-.scr-next { display: flex; align-items: center; gap: 1.6vw; font-size: 3.6vh; padding: 2vh 2.4vw; border-radius: 3vh; max-width: 100%;
+.scr-next { display: flex; align-items: center; gap: 1.6vw; font-size: calc(3.6vh * var(--scr-next, 1)); padding: 2vh 2.4vw; border-radius: 3vh; max-width: 100%;
   background: color-mix(in srgb, var(--ev-accent) 70%, transparent); color: var(--ev-on-accent, #fff); align-self: flex-start; }
 .scr-next .k { font-weight: 900; text-transform: uppercase; letter-spacing: .04em; color: var(--ev-secondary); }
 .scr-next b { white-space: nowrap; }
@@ -369,8 +369,8 @@ h1.scr-corner { height: auto; font-size: 4vh; text-align: right; }
 h1.scr-logo { font-size: 12vh; line-height: 1.05; }
 .scr-between .scr-center { padding-bottom: 2vh; }
 .scr-between .scr-next { align-self: center; max-width: 64vw; }
-.scr-when { margin: 0; font-size: 4.4vh; font-weight: 800; }
-.scr-lede { margin: 0; font-size: 4.2vh; max-width: 70vw; font-weight: 600; }
+.scr-when { margin: 0; font-size: calc(4.4vh * var(--scr-info, 1)); font-weight: 800; }
+.scr-lede { margin: 0; font-size: calc(4.2vh * var(--scr-info, 1)); max-width: 70vw; font-weight: 600; }
 .scr-qr { position: absolute; right: 3vw; bottom: 4vh; display: flex; align-items: center; gap: 1.4vw; padding: 1.6vh; border-radius: 2.4vh;
   background: #fff; color: #14204f; font-size: 2.4vh; max-width: 30vw; }
 .scr-qr .qr { width: 17vh; height: 17vh; flex: none; } .scr-qr .qr svg { width: 100%; height: 100%; display: block; }
@@ -427,13 +427,13 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .j-state { color: var(--muted); }
 /* Big screen: the vote */
 .scr-vote .scr-info ul { margin-top: 2vh; }
-.scr-count { margin: 3vh 0 0; font-size: 4.4vh; font-weight: 700; } .scr-count b { font-variant-numeric: tabular-nums; color: var(--ev-secondary); font-size: 6vh; }
+.scr-count { margin: 3vh 0 0; font-size: calc(4.4vh * var(--scr-info, 1)); font-weight: 700; } .scr-count b { font-variant-numeric: tabular-nums; color: var(--ev-secondary); font-size: 6vh; }
 .scr-qr.vote { position: static; flex-direction: column; text-align: center; font-size: 2.6vh; flex: none; }
 .scr-qr.vote .qr { width: 34vh; height: 34vh; } .scr-qr.vote b { font-size: 3.4vh; }
 /* ---- Winner reveal (phase 3c piece 3), after The Voice UBCO's results finale ---- */
 .reveal-panel.live { border-color: var(--peach); }
 .reveal-panel .row { margin: 10px 0; }
-.rev-big { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 9vh; line-height: 1.05; text-transform: uppercase; letter-spacing: .04em;
+.rev-big { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: calc(9vh * var(--scr-head, 1)); line-height: 1.05; text-transform: uppercase; letter-spacing: .04em;
   color: var(--ev-secondary); text-shadow: .5vh .5vh 0 var(--ev-primary); }
 .rev-place { display: grid; grid-template-columns: 1fr 1.25fr; align-items: center; gap: 3vw; }
 .rev-cup { position: relative; height: 72vh; display: flex; justify-content: center; }
@@ -443,8 +443,8 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
   text-shadow: 0 .4vh 0 rgba(0, 0, 0, .35), 0 0 3vh rgba(255, 255, 255, .55), 0 0 7vh var(--ev-primary); }
 .rev-winner { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2.4vh; text-align: center; }
 .rev-winner .scr-pics.lg .scr-pic { width: 52vh; height: 52vh; } .rev-winner .scr-pics.lg.n2 .scr-pic { width: 40vh; height: 40vh; }
-.rev-name { font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 8vh; line-height: 1.05; text-wrap: balance; position: relative; }
-.rev-song { font-size: 3.6vh; font-weight: 600; opacity: .85; position: relative; }
+.rev-name { font-family: var(--ev-heading, inherit); font-weight: 900; font-size: calc(8vh * var(--scr-winner, 1)); line-height: 1.05; text-wrap: balance; position: relative; }
+.rev-song { font-size: calc(3.6vh * var(--scr-info, 1)); font-weight: 600; opacity: .85; position: relative; }
 .rev-q { display: grid; place-items: center; width: 52vh; height: 52vh; border-radius: 50%; border: .5vh dashed color-mix(in srgb, var(--ev-text) 30%, transparent);
   font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 22vh; opacity: .5; }
 .confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
@@ -566,3 +566,17 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .fb-prev { margin-top: 16px; }
 .fb-prev summary { cursor: pointer; color: var(--peach); font-weight: 700; }
 .fb-prev .fb-form { padding: 6px 4px 4px; }
+
+/* The big screen's look per event (screen-logic.js): sizes are the --scr-* multipliers above; the layout's classes */
+.lay-photo-right .scr-body { flex-direction: row-reverse; }
+.lay-photo-none .scr-body > .scr-pics { display: none; }
+.lay-head-center .scr-head { text-align: center; }
+.lay-logo-left .scr-corner { right: auto; left: 4vw; } .lay-logo-left h1.scr-corner { text-align: left; }
+.lay-logo-left .scr-now .scr-head, .lay-logo-left .scr-vote .scr-head, .lay-logo-left .scr-dressed .scr-head { padding-left: 26vw; }
+.lay-logo-left.lay-head-center .scr-head { padding-left: 0; }
+.lay-logo-none .scr-corner { display: none; }
+.lay-upnext-hide .scr-next { display: none; }
+/* Event form: the Big screen look panel */
+.scr-look h3 { font-size: 14px; color: var(--peach); text-transform: uppercase; letter-spacing: .05em; margin: 20px 0 8px; }
+.scr-look h3 small { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 500; margin-left: 6px; }
+.scr-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; align-items: end; }

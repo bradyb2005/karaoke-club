@@ -7,16 +7,17 @@
 //   /events/#host/ID, #screen/ID  running the night (queue, KaraFun, voting) and the big screen on the KaraFun Mac (night.js)
 // Best performance voting: the form's voting time and judges (club execs on Our Team with an email), vote-logic.js.
 // Feedback after the night: the form's Feedback form panel edits the questions (feedback-logic.js); guests answer on the
-// event page once a host opens it (feedback.js).
+// event page once a host opens it (feedback.js). The Big screen look panel: the screen's headings, sizes, layout (screen-logic.js).
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=20';
+import { night } from './night.js?v=21';
 import * as V from './vote-logic.js?v=4';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FE from './feedback-logic.js?v=1';
+import * as S from './screen-logic.js?v=1';
 import { feedbackCard } from './feedback.js?v=1';
 import { questionProblems } from '../the-voice/feedback-logic.js?v=3';
 import { editorHtml, editInput, editClick, questionHtml } from '../the-voice/feedback-ui.js?v=1';
@@ -30,7 +31,7 @@ const publicId = params.get('e'), joinCode = params.get('join'), meView = docume
 let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, isOwnerNow = false, admins = null, authKnown = false;
-let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false, hadFeedback = false;
+let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false, hadFeedback = false, hadScreen = false;
 const isOwner = () => !!user && isOwnerNow; // site/admins owner (assets/roles.js)
 const isOrganizer = () => isOwner() || isAdmin;
 
@@ -203,6 +204,8 @@ async function openEditor(id) {
   hadSong = !!draft.song;
   hadFeedback = Array.isArray(draft.feedback) && draft.feedback.length > 0;
   draft.feedback = structuredClone(FE.questionsOf(draft)); // the questions being edited (its own, or a copy of the defaults)
+  hadScreen = !!S.cleanScreen(draft.screen);
+  draft.screen = { text: { ...draft.screen?.text }, size: { ...draft.screen?.size }, layout: { ...draft.screen?.layout } }; // the look being edited
   dirty = false;
   drawEditor();
   loadExecs().then(() => { if (draft) drawJudging(); });
@@ -324,6 +327,17 @@ function drawEditor() {
         ${list.map(([id, name]) => `<label class="check"><input type="checkbox" data-s="${g}" value="${id}"${d.slides[g].includes(id) ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}</div>`).join('')}</div>
     </section>
 
+    <section class="panel scr-look" id="scrPanel"${d.format === 'voice' ? ' hidden' : ''}><h2>Big screen look</h2>
+      <p class="hint">How the big screen (<b>Run the night</b> → <b>Big screen</b>) looks at this event. Leave a box blank for the usual wording and size.</p>
+      <h3>Headings</h3>
+      <div class="grid2">${S.TEXTS.map(([k, label, def]) => `<label class="f">${esc(label)}<input type="text" data-sc="text.${k}" maxlength="${S.TEXT_MAX}" placeholder="${esc(def)}" value="${esc(d.screen.text[k] ?? '')}"></label>`).join('')}</div>
+      <h3>Text sizes <small>percent of the usual size, ${S.SIZE_MIN} to ${S.SIZE_MAX}</small></h3>
+      <div class="scr-sizes">${S.SIZES.map(([k, label]) => `<label class="f">${esc(label)}<input type="number" data-sc="size.${k}" min="${S.SIZE_MIN}" max="${S.SIZE_MAX}" step="5" placeholder="100" value="${esc(d.screen.size[k] ?? '')}"></label>`).join('')}</div>
+      <h3>Layout</h3>
+      <div class="scr-sizes">${S.LAYOUTS.map(([k, label, opts]) => `<label class="f">${esc(label)}<select data-sc="layout.${k}">${opts.map(([v, l]) => `<option value="${v}"${S.screenLayout(d, k) === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+      <p style="margin:14px 0 0"><button type="button" class="linkish" data-e="scrreset">Back to the usual look</button></p>
+    </section>
+
     <section class="panel" id="fbPanel"${d.format === 'voice' ? ' hidden' : ''}><h2>Feedback form</h2>
       <p class="hint">After the night, a host opens it from <b>Run the night</b> → <b>Feedback</b>, and guests who checked in fill it in on the event page. It's anonymous. Change, add or reorder the questions here.</p>
       <div id="fbEdit">${editorHtml(d.feedback, esc)}</div>
@@ -369,6 +383,10 @@ main.addEventListener('input', (e) => {
     const m = $('mapCheck');
     if (m) m.href = L.mapLinks(draft)?.link || '#';
   }
+  else if (t.dataset.sc) {
+    const [g, k] = t.dataset.sc.split('.');
+    draft.screen[g][k] = t.value; dirty = true;
+  }
   else if (t.dataset.fq) {
     const r = editInput(draft.feedback, t);
     dirty = true;
@@ -398,7 +416,7 @@ main.addEventListener('change', (e) => {
     if (t.checked) set.add(t.value); else set.delete(t.value);
     draft.slides[g] = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id).filter((id) => set.has(id));
     dirty = true;
-  } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; $('fbPanel').hidden = draft.format === 'voice'; }
+  } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; $('fbPanel').hidden = $('scrPanel').hidden = draft.format === 'voice'; }
   else if (t.dataset.x === 'prizes') {
     draft.prizes = t.checked ? { performance: true, bestDressed: draft.prizes.bestDressed } : { performance: false, bestDressed: false };
     dirty = true;
@@ -444,13 +462,14 @@ main.addEventListener('click', async (e) => {
   else if (act === 'publish') save(true);
   else if (act === 'song') uploadSong();
   else if (act === 'nosong') { draft.song = null; dirty = true; drawSong(); }
+  else if (act === 'scrreset') { draft.screen = { text: {}, size: {}, layout: {} }; dirty = true; drawEditor(); }
 });
 main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 
 async function save(publish) {
   const { data, errors } = L.cleanEvent({ ...draft, published: publish || draft.published });
   if (draft.voting.secs !== '' && !(Number(draft.voting.secs) >= 0 && Number(draft.voting.secs) <= V.MAX_VOTE_SECS)) errors.push(`The voting time should be 0 to ${V.MAX_VOTE_SECS} seconds.`);
-  if (data.format !== 'voice') errors.push(...questionProblems(draft.feedback).map((x) => `Feedback form: ${x}`));
+  if (data.format !== 'voice') errors.push(...questionProblems(draft.feedback).map((x) => `Feedback form: ${x}`), ...S.screenProblems(draft.screen));
   if (errors.length) { say(errors.join(' '), true); return; }
   // Judges: only execs still on Our Team with an email (if the team didn't load, keep them as they are)
   if (data.prizes.performance) await loadExecs();
@@ -460,6 +479,8 @@ async function save(publish) {
   if (draft.song || hadSong) data.song = V.cleanSong(draft.song); // only events that have (or had) their own song send it
   const fbq = FE.feedbackToSave(draft.feedback);
   if (fbq || hadFeedback) data.feedback = fbq || []; // only events with their own questions (or that had them) send them
+  const scr = S.cleanScreen(draft.screen);
+  if (scr || hadScreen) data.screen = scr || {}; // the same for the big screen's look
   if (judging) Object.assign(data, { voting: V.cleanVoting(draft.voting), judges: data.prizes.performance ? V.cleanJudges(draft.judges) : [] });
   say('Saving…');
   try {

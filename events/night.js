@@ -17,6 +17,7 @@
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
 //   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}, clubEvents/{id}/votes, /scores, /judges, /private/reveal,
 //   /outfits, /dressedVotes, /feedback, /feedbackDone.
+//   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
 import * as Q from './queue-logic.js?v=5';
 import * as V from './vote-logic.js?v=4';
@@ -26,6 +27,7 @@ import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FB from './feedback.js?v=1';
+import * as S from './screen-logic.js?v=1';
 
 let songsP = null;
 // KaraFun's main list plus the songs the KaraFun helper has found (community versions)
@@ -765,7 +767,7 @@ export function night(c) {
       const rv = st.live.reveal || {};
       if (!rv.on) {
         return `<section class="panel reveal-panel"><h2>Winner reveal 🏆</h2>
-          <p class="hint">On the big screen: “Results coming shortly”, then ${[dressing && 'best dressed', voting && '3rd, 2nd and 1st place'].filter(Boolean).join(', then ')} (one click shows the slide, the next who won it), with confetti and The Voice's celebration song for the last winner, then a thank-you slide. Starting it locks in the winners as they are now and closes any open voting.</p>
+          <p class="hint">On the big screen: “${esc(S.screenText(ev, 'soon'))}”, then ${[dressing && 'best dressed', voting && '3rd, 2nd and 1st place'].filter(Boolean).join(', then ')} (one click shows the slide, the next who won it), with confetti and The Voice's celebration song for the last winner, then a thank-you slide. Starting it locks in the winners as they are now and closes any open voting.</p>
           <button class="btn primary" data-h="rstart">Start the winner reveal</button></section>`;
       }
       const steps = V.revealSteps(sc.lock), i = Math.min(rv.step || 0, steps.length - 1), k = rv.shown || 0, nxt = V.revealNext(sc.lock, i, k, nameOfRid);
@@ -1023,7 +1025,9 @@ export function night(c) {
       person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4.5"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/></svg>',
     };
     const logo = (cls) => (ev.logo ? `<img class="${cls}" src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : `<h1 class="${cls} scr-title">${esc(ev.name)}</h1>`);
-    const nextHtml = (r) => (r ? `<div class="scr-next"><span class="k">Up next:</span>${pics(r, 'sm')}<b>${names(r)}</b><span class="scr-song">${esc(r.song)} · ${esc(r.artist)}</span></div>` : '');
+    const T = (k) => esc(S.screenText(ev, k)); // the event's wording for a heading, else today's
+    const nameSize = (r) => (Q.nameVh(r.names.join(' & ')) * S.screenScale(ev, 'name')).toFixed(2);
+    const nextHtml = (r) => (r ? `<div class="scr-next"><span class="k">${T('next')}</span>${pics(r, 'sm')}<b>${names(r)}</b><span class="scr-song">${esc(r.song)} · ${esc(r.artist)}</span></div>` : '');
     const qrBox = (big, title = 'Request a song', sub = 'Check in at the door, then scan') => (qr ? `<aside class="scr-qr${big === true ? ' big' : big ? ` ${big}` : ''}"><div class="qr">${qr}</div><div><b>${title}</b><span>${sub}</span></div></aside>` : '');
     // Votes in on the song being voted on (organizers read them all)
     const voting = !!ev.prizes?.performance;
@@ -1062,7 +1066,7 @@ export function night(c) {
       const entering = !lastRev || lastRev[0] !== i, fresh = !entering && k > lastRev[1];
       lastRev = [i, k];
       if (step === 'soon' || step === 'thanks') {
-        return `<div class="scr scr-rev rev-${step}${entering ? ' enter' : ''}"><div class="scr-center">${logo('scr-logo')}<h1 class="rev-big">${step === 'soon' ? 'Results coming shortly' : 'Thank you for coming!'}</h1></div></div>`;
+        return `<div class="scr scr-rev rev-${step}${entering ? ' enter' : ''}"><div class="scr-center">${logo('scr-logo')}<h1 class="rev-big">${T(step)}</h1></div></div>`;
       }
       if (step === 'bd') { // best dressed: their outfit photo
         const o = outfits.find((x) => x.uid === lock.dressed), last1 = !steps.includes('p1');
@@ -1083,9 +1087,9 @@ export function night(c) {
       if (id === 'welcome') return `<div class="scr-center">${logo('scr-logo')}<p class="scr-when">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p>${ev.short ? `<p class="scr-lede">${esc(ev.short)}</p>` : ''}</div>`;
       if (id === 'prizes') {
         const list = [ev.prizes?.performance && ['🎤', 'Best performance', 'Voted by you (and our judges)'], ev.prizes?.bestDressed && ['✨', 'Best dressed', 'Voted by you after the show']].filter(Boolean);
-        return `<div class="scr-center"><h1 class="scr-head">Prizes tonight</h1><ul class="scr-prizes">${list.map(([e, t, s]) => `<li><span>${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul></div>`;
+        return `<div class="scr-center"><h1 class="scr-head">${T('prizes')}</h1><ul class="scr-prizes">${list.map(([e, t, s]) => `<li><span>${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul></div>`;
       }
-      return `<div class="scr-center scr-scan"><h1 class="scr-head">Sing with us!</h1>${qrBox(true)}<p class="scr-lede">Check in at the door, then scan to request songs${ev.prizes?.performance ? ' and vote' : ''}.</p></div>`;
+      return `<div class="scr-center scr-scan"><h1 class="scr-head">${T('scan')}</h1>${qrBox(true)}<p class="scr-lede">Check in at the door, then scan to request songs${ev.prizes?.performance ? ' and vote' : ''}.</p></div>`;
     }
     let last = null, shown = '';
     function draw() {
@@ -1110,26 +1114,27 @@ export function night(c) {
       lastRev = null;
       if (sc.kind === 'now') {
         const r = sc.cur;
-        html = `<div class="scr scr-now">${logo('scr-corner')}<h1 class="scr-head">Now playing:</h1>
-          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${Q.nameVh(r.names.join(' & ')).toFixed(2)}vh">${names(r)}</div>
+        html = `<div class="scr scr-now">${logo('scr-corner')}<h1 class="scr-head">${T('now')}</h1>
+          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${nameSize(r)}vh">${names(r)}</div>
             <ul><li>${ICON.note}<span>${esc(r.song)}</span></li><li>${ICON.person}<span>${esc(r.artist)}</span></li></ul></div></div>
           ${nextHtml(sc.next)}</div>`;
       } else if (sc.kind === 'vote') {
         const r = sc.r;
-        html = `<div class="scr scr-vote">${logo('scr-corner')}<h1 class="scr-head">Vote now!</h1>
-          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${Q.nameVh(r.names.join(' & ')).toFixed(2)}vh">${names(r)}</div>
+        html = `<div class="scr scr-vote">${logo('scr-corner')}<h1 class="scr-head">${T('vote')}</h1>
+          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${nameSize(r)}vh">${names(r)}</div>
             <ul><li>${ICON.note}<span>${esc(r.song)}</span></li></ul>
             <p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div>${qrBox('vote', 'Vote 1 to 10', 'Scan, or open the event page')}</div>
           ${nextHtml(sc.next)}</div>`;
       } else if (sc.kind === 'dressed') {
-        html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">Vote for best dressed!</h1>
+        html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">${T('dressed')}</h1>
           <div class="scr-body"><div class="scr-outfits n${Math.min(short.length, 12)}">${short.slice(0, 12).map((o) => `<figure><img src="${esc(o.photo)}" alt=""><figcaption>${esc(o.name)}</figcaption></figure>`).join('')}</div>
             <div class="scr-dress-side">${qrBox('vote', 'Pick your favourite', 'Scan, or open the event page')}<p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div></div></div>`;
       } else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
-      else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : '<p class="scr-lede">Request a song to get the night started!</p>'}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
+      else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : `<p class="scr-lede">${T('start')}</p>`}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
       $('scrStage').innerHTML = html;
     }
-    main.innerHTML = `<div id="scrStage" class="scr-stage"></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
+    main.innerHTML = `<div id="scrStage" class="scr-stage ${esc(S.screenClasses(ev))}"></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
+    Object.entries(S.screenVars(ev)).forEach(([k, v]) => $('scrStage').style.setProperty(k, v)); // its text sizes
     main.onclick = (e) => {
       const b = e.target.closest('[data-s="fs"]');
       if (b) document.documentElement.requestFullscreen?.().catch(() => {});
