@@ -218,7 +218,7 @@ body.desk-mode .desk-steps { font-size: clamp(14px, 3cqh, 30px); margin: 0; line
 .req-form input { font-size: 17px; }
 .req-suggest { list-style: none; margin: -6px 0 0; padding: 4px; border-radius: 12px; background: var(--blue-deep); border: 1px solid var(--line); max-height: 260px; overflow-y: auto; }
 .req-suggest li { padding: 9px 10px; border-radius: 9px; cursor: pointer; }
-.req-suggest li:hover { background: color-mix(in srgb, var(--ev-primary) 30%, transparent); }
+.req-suggest li:hover, .req-suggest li.on { background: color-mix(in srgb, var(--ev-primary) 30%, transparent); }
 .req-suggest li span { color: var(--muted); font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }

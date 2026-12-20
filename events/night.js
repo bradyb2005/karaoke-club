@@ -19,6 +19,20 @@ const loadSongs = (fs, db) => (songsP ||= Promise.all([
   fs.getDocs(fs.collection(db, 'karafunSongs')).then((s) => s.docs.map((d) => d.data())).catch(() => []),
 ]).then(([list, found]) => Q.mergeSongs(list, found)));
 const HELPER = `http://127.0.0.1:${Q.HELPER_PORT}`;
+// Suggestion lists, like a search box: ↑/↓ highlight one, Enter picks it (or the first), Esc closes the list
+function suggestKeys(e, ul) {
+  if (!ul || ul.hidden || e.isComposing) return;
+  const lis = [...ul.querySelectorAll('li[data-k]')];
+  if (!lis.length) return;
+  const i = ul._i ?? -1;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    ul._i = e.key === 'ArrowDown' ? (i + 1) % lis.length : i <= 0 ? lis.length - 1 : i - 1;
+    lis.forEach((li, k) => li.classList.toggle('on', k === ul._i));
+    lis[ul._i].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') { e.preventDefault(); lis[Math.max(0, i)].click(); }
+  else if (e.key === 'Escape') ul.hidden = true;
+}
 const shortOf = (c) => `${c.first || ''}${c.last ? ` ${c.last[0].toUpperCase()}.` : ''}`.trim();
 const msOf = (t) => (t?.toMillis ? t.toMillis() : Number(t) || Date.now());
 
@@ -29,7 +43,7 @@ export function night(c) {
   let stops = [];
   const stop = () => {
     stops.forEach((f) => f()); stops = []; clearInterval(tick); tick = 0;
-    main.onclick = main.oninput = main.onsubmit = main.onpointerdown = main.onpointermove = main.onpointerup = main.onpointercancel = null; // the host view's
+    main.onclick = main.oninput = main.onsubmit = main.onkeydown = main.onpointerdown = main.onpointermove = main.onpointerup = main.onpointercancel = null; // the host view's
   };
   let tick = 0;
 
@@ -121,9 +135,13 @@ export function night(c) {
           && `${h.first} ${h.last}`.toLowerCase().split(' ').some((w) => w.startsWith(q))).slice(0, 6).map((h) => ({ a: shortOf(h), uid: h.uid }));
       }
       el.innerHTML = items.map((x, k) => `<li data-k="${k}"><b>${esc(x.a)}</b>${x.b ? ` <span>${esc(x.b)}</span>` : ''}</li>`).join('');
-      el._items = items;
+      el._items = items; el._i = -1;
       el.hidden = !items.length;
     }
+    box.addEventListener('keydown', (e) => {
+      if (e.target.name === 'song') suggestKeys(e, box.querySelector('#reqSuggest'));
+      else if (e.target.name === 'who') suggestKeys(e, box.querySelector('#whoSuggest'));
+    });
     box.addEventListener('input', (e) => {
       if (!f()) return;
       if (e.target.name === 'song') { form.song = e.target.value; suggest('song'); }
@@ -266,9 +284,10 @@ export function night(c) {
       if (e.target.name === 'song') {
         const el = $('hostSuggest'), items = songs?.length ? suggestFor(songs, e.target.value) : [];
         el.innerHTML = items.map((x, k) => `<li data-k="${k}"><b>${esc(x.title)}</b> <span>${esc(x.artist)}</span></li>`).join('');
-        el._items = items; el.hidden = !items.length;
+        el._items = items; el._i = -1; el.hidden = !items.length;
       }
     };
+    main.onkeydown = (e) => { if (e.target.name === 'song' && e.target.closest('#hostAddForm')) suggestKeys(e, $('hostSuggest')); };
     main.onsubmit = (e) => { if (e.target.id === 'hostAddForm') { e.preventDefault(); addSong().catch((ex) => { $('hostAddMsg').textContent = `Couldn't add it: ${ex.code || ex.message}`; }); } };
     const L12 = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
     const members = new Map(); // uid -> profile (for the Performers tab)
