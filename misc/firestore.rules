@@ -317,6 +317,11 @@ service cloud.firestore {
       allow delete: if eventJudge(eid) && resource.data.jid == judgeOf(eid);
       allow write: if isClubOrganizer();
     }
+    // The winner reveal's locked-in results, clubEvents/{eid}/private/reveal { places: [1st, 2nd, 3rd], at }: organizers
+    // only (the big screen is signed in as one), so nobody can read the winners before they're revealed
+    match /clubEvents/{eid}/private/{doc} {
+      allow read, write: if isClubOrganizer();
+    }
     // clubEvents/{eid}/lookups/{songKey}: a guest's song that isn't in KaraFun's main list, waiting for the host's Mac
     // (events/tools/karafun-helper.py) to check KaraFun's community songs. Asked like a request (and not for a song
     // already requested); the host page turns it into a request or marks it 'none'. The guest can take it back.

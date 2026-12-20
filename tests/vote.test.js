@@ -111,3 +111,39 @@ test('the host\'s queue marks the songs that will be voted on', () => {
   const reqs = [r('a', ['amy'], { status: 'sung' }), r('b', ['bo']), r('c', ['amy']), r('d', ['bo']), r('e', ['cy', 'bo'])];
   assert.deepEqual([...V.willVote([reqs[1], reqs[2], reqs[3], reqs[4]], reqs, ['a'])], ['b']); // c: Amy already had hers; d: Bo's second
 });
+
+test('the winner reveal: soon, 3rd, 2nd, 1st, thank you; one click shows the slide, the next who won it', () => {
+  const places = ['a', 'b', 'c'], nm = (rid) => rid.toUpperCase();
+  assert.deepEqual(V.revealSteps(places), ['soon', 'p3', 'p2', 'p1', 'thanks']);
+  assert.deepEqual(V.revealSteps(['a']), ['soon', 'p1', 'thanks']);
+  let at = { step: 0, shown: 0 };
+  const seen = [];
+  while (at) { seen.push(V.revealNow(places, at.step, at.shown, nm)); at = V.revealMove(places, at.step, at.shown, 1); }
+  assert.deepEqual(seen, ['Results coming shortly', '3rd place (winner hidden)', '3rd place: C', '2nd place (winner hidden)', '2nd place: B',
+    '1st place (winner hidden)', '1st place: A', 'Thank you for coming']);
+  assert.equal(V.revealMove(places, 0, 0, -1), null);
+  assert.deepEqual(V.revealMove(places, 2, 0, -1), { step: 1, shown: 1 }); // back from 2nd's slide: 3rd with its winner shown
+  assert.equal(V.revealNext(places, 0, 0, nm), 'Next: 3rd place slide');
+  assert.equal(V.revealNext(places, 1, 0, nm), 'Reveal 3rd place: C');
+  assert.equal(V.revealNext(places, 3, 1, nm), 'Next: Thank you slide');
+  assert.equal(V.revealNext(places, 4, 0, nm), '');
+  assert.equal(V.revealRid(places, 'p2'), 'b');
+  assert.ok(!V.winnerOut(places, 3, 0) && V.winnerOut(places, 3, 1) && V.winnerOut(places, 4, 0));
+});
+
+test('the reveal locks in the top 3 with scores and warns about ties, missing scores and an open vote', () => {
+  const rk = (id, final, aud = final) => ({ r: { id, names: [id] }, s: { final, audienceAvg: aud } });
+  const ranked = [rk('a', 9), rk('b', 8, 7), rk('c', 8, 6), rk('d', null)];
+  assert.deepEqual(V.revealPlaces(ranked), ['a', 'b', 'c']);
+  assert.deepEqual(V.revealPlaces([rk('a', null)]), []);
+  const w = V.revealWarnings(ranked, true);
+  assert.ok(w.some((x) => /No votes or scores yet for: d/.test(x)));
+  assert.ok(w.some((x) => /Tie for 2nd: b and c \(8\.00\)\. The audience's average decides it/.test(x)));
+  assert.ok(w.some((x) => /still open/.test(x)));
+  assert.deepEqual(V.revealWarnings([rk('a', 9), rk('b', 8), rk('c', 7)], false), []);
+  assert.ok(V.revealWarnings([rk('a', 9)], false).some((x) => /Fewer than 3/.test(x)));
+});
+
+test('Firestore rules: the reveal\'s locked-in results are for organizers only', () => {
+  assert.match(block('match /clubEvents/{eid}/private/{doc}'), /allow read, write: if isClubOrganizer\(\);\s*$/);
+});

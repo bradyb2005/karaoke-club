@@ -10,8 +10,8 @@ import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=16';
-import * as V from './vote-logic.js?v=1';
+import { night } from './night.js?v=17';
+import * as V from './vote-logic.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);

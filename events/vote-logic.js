@@ -89,3 +89,58 @@ export function willVote(seq = [], reqs = [], voted = []) {
   for (const r of seq) if (r && voteFor(r, reqs, acc) === 'ok') { out.add(r.id); if (!acc.includes(r.id)) acc.push(r.id); }
   return out;
 }
+
+// ---- The winner reveal on the big screen (piece 3), only with the Best performance prize.
+// The host locks in the top 3 when it starts (clubEvents/{eid}/private/reveal { places: [1st, 2nd, 3rd] }, organizers
+// only, so nobody can read the winners early); clubEventLive.reveal { on, step, shown, music } is where the show is.
+export const PLACE = { 1: '1st', 2: '2nd', 3: '3rd' };
+// The top 3 that have a score (ranked: from ranking())
+export const revealPlaces = (ranked = []) => ranked.filter((x) => x.s.final != null).slice(0, 3).map((x) => x.r.id);
+// The slides: results coming shortly, 3rd, 2nd, 1st (those there are), thank you
+export const revealSteps = (places = []) => ['soon', ...[3, 2, 1].filter((n) => places[n - 1]).map((n) => `p${n}`), 'thanks'];
+const items = (step) => (/^p\d$/.test(step) ? 1 : 0);
+export const revealRid = (places, step) => (/^p\d$/.test(step || '') ? places[Number(step[1]) - 1] : null);
+// One click = the slide, the next click shows who won it. Returns the new { step, shown }, or null at either end.
+export function revealMove(places, step, shown, dir) {
+  const steps = revealSteps(places);
+  let i = Math.min(step || 0, steps.length - 1), k = shown || 0;
+  if (dir > 0) {
+    if (k < items(steps[i])) k++;
+    else if (i + 1 < steps.length) { i++; k = 0; } else return null;
+  } else if (k > 0) k--;
+  else if (i > 0) { i--; k = items(steps[i]); } else return null;
+  return { step: i, shown: k };
+}
+// What's on screen now, and what the host's next click does. nameOf: rid -> the singer's name
+export function revealNow(places, step, shown, nameOf) {
+  const s = revealSteps(places)[step || 0];
+  if (s === 'soon') return 'Results coming shortly';
+  if (s === 'thanks') return 'Thank you for coming';
+  const n = Number(s[1]);
+  return shown ? `${PLACE[n]} place: ${nameOf(revealRid(places, s))}` : `${PLACE[n]} place (winner hidden)`;
+}
+export function revealNext(places, step, shown, nameOf) {
+  const steps = revealSteps(places), i = step || 0, s = steps[i];
+  if ((shown || 0) < items(s)) return `Reveal ${PLACE[s[1]]} place: ${nameOf(revealRid(places, s))}`;
+  const n = steps[i + 1];
+  return !n ? '' : n === 'thanks' ? 'Next: Thank you slide' : `Next: ${PLACE[n[1]]} place slide`;
+}
+// 1st place is on screen (or the reveal has moved past it): the celebration song plays
+export function winnerOut(places, step, shown) {
+  const i = revealSteps(places).indexOf('p1');
+  return i >= 0 && ((step || 0) > i || ((step || 0) === i && (shown || 0) > 0));
+}
+// What the host is warned about before locking in the results (ranked: from ranking(); voteOpen: a vote is still open)
+export function revealWarnings(ranked = [], voteOpen = false, nameOf = (r) => r.names?.join(' & ')) {
+  const warn = [], none = ranked.filter((x) => x.s.final == null);
+  if (none.length) warn.push(`No votes or scores yet for: ${none.map((x) => nameOf(x.r)).join(', ')}.`);
+  for (let i = 0; i < Math.min(3, ranked.length - 1); i++) {
+    const a = ranked[i], b = ranked[i + 1];
+    if (a.s.final != null && b.s.final != null && Math.abs(a.s.final - b.s.final) < 1e-9) {
+      warn.push(`Tie for ${PLACE[i + 1]}: ${nameOf(a.r)} and ${nameOf(b.r)} (${fmtScore(a.s.final, 2)}). ${a.s.audienceAvg !== b.s.audienceAvg ? 'The audience\'s average decides it.' : 'Whoever sang first goes ahead.'}`);
+    }
+  }
+  if (ranked.filter((x) => x.s.final != null).length < 3) warn.push('Fewer than 3 singers have scores, so some places will be skipped.');
+  if (voteOpen) warn.push('Voting is still open on a song; it will close.');
+  return warn;
+}
