@@ -4,9 +4,12 @@
 //   Hosts: #host/ID, the live queue (drag to reorder, up now, done, remove), requests open/closed, and the performers.
 //   KaraFun (phase 3b): on the Mac with KaraFun, the host page talks to events/tools/karafun-helper.py: Add all to
 //   KaraFun, song lengths, and community lookups for guests' songs that aren't in KaraFun's main list.
+//   Big screen (phase 3c): #screen/ID in a browser window on the projector, on the KaraFun Mac: Now playing / Up next,
+//   between songs the logo, up next and a QR code, and pre-show slides if the host turns them on. The host page on that
+//   Mac swaps the projector between KaraFun and the big screen through the helper (clubEventLive.screen).
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
 //   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}.
-import * as Q from './queue-logic.js?v=4';
+import * as Q from './queue-logic.js?v=5';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
@@ -294,6 +297,8 @@ export function night(c) {
     let live = null;
     const ref = (id) => live.lf.doc(live.ldb, 'clubEvents', eid, 'requests', id);
     const lookupRef = (id) => live.lf.doc(live.ldb, 'clubEvents', eid, 'lookups', id);
+    const liveRef = () => live.lf.doc(live.ldb, 'clubEventLive', eid);
+    const slides = Q.preshowSlides(ev); // the big screen's pre-show slides
 
     // ---- KaraFun on this computer (events/tools/karafun-helper.py). Only after a host connects it on this computer
     // (remembered), so tablets at the door never ask for local network access.
@@ -316,11 +321,12 @@ export function night(c) {
         kf.ok = true; kf.st = st;
         for (const res of st.results) await applyResult(res);
         kf.seq = Math.max(kf.seq, st.seq);
+        await sendScreen();
         await sendLookups();
         await sendRemovals();
         await autoSync();
       } catch { kf.ok = false; kf.st = null; }
-      const shown = JSON.stringify([kf.ok, kf.st && [kf.st.running, kf.st.busy, kf.st.todo.length, kf.st.fake, kf.st.kfq], kf.err, kf.syncErr]);
+      const shown = JSON.stringify([kf.ok, kf.st && [kf.st.running, kf.st.busy, kf.st.todo.length, kf.st.fake, kf.st.kfq], kf.err, kf.syncErr, kf.scrErr]);
       if (shown !== kf.shown) { kf.shown = shown; draw(); }
       kfTimer = setTimeout(pollHelper, kf.ok ? 2000 : 8000);
     }
@@ -331,6 +337,7 @@ export function night(c) {
       const lf = live.lf, info = Q.songInfo(res), warn = (e) => console.warn(e);
       if (info) await lf.setDoc(lf.doc(live.ldb, 'karafunSongs', res.id), { ...info, at: lf.serverTimestamp() }, { merge: true }).catch(warn);
       if (res.kind === 'sync' || res.kind === 'remove') { kf.syncErr = res.ok ? '' : String(res.error || ''); return; }
+      if (res.kind === 'screen') { kf.scrErr = res.ok ? '' : String(res.error || ''); return; }
       if (res.kind === 'queue') {
         if (!last.reqs.some((r) => r.id === res.id)) return;
         await lf.updateDoc(ref(res.id), res.ok ? { kf: lf.serverTimestamp(), kfErr: lf.deleteField(), kfTitle: String(res.title || res.song).slice(0, 200), ...(info?.secs ? { secs: info.secs } : {}) }
@@ -344,6 +351,16 @@ export function night(c) {
       if (x.req) batch.set(ref(l.id), x.req);
       batch.update(lookupRef(l.id), { status: x.status, msg: String(res.msg || '').slice(0, 300) });
       await batch.commit().catch(warn);
+    }
+    // The projector: KaraFun or the big screen (clubEventLive.screen), told to the helper once per change, on this Mac only
+    const scrKey = `kfScreen:${eid}`;
+    async function sendScreen() {
+      if (!kf.ok || !kf.st?.screen || !last) return;
+      const s = last.live.screen, cmd = Q.screenCmd(s, localStorage.getItem(scrKey));
+      if (!cmd) return;
+      localStorage.setItem(scrKey, s.id); // first, so a second host tab on this Mac doesn't send it too
+      const r = await fetch(`${HELPER}/screen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) });
+      if (!r.ok) throw new Error(`the KaraFun helper said ${r.status}`);
     }
     async function sendLookups() {
       const want = last.lookups.filter((l) => l.status === 'pending' && !kf.sent.has(l.id));
@@ -411,6 +428,7 @@ export function night(c) {
         body = `<p class="muted">✓ Connected${st.fake ? ' (fake KaraFun, for testing)' : ''}. ${st.running ? '' : '<b class="bad">KaraFun isn\'t open.</b> '}${st.busy ? `Working on “${esc(st.busy.song)}”${st.todo.length ? ` (${st.todo.length} more)` : ''}…` : ''}</p>
           <div class="row"><button class="btn primary" data-h="kfall"${todo ? '' : ' disabled'}>Add all to KaraFun${todo ? ` (${todo})` : ''}</button><button class="linkish" data-h="kfoff">Disconnect</button></div>
           <p class="hint">Adds the songs not in KaraFun yet, in queue order, with the singers' names. After that, KaraFun's queue follows this page: move songs here, not in KaraFun. While a song plays, KaraFun's #1 is left alone.</p>
+          ${st.screen ? '' : '<p class="bad">This helper is from before the big screen: stop it (Ctrl+C in Terminal) and paste the command again, so this page can swap the projector between KaraFun and the big screen.</p>'}
           ${kfOrderHtml()}`;
       }
       const looks = pend.map((l) => `<li><b>${esc(l.song)}</b> <span>${esc(l.artist)}</span><small>${esc((l.names || []).join(' & '))} · ${kf.ok ? (kf.sent.has(l.id) ? 'checking KaraFun…' : 'waiting') : 'waiting for the KaraFun Mac'}</small>
@@ -438,7 +456,7 @@ export function night(c) {
     const kfMark = (r) => `${r.secs > 0 ? ` · ${Q.fmtLen(r.secs)}` : ''}${r.kf ? ' <small class="q-tag kf-in">✓ in KaraFun</small>' : r.kfErr ? ` <small class="bad">KaraFun: ${esc(r.kfErr)}</small>` : ''}`;
     const kfOne = (r) => (kf.ok && !r.kf ? `<button class="linkish" data-h="kf1" data-id="${esc(r.id)}">→ KaraFun</button>` : '');
 
-    live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); });
+    live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); sendScreen().catch((e) => console.warn(e)); });
     tick = setInterval(() => last && draw(), 30000);
     pollHelper();
 
@@ -454,7 +472,7 @@ export function night(c) {
       else drawWho();
       $('hostView').innerHTML = `<div class="head-row"><div><a href="#" class="linkish">← Events</a><h1>${esc(ev.name)}</h1>
           <p class="muted" style="margin:0">${st.here.length} checked in · ${order.length} waiting · ${sung.length} sung${order.length ? ` · queue ends about ${Q.fmtClock(times[times.length - 1])}` : ''}</p></div>
-        <div class="row"><a class="btn sm" href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a>
+        <div class="row"><a class="btn sm" href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn sm launch" href="#checkin/${encodeURIComponent(eid)}">Check-in desk</a><a class="btn sm" href="#screen/${encodeURIComponent(eid)}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Big screen ↗</a>
           ${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}
           <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
         <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
@@ -463,7 +481,8 @@ export function night(c) {
         ${tab === 'queue' ? `
         <section class="panel now-panel"><h2>On stage</h2>${cur ? `<div class="q-row now"><div><b>${esc(cur.song)}</b> <span class="muted">${esc(cur.artist)}</span><div>${esc(cur.names.join(' & '))}${kfMark(cur)}</div></div>
             <div class="row">${kfOne(cur)}<button class="btn primary" data-h="done" data-id="${esc(cur.id)}">Done ✓</button><button class="btn sm" data-h="back" data-id="${esc(cur.id)}">Back to the queue</button></div></div>`
-          : `<p class="muted">No one yet.${order.length ? ' Press <b>Up now</b> on the first song when they go up.' : ''}</p>`}</section>
+          : `<p class="muted">No one yet.${order.length ? ' Press <b>Up now</b> on the first song when they go up.' : ''}</p>`}
+          ${screenHtml(st, cur)}</section>
         ${kfHtml(order, cur)}
         <section class="panel"><h2>Queue</h2><p class="hint">Drag ⠿ to move a song: it stays under the song you put it under. New requests slot in by the rules (first songs first).</p>
           <ol class="q-host" id="qHost">${order.map((r, i) => `<li class="q-row" data-id="${esc(r.id)}">
@@ -477,6 +496,16 @@ export function night(c) {
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
         ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
         : peopleHtml(st)}`;
+    }
+    // The projector on the KaraFun Mac: KaraFun or the big screen, and the pre-show slides before the first song
+    function screenHtml(st, cur) {
+      const onKf = !!st.live.screen?.kf, started = cur || st.reqs.some((r) => r.status === 'sung');
+      return `<div class="scr-ctl"><span class="muted">Projector: <b>${onKf ? 'KaraFun' : 'big screen'}</b></span>
+        ${cur ? '<button class="btn sm primary" data-h="scr" data-kf="1" data-play="1" title="Shows KaraFun on the projector and plays the song">▶ Play in KaraFun</button>' : ''}
+        <button class="btn sm" data-h="scr" data-kf="${onKf ? '' : '1'}">${onKf ? 'Show the big screen' : 'Show KaraFun'}</button>
+        ${!started && slides.length ? `<label class="switch-row"><input type="checkbox" data-h="preshow"${st.live.preshow ? ' checked' : ''}> Pre-show slides until the first song</label>` : ''}</div>
+        ${kf.scrErr ? `<p class="bad">${esc(kf.scrErr)}</p>` : ''}
+        <p class="hint">Open <b>Big screen</b> on the KaraFun Mac and put it full screen on the projector. <b>Up now</b> shows the singer there; <b>Play in KaraFun</b> switches to KaraFun and starts the song; <b>Done ✓</b> switches back.${kf.ok ? '' : ' The switching needs the KaraFun helper connected on that Mac (KaraFun box below).'}</p>`;
     }
     // Performers: everyone in tonight's queue, with their details and songs
     function peopleHtml(st) {
@@ -519,8 +548,15 @@ export function night(c) {
           const batch = lf.writeBatch(live.ldb), cur = nowReq(st.reqs);
           if (cur) batch.update(ref(cur.id), { status: 'sung', sungAt: lf.serverTimestamp() });
           batch.update(ref(id), { status: 'now', startedAt: lf.serverTimestamp(), pinAfter: lf.deleteField() });
+          if (st.live.screen?.kf) batch.set(liveRef(), { screen: Q.screenState(false) }, { merge: true }); // the big screen shows who's up
           await batch.commit();
-        } else if (b.dataset.h === 'done') await lf.updateDoc(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
+        } else if (b.dataset.h === 'done') {
+          const batch = lf.writeBatch(live.ldb);
+          batch.update(ref(id), { status: 'sung', sungAt: lf.serverTimestamp() });
+          batch.set(liveRef(), { screen: Q.screenState(false) }, { merge: true }); // back to the big screen
+          await batch.commit();
+        } else if (b.dataset.h === 'scr') await lf.setDoc(liveRef(), { screen: Q.screenState(!!b.dataset.kf, !!b.dataset.play) }, { merge: true });
+        else if (b.dataset.h === 'preshow') await lf.setDoc(liveRef(), { preshow: b.checked }, { merge: true });
         else if (b.dataset.h === 'back') await lf.updateDoc(ref(id), { status: 'queued', pinAfter: '', startedAt: lf.deleteField() });
         else if (b.dataset.h === 'clear') {
           if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles) are deleted, and requests close.', { ok: 'Clear it all' })) return;
@@ -586,5 +622,82 @@ export function night(c) {
     main.onpointercancel = drop;
   }
 
-  return { guestPanel, showHost, stop };
+  // ---------------------------------------------------------------- the big screen: #screen/ID (phase 3c)
+  // In a browser window on the projector, on the KaraFun Mac. The host page swaps the projector between KaraFun (while a
+  // song plays) and this page (between songs) through the KaraFun helper.
+  async function showScreen(eid) {
+    stop();
+    main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the big screen…</span></p><p class="night-err bad"></p>';
+    let ev;
+    try { ev = (await fs.getDoc(fs.doc(db, 'clubEvents', eid))).data(); } catch (e) { main.innerHTML = `<p class="bad">${esc(e.code || e.message)}</p>`; return; }
+    if (!ev) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p>'; return; }
+    c.theme(ev);
+    document.body.classList.add('screen-mode');
+    const slides = Q.preshowSlides(ev), url = `${location.origin}/events/?e=${encodeURIComponent(eid)}`;
+    let qr = '';
+    c.loadQr().then(() => { qr = c.qrSvg(url); shown = ''; draw(); });
+    // Profile photos (organizers can read members), fetched once each
+    const photos = new Map();
+    const photoOf = (uid) => {
+      if (photos.has(uid)) return photos.get(uid);
+      photos.set(uid, '');
+      if (!uid.startsWith('test-') && !L.isDeletedId(uid)) {
+        fs.getDoc(fs.doc(db, 'members', uid)).then((d) => { const p = d.data()?.photo; if (p) { photos.set(uid, L.bigPhoto(p)); shown = ''; draw(); } }).catch(() => {});
+      }
+      return '';
+    };
+    const initials = (name) => esc(String(name || '?').replace(/\./g, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase());
+    const pics = (r, cls) => `<div class="scr-pics ${cls} n${Math.min(r.performers.length, 4)}">${r.performers.slice(0, 4).map((uid, i) => {
+      const p = photoOf(uid);
+      return `<span class="scr-pic" style="--i:${i}">${p ? `<img src="${esc(p)}" alt="" referrerpolicy="no-referrer">` : `<b>${initials(r.names[i])}</b>`}</span>`;
+    }).join('')}</div>`;
+    const names = (r) => esc(r.names.join(' & '));
+    const ICON = {
+      note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v11.6A3.5 3.5 0 1 0 11 18V8h8V3z"/></svg>',
+      person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4.5"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/></svg>',
+    };
+    const logo = (cls) => (ev.logo ? `<img class="${cls}" src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : `<h1 class="${cls} scr-title">${esc(ev.name)}</h1>`);
+    const nextHtml = (r) => (r ? `<div class="scr-next"><span class="k">Up next:</span>${pics(r, 'sm')}<b>${names(r)}</b><span class="scr-song">${esc(r.song)} · ${esc(r.artist)}</span></div>` : '');
+    const qrBox = (big) => (qr ? `<aside class="scr-qr${big ? ' big' : ''}"><div class="qr">${qr}</div><div><b>Request a song</b><span>Check in at the door, then scan</span></div></aside>` : '');
+    function slideHtml(id) {
+      if (id === 'welcome') return `<div class="scr-center">${logo('scr-logo')}<p class="scr-when">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p>${ev.short ? `<p class="scr-lede">${esc(ev.short)}</p>` : ''}</div>`;
+      if (id === 'prizes') {
+        const list = [ev.prizes?.performance && ['🎤', 'Best performance', 'Voted by you (and our judges)'], ev.prizes?.bestDressed && ['✨', 'Best dressed', 'Voted by you after the show']].filter(Boolean);
+        return `<div class="scr-center"><h1 class="scr-head">Prizes tonight</h1><ul class="scr-prizes">${list.map(([e, t, s]) => `<li><span>${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul></div>`;
+      }
+      return `<div class="scr-center scr-scan"><h1 class="scr-head">Sing with us!</h1>${qrBox(true)}<p class="scr-lede">Check in at the door, then scan to request songs${ev.prizes?.performance ? ' and vote' : ''}.</p></div>`;
+    }
+    let last = null, shown = '';
+    function draw() {
+      if (!location.hash.startsWith('#screen/') || !last) return;
+      const sc = Q.screenScene(last.reqs, last.live, slides), slide = sc.kind === 'preshow' ? Q.slideAt(slides, Date.now()) : '';
+      const key = JSON.stringify([sc.kind, slide, sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length]);
+      if (key === shown) return;
+      shown = key;
+      let html;
+      if (sc.kind === 'now') {
+        const r = sc.cur;
+        html = `<div class="scr scr-now">${logo('scr-corner')}<h1 class="scr-head">Now playing:</h1>
+          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${Q.nameVh(r.names.join(' & ')).toFixed(2)}vh">${names(r)}</div>
+            <ul><li>${ICON.note}<span>${esc(r.song)}</span></li><li>${ICON.person}<span>${esc(r.artist)}</span></li></ul></div></div>
+          ${nextHtml(sc.next)}</div>`;
+      } else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
+      else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : '<p class="scr-lede">Request a song to get the night started!</p>'}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
+      $('scrStage').innerHTML = html;
+    }
+    main.innerHTML = `<div id="scrStage" class="scr-stage"></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
+    main.onclick = (e) => {
+      const b = e.target.closest('[data-s="fs"]');
+      if (b) document.documentElement.requestFullscreen?.().catch(() => {});
+    };
+    // The buttons hide after a few seconds without the mouse moving
+    let idle = 0;
+    const wake = () => { document.body.classList.remove('scr-idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('scr-idle'), 3000); };
+    main.onpointermove = wake; wake();
+    stops.push(() => { clearTimeout(idle); document.body.classList.remove('scr-idle'); });
+    await watch(eid, (st) => { last = st; draw(); });
+    tick = setInterval(draw, 1000); // the pre-show slides move on by the clock
+  }
+
+  return { guestPanel, showHost, showScreen, stop };
 }

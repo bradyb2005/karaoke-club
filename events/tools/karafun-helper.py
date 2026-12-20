@@ -15,6 +15,8 @@ What it does, for the host page open in a browser on this Mac (http://127.0.0.1:
   - takes songs out of KaraFun's queue when they're removed on the site
   - keeps KaraFun's queue in the site's order (by typing each song's new number in KaraFun's # column; while a song
     plays, KaraFun's #1 is left alone)
+  - swaps the projector between KaraFun and the big screen (the browser): KaraFun to the front (and play) when the
+    host presses Play in KaraFun, the browser back to the front when the song is done
 Stop it with Ctrl+C.
 
 The first time, switch on Terminal in System Settings > Privacy & Security > Accessibility (and Screen & System
@@ -430,6 +432,17 @@ class Jobs:
             self.cv.notify()
         return 1
 
+    def add_screen(self, cmd):
+        """KaraFun or the big screen on the projector: goes first (before songs waiting to be queued); only the newest counts."""
+        if cmd not in ('show', 'play', 'back'):
+            return 0
+        with self.cv:
+            self.todo = deque(j for j in self.todo if j['kind'] != 'screen')
+            self.todo.appendleft({'kind': 'screen', 'id': 'screen', 'song': {'show': 'Show KaraFun', 'play': 'Play in KaraFun', 'back': 'Back to the big screen'}[cmd],
+                                  'artist': '', 'cmd': cmd})
+            self.cv.notify()
+        return 1
+
     def read_kf(self):
         rows = read_queue_now()
         return {'rows': [{k: r[k] for k in ('title', 'artist', 'singer')} for r in rows], 'playing': bool(rows) and NP.kf_playing()}
@@ -464,7 +477,7 @@ class Jobs:
     def status(self, since):
         kfq = self.kf_queue()
         with self.cv:
-            return {'helper': 'events', 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
+            return {'helper': 'events', 'screen': True, 'fake': FAKE, 'running': True if FAKE else NP.kf_running(),
                     'busy': self.current and {k: self.current[k] for k in ('kind', 'id', 'song')},
                     'todo': [{'kind': j['kind'], 'id': j['id']} for j in self.todo],
                     'seq': self.seq, 'results': [r for r in self.results if r['seq'] > since], 'kfq': kfq}
@@ -485,13 +498,16 @@ class Jobs:
                 self.results = (self.results + [r])[-300:]
                 self.current = None
                 self.kfq_at = 0  # read KaraFun's queue again on the next /status
-            what = f'"{j["song"]}" by {j["artist"]}'
+            what = f'"{j["song"]}"' + (f' by {j["artist"]}' if j['artist'] else '')
             if r.get('error'):
                 print(f'{j["kind"]} {what}: failed: {r["error"]}', flush=True)
             else:
                 print(f'{j["kind"]} {what}: {r.get("msg", "")}', flush=True)
 
     def run(self, j):
+        if j['kind'] == 'screen':
+            ok, msg = self.kf.do(j['cmd'], {'show': True})
+            return {'ok': bool(ok), **({'msg': msg} if ok else {'error': msg})}
         if j['kind'] == 'lookup':
             return self.lookup(j)
         if j['kind'] == 'remove':
@@ -548,6 +564,8 @@ class FakeJobs(Jobs):
 
     def run(self, j):
         time.sleep(0.8)
+        if j['kind'] == 'screen':
+            return {'ok': True, 'msg': f'(fake) {j["song"]}.'}
         if j['kind'] == 'remove':
             k = find_row(self.fq, j['song'], j['singer'])
             if k is not None:
@@ -610,12 +628,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin()[0]:
             return self.reply(403)
         path = urlparse(self.path).path
-        if path not in ('/queue', '/lookup', '/sync', '/remove'):
+        if path not in ('/queue', '/lookup', '/sync', '/remove', '/screen'):
             return self.reply(404)
         try:
             body = json.loads(self.rfile.read(min(200000, int(self.headers.get('Content-Length') or 0))) or b'{}')
         except ValueError:
             body = {}
+        if path == '/screen':
+            n = jobs.add_screen(body.get('cmd') if isinstance(body, dict) else None)
+            return self.reply(202 if n else 400, {'ok': bool(n)})
         songs = body.get('songs') if isinstance(body, dict) else None
         if not isinstance(songs, list):
             return self.reply(400, {'ok': False})

@@ -1,7 +1,7 @@
 // The song queue at a regular event (tested in tests/queue.test.js).
 // Requests: Firestore clubEvents/{eid}/requests/{id}, id = the song's key, so a song can only be requested once per event.
 //   { song, artist, performers: [uid], names: ['Alex B.'], by: uid, at, status: 'queued' | 'now' | 'sung', pinAfter?, sungAt? }
-// The live state: clubEventLive/{eid} { requestsOpen }
+// The live state: clubEventLive/{eid} { requestsOpen, preshow (big screen: pre-show slides before the first song), screen (see screenState) }
 import { kfNorm } from '../the-voice/form-logic.js?v=5';
 
 export const MAX_PERFORMERS = 4;
@@ -211,3 +211,31 @@ export function kfCheck(want, kfq) {
 export const kfTracked = (reqs) => new Map(reqs.filter((r) => r.kf && r.status !== 'sung')
   .map((r) => [r.id, { id: r.id, title: r.kfTitle || r.song, singer: kfSinger(r) }]));
 export const kfGone = (before, reqs) => [...before.values()].filter((x) => !reqs.some((r) => r.id === x.id));
+
+// ---- The big screen (phase 3c): #screen/ID, on the KaraFun Mac
+// What it shows: the song on stage ("Now playing", with who's up next), between songs (the logo, up next and a QR code
+// to request songs), or the event's pre-show slides when the host turns them on, until the first song goes up.
+export function screenScene(reqs, live = {}, slides = []) {
+  const cur = reqs.find((r) => r.status === 'now') || null, next = queueOrder(reqs)[0] || null;
+  if (cur) return { kind: 'now', cur, next };
+  if (live.preshow && slides.length && !reqs.some((r) => r.status === 'sung')) return { kind: 'preshow', next };
+  return { kind: 'between', next };
+}
+// The pre-show slides a regular night shows, in order: the event's ticked ones that have something to show
+export function preshowSlides(ev = {}) {
+  const on = ev.slides?.preshow || [];
+  return ['welcome', 'prizes', 'scan'].filter((id) => on.includes(id) && (id !== 'prizes' || !!(ev.prizes?.performance || ev.prizes?.bestDressed)));
+}
+export const SLIDE_SECS = 10;
+export const slideAt = (list, now) => (list.length ? list[Math.floor(now / (SLIDE_SECS * 1000)) % list.length] : null);
+// The singer's name on the big screen: long names start smaller (in vh)
+export const nameVh = (text) => Math.min(11, Math.max(5, 150 / Math.max(10, String(text || '').length)));
+// Which app the KaraFun Mac shows on the projector: clubEventLive/{eid}.screen { kf: KaraFun (true) or the big screen,
+// play: start the song too, id, at }. Every change gets a new id; the host page on that Mac tells the helper once per id,
+// and only within 2 minutes (so opening the host page later doesn't replay an old switch).
+export const SCREEN_CMD_MS = 2 * 60 * 1000;
+export const screenState = (kf, play = false, now = Date.now(), rand = Math.random) => ({ kf: !!kf, play: !!kf && !!play, at: now, id: `${now.toString(36)}${rand().toString(36).slice(2, 6)}` });
+export function screenCmd(screen, doneId, now = Date.now()) {
+  if (!screen?.id || screen.id === doneId || !(now - Number(screen.at) < SCREEN_CMD_MS)) return null;
+  return screen.kf ? (screen.play ? 'play' : 'show') : 'back';
+}

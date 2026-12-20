@@ -4,12 +4,12 @@
 //   /events/?e=ID         an event's public page (only once it's published; organizers also see drafts)
 //   /events/#checkin/ID, ?join=CODE   check-in desk, a new guest's sign-up; /profile/ (this script too) your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
-// Hosting the night itself (queue, check-in, big screen) comes in the next phases.
+//   /events/#host/ID, #screen/ID  running the night (queue, KaraFun) and the big screen on the KaraFun Mac (night.js)
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import { accounts } from './accounts.js?v=15';
-import { night } from './night.js?v=14';
+import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
+import { night } from './night.js?v=15';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
@@ -67,7 +67,7 @@ async function init() {
   ({ authApi, auth } = await fbAuth());
   acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
-  nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer });
+  nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer, theme, loadQr, qrSvg });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
     ({ owner: isOwnerNow, admin: isAdmin, admins } = await clubRoles(u)); // only the owner and the admins can read site/admins
@@ -80,7 +80,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 
 async function route() {
   if (!authKnown) return;
-  document.body.classList.remove('desk-mode'); // the check-in desk sets it again
+  document.body.classList.remove('desk-mode', 'screen-mode'); // the check-in desk and the big screen set them again
   nt.stop(); // the queue's live updates
   if (publicId) return showPublic(publicId);
   if (joinCode) return acc.showJoin(joinCode);
@@ -100,6 +100,7 @@ async function route() {
   if (h === '#new') return openEditor(null);
   if (h.startsWith('#edit/')) return openEditor(decodeURIComponent(h.slice(6)));
   if (h.startsWith('#host/')) { draft = null; draftId = null; return nt.showHost(decodeURIComponent(h.slice(6))); }
+  if (h.startsWith('#screen/')) { draft = null; draftId = null; return nt.showScreen(decodeURIComponent(h.slice(8))); }
   if (h === '#members') { draft = null; draftId = null; return acc.showMembers(); }
   if (h.startsWith('#member/')) { draft = null; draftId = null; return acc.showMember(decodeURIComponent(h.slice(8))); }
   if (h.startsWith('#checkin/')) { draft = null; draftId = null; return acc.showCheckin(decodeURIComponent(h.slice(9))); }
@@ -137,7 +138,7 @@ async function showList(msg) {
     ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
     <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
     ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}
-    <p class="muted" style="margin-top:30px;font-size:14px">Open <b>Check-in desk</b> on the tablet at the door. Running the night itself (the song queue, the big screen) comes next.</p>
+    <p class="muted" style="margin-top:30px;font-size:14px">Open <b>Check-in desk</b> on the tablet at the door, <b>Run the night</b> for the song queue, and from there <b>Big screen</b> on the KaraFun Mac.</p>
     ${isOrganizer() ? '<p><button class="btn sm" data-l="voice">Import The Voice UBCO history</button> <span class="muted" style="font-size:13px">After a Voice show: adds who sang (song, place) and who checked in to their profiles.</span></p>' : ''}`;
 }
 main.addEventListener('click', async (e) => {
@@ -448,16 +449,8 @@ function uploadFont() {
 }
 
 // ---------------------------------------------------------------- an event's public page
-async function showPublic(id) {
-  let ev;
-  try {
-    const snap = await fs.getDoc(fs.doc(db, 'clubEvents', id));
-    ev = snap.exists() ? snap.data() : null;
-  } catch { ev = null; } // a draft: only organizers can read it
-  if (!ev) {
-    main.innerHTML = `<div class="center-box"><h1>Event not found</h1><p class="muted">This event isn't published yet, or the link is wrong.</p><p><a class="btn" href="../#events">See upcoming events</a></p></div>`;
-    return;
-  }
+// The event's colours and fonts (its public page and the big screen)
+function theme(ev) {
   const p = { ...L.BRAND, ...ev.palette };
   document.title = `${ev.name} | SUO Karaoke Club`;
   document.body.classList.add('themed');
@@ -468,6 +461,18 @@ async function showPublic(id) {
   useFont(ev.fontHeading); useFont(ev.fontBody);
   if (ev.fontHeading) root.setProperty('--ev-heading', fontStack(ev.fontHeading));
   if (ev.fontBody) root.setProperty('--ev-body', fontStack(ev.fontBody));
+}
+async function showPublic(id) {
+  let ev;
+  try {
+    const snap = await fs.getDoc(fs.doc(db, 'clubEvents', id));
+    ev = snap.exists() ? snap.data() : null;
+  } catch { ev = null; } // a draft: only organizers can read it
+  if (!ev) {
+    main.innerHTML = `<div class="center-box"><h1>Event not found</h1><p class="muted">This event isn't published yet, or the link is wrong.</p><p><a class="btn" href="../#events">See upcoming events</a></p></div>`;
+    return;
+  }
+  theme(ev);
   const map = L.mapLinks(ev);
   const paras = String(ev.description || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   main.innerHTML = `<article class="event-page">

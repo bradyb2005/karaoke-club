@@ -75,3 +75,43 @@ test('a request needs a KaraFun song nobody has requested', () => {
   assert.match(Q.requestProblem({ ...ok, taken: true }), /already requested/);
   assert.match(Q.requestProblem({ ...ok, performers: ['a', 'b', 'c', 'd', 'e'] }), /Up to 4/);
 });
+
+// ---- the big screen (phase 3c)
+test('big screen: now playing with up next, the pre-show only before the first song, else between songs', () => {
+  const q = [r('a', ['s1'], 1), r('b', ['s2'], 2)];
+  let sc = Q.screenScene(q, {}, ['welcome']);
+  assert.deepEqual([sc.kind, sc.cur, sc.next.id], ['between', undefined, 'a']);
+  assert.equal(Q.screenScene(q, { preshow: true }, ['welcome']).kind, 'preshow');
+  assert.equal(Q.screenScene(q, { preshow: true }, []).kind, 'between'); // no slides to show
+  sc = Q.screenScene([r('a', ['s1'], 1, { status: 'now' }), r('b', ['s2'], 2)], { preshow: true }, ['welcome']);
+  assert.deepEqual([sc.kind, sc.cur.id, sc.next.id], ['now', 'a', 'b']);
+  // once someone has sung, the pre-show is over even if it's still switched on
+  assert.equal(Q.screenScene([r('a', ['s1'], 1, { status: 'sung' }), r('b', ['s2'], 2)], { preshow: true }, ['welcome']).kind, 'between');
+  assert.equal(Q.screenScene([], {}, []).next, null);
+});
+
+test('big screen: pre-show slides are the ticked ones that have something to show, 10 s each', () => {
+  const ev = { slides: { preshow: ['scan', 'welcome', 'prizes', 'sponsors'] }, prizes: { performance: false, bestDressed: false } };
+  assert.deepEqual(Q.preshowSlides(ev), ['welcome', 'scan']);
+  assert.deepEqual(Q.preshowSlides({ ...ev, prizes: { bestDressed: true } }), ['welcome', 'prizes', 'scan']);
+  assert.deepEqual(Q.preshowSlides({}), []);
+  assert.equal(Q.slideAt(['a', 'b'], 0), 'a');
+  assert.equal(Q.slideAt(['a', 'b'], 10000), 'b');
+  assert.equal(Q.slideAt(['a', 'b'], 20000), 'a');
+  assert.equal(Q.slideAt([], 0), null);
+  assert.ok(Q.nameVh('Al') > Q.nameVh('Alexandra Q. & Bartholomew R. & Christopher S.'));
+  assert.equal(Q.nameVh(''), 11);
+});
+
+test('projector switch: told to the helper once per change, and never an old one', () => {
+  const now = 1_000_000;
+  const play = Q.screenState(true, true, now, () => 0.5), back = Q.screenState(false, true, now, () => 0.25);
+  assert.equal(Q.screenCmd(play, null, now), 'play');
+  assert.equal(Q.screenCmd(back, null, now), 'back');
+  assert.equal(back.play, false); // play only goes with KaraFun
+  assert.equal(Q.screenCmd(Q.screenState(true, false, now), null, now), 'show');
+  assert.equal(Q.screenCmd(play, play.id, now), null); // already sent
+  assert.equal(Q.screenCmd(play, null, now + Q.SCREEN_CMD_MS), null); // too old: opening the host page later doesn't replay it
+  assert.equal(Q.screenCmd(undefined, null, now), null);
+  assert.notEqual(play.id, back.id);
+});

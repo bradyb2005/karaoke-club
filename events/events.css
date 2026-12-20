@@ -321,3 +321,70 @@ body.themed .site-foot a { color: var(--ev-secondary); }
 .switch-row input { accent-color: var(--orange); width: 18px; height: 18px; }
 .transfer-code { font: 800 clamp(28px, 7vw, 44px)/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .12em; color: var(--peach);
   background: rgba(0, 0, 0, .18); border-radius: 14px; padding: 12px 18px; margin: 6px 0 12px; text-align: center; user-select: all; }
+
+/* The big screen (#screen/ID, phase 3c): full window on the projector, in the event's colours and fonts */
+body.screen-mode { overflow: hidden; padding: 0; height: 100vh; }
+body.screen-mode .site-head, body.screen-mode .site-foot, body.screen-mode .glow, body.screen-mode .doodles, body.screen-mode #toTop { display: none !important; }
+body.screen-mode .wrap { padding: 0; max-width: none; width: 100vw; margin: 0; }
+body.screen-mode main { padding: 0; margin: 0; }
+.scr-stage { position: fixed; inset: 0; background: var(--ev-bg); color: var(--ev-text); font-family: var(--ev-body, inherit); overflow: hidden; }
+.scr-stage::before { content: ""; position: absolute; inset: -20%; pointer-events: none;
+  background: radial-gradient(40% 50% at 15% 20%, color-mix(in srgb, var(--ev-primary) 35%, transparent), transparent),
+    radial-gradient(45% 55% at 90% 85%, color-mix(in srgb, var(--ev-secondary) 22%, transparent), transparent); }
+.scr { position: absolute; inset: 0; padding: 6vh 6vw 5vh; display: flex; flex-direction: column; animation: scr-in .6s ease both; }
+@keyframes scr-in { from { opacity: 0; transform: translateY(2vh); } }
+@media (prefers-reduced-motion: reduce) { .scr { animation: none; } }
+.scr-head { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 9vh; line-height: 1.05; color: var(--ev-secondary);
+  text-shadow: .5vh .5vh 0 var(--ev-primary); text-transform: uppercase; letter-spacing: .01em; }
+.scr-corner { position: absolute; top: 4vh; right: 4vw; height: 14vh; width: auto; max-width: 24vw; object-fit: contain; margin: 0; }
+h1.scr-corner { height: auto; font-size: 4vh; text-align: right; }
+.scr-title { font-family: var(--ev-heading, inherit); color: var(--ev-secondary); text-shadow: .5vh .5vh 0 var(--ev-primary); font-weight: 900; }
+.scr-body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 5vw; padding: 3vh 0; }
+.scr-info { min-width: 0; flex: 1; }
+.scr-name { font-family: var(--ev-heading, inherit); font-weight: 900; line-height: 1.02; overflow-wrap: anywhere; }
+.scr-info ul { list-style: none; margin: 3vh 0 0; padding: 0; display: grid; gap: 1.6vh; font-size: 5vh; font-weight: 700; }
+.scr-info li { display: flex; align-items: center; gap: 1.6vw; line-height: 1.15; }
+.scr-info li svg { flex: none; width: 4.6vh; height: 4.6vh; fill: var(--ev-secondary); }
+/* Photos: one big circle; a group overlaps */
+.scr-pics { display: flex; flex: none; }
+.scr-pic { display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--ev-accent); color: var(--ev-on-accent, #fff);
+  border: .7vh solid var(--ev-secondary); box-shadow: 0 1.2vh 3vh rgba(0, 0, 0, .3); position: relative; z-index: calc(10 - var(--i)); }
+.scr-pic img { width: 100%; height: 100%; object-fit: cover; }
+.scr-pic b { font-family: var(--ev-heading, inherit); font-weight: 900; }
+.scr-pics.lg .scr-pic { width: 46vh; height: 46vh; } .scr-pics.lg .scr-pic b { font-size: 16vh; }
+.scr-pics.lg.n2 .scr-pic { width: 36vh; height: 36vh; } .scr-pics.lg.n3 .scr-pic, .scr-pics.lg.n4 .scr-pic { width: 28vh; height: 28vh; }
+.scr-pics.lg.n2 .scr-pic b, .scr-pics.lg.n3 .scr-pic b, .scr-pics.lg.n4 .scr-pic b { font-size: 10vh; }
+.scr-pics.lg .scr-pic + .scr-pic { margin-left: -7vh; }
+.scr-pics.sm .scr-pic { width: 8vh; height: 8vh; border-width: .35vh; } .scr-pics.sm .scr-pic b { font-size: 3vh; }
+.scr-pics.sm .scr-pic + .scr-pic { margin-left: -2.4vh; }
+/* Up next, along the bottom */
+.scr-next { display: flex; align-items: center; gap: 1.6vw; font-size: 3.6vh; padding: 2vh 2.4vw; border-radius: 3vh; max-width: 100%;
+  background: color-mix(in srgb, var(--ev-accent) 70%, transparent); color: var(--ev-on-accent, #fff); align-self: flex-start; }
+.scr-next .k { font-weight: 900; text-transform: uppercase; letter-spacing: .04em; color: var(--ev-secondary); }
+.scr-next b { white-space: nowrap; }
+.scr-song { opacity: .85; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Between songs and the pre-show */
+.scr-center { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3vh; }
+.scr-logo { max-height: 48vh; max-width: 70vw; object-fit: contain; margin: 0; }
+h1.scr-logo { font-size: 12vh; line-height: 1.05; }
+.scr-between .scr-center { padding-bottom: 2vh; }
+.scr-between .scr-next { align-self: center; max-width: 64vw; }
+.scr-when { margin: 0; font-size: 4.4vh; font-weight: 800; }
+.scr-lede { margin: 0; font-size: 4.2vh; max-width: 70vw; font-weight: 600; }
+.scr-qr { position: absolute; right: 3vw; bottom: 4vh; display: flex; align-items: center; gap: 1.4vw; padding: 1.6vh; border-radius: 2.4vh;
+  background: #fff; color: #14204f; font-size: 2.4vh; max-width: 30vw; }
+.scr-qr .qr { width: 17vh; height: 17vh; flex: none; } .scr-qr .qr svg { width: 100%; height: 100%; display: block; }
+.scr-qr b { display: block; font-size: 3vh; } .scr-qr span { display: block; }
+.scr-qr.big { position: static; flex-direction: column; text-align: center; font-size: 3vh; max-width: none; }
+.scr-qr.big .qr { width: 40vh; height: 40vh; } .scr-qr.big b, .scr-qr.big span { display: none; }
+.scr-prizes { list-style: none; margin: 2vh 0 0; padding: 0; display: flex; gap: 4vw; }
+.scr-prizes li { display: grid; justify-items: center; gap: 1vh; padding: 4vh 3vw; border-radius: 3vh; background: color-mix(in srgb, var(--ev-accent) 70%, transparent); color: var(--ev-on-accent, #fff); min-width: 26vw; }
+.scr-prizes span { font-size: 12vh; line-height: 1; } .scr-prizes b { font-size: 5vh; font-family: var(--ev-heading, inherit); } .scr-prizes small { font-size: 2.8vh; opacity: .85; }
+/* The Full screen and Host view buttons: hidden once the mouse stops */
+.scr-tools { position: fixed; left: 2vw; bottom: 2vh; display: flex; gap: 8px; z-index: 5; transition: opacity .4s; }
+body.scr-idle .scr-tools { opacity: 0; pointer-events: none; }
+body.scr-idle { cursor: none; }
+body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; }
+/* Host view: the projector controls under On stage */
+.scr-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+.scr-ctl + .hint, .now-panel > .bad { margin-top: 8px; }

@@ -12,10 +12,10 @@ import { readAdmins, saveAdmins, syncCopy, startTransfer, readTransfer, cancelTr
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 let qrReady;
-const loadQr = () => (qrReady ||= new Promise((res) => {
+export const loadQr = () => (qrReady ||= new Promise((res) => {
   document.head.append(Object.assign(document.createElement('script'), { src: QR_LIB, onload: () => res(true), onerror: () => res(false) }));
 }));
-function qrSvg(text) {
+export function qrSvg(text) {
   if (!window.qrcode) return '';
   const q = window.qrcode(0, 'M');
   q.addData(text);
