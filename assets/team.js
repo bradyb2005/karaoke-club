@@ -1,11 +1,12 @@
 // "Our Team" on the home page. Sign in and your photo's menu are in the header (assets/header.js).
-// Everyone sees the team (Firestore clubTeam/{id} { name, title, photo, order }); the site owner signs in and edits it
-// right on the page: photos, names, titles, add, remove, and drag to reorder. Each member can also have a private
-// Google email and a Host tickbox: ticked members are club admins (site/admins), who host every new event and see the
-// Launch event player button, but can't edit the team.
-import { OWNER_UID } from '../the-voice/firebase-config.js';
+// Everyone sees the team (Firestore clubTeam/{id} { name, title, photo, order }); organizers (the owner and the club
+// admins) sign in and edit it right on the page: photos, names, titles, add, remove, and drag to reorder. Only the owner
+// sees each member's private Google email and Admin (host) tickbox: ticked members are club admins (site/admins, the
+// same as the Admin switch on All members), who can do everything the owner can except change who the admins are.
 import { fb, fbAuth } from './fb.js?v=2';
-import { adminHosts, validEmail } from '../events/events-logic.js?v=9';
+import { validEmail } from '../events/events-logic.js?v=9';
+import { clubRoles, saveAdmins as saveRoles, syncCopy } from './roles.js?v=1';
+import { setAdmin, setTeamEmail } from './roles-logic.js?v=1';
 import { initials, sortTeam, moveItem, orderChanges, nextOrder, validPhoto, PHOTO_MAX } from './team-logic.js?v=1';
 import { cropImage } from './crop.js?v=1';
 import { ask } from './ui.js?v=1';
@@ -16,8 +17,8 @@ const section = $('team'), grid = $('teamGrid'), tools = $('teamTools'), status 
 
 let app, fs, db, authApi, auth, user = null;
 let team = [], editing = false, loaded = false;
-let admins = { members: {}, hosts: [] }, isAdmin = false; // site/admins: only the owner and the admins can read it
-const isOwner = () => !!user && user.uid === OWNER_UID;
+let admins = { members: {}, hosts: [] }, isAdmin = false, ownerNow = false; // site/admins: only the owner and the admins can read it
+const isOwner = () => !!user && ownerNow;
 const isOrganizer = () => isOwner() || isAdmin;
 
 async function firebase() {
@@ -47,11 +48,11 @@ function photoHtml(m) {
 
 function render() {
   if (!loaded) return;
-  section.hidden = !team.length && !isOwner();
+  section.hidden = !team.length && !isOrganizer();
   const nav = document.getElementById('navTeam');
   if (nav) nav.hidden = section.hidden;
   section.classList.toggle('editing', editing);
-  tools.innerHTML = isOwner()
+  tools.innerHTML = isOrganizer()
     ? (editing
       ? '<button class="btn sm" type="button" data-t="add">+ Add a member</button><button class="btn sm primary" type="button" data-t="done">Done</button>'
       : '<button class="btn sm" type="button" data-t="edit">Edit team</button>')
@@ -67,8 +68,8 @@ function render() {
       <button class="team-ring team-photo-btn" type="button" data-t="photo" title="Change photo">${photoHtml(m)}<span class="team-cam">📷 Photo</span></button>
       <input class="team-in name" data-f="name" value="${esc(m.name)}" placeholder="Name" maxlength="60" aria-label="Name">
       <input class="team-in title" data-f="title" value="${esc(m.title)}" placeholder="Title, e.g. President" maxlength="60" aria-label="Title">
-      <input class="team-in email" data-a="email" type="email" value="${esc(admins.members[m.id]?.email || '')}" placeholder="Google email (private)" maxlength="120" aria-label="Google email, never shown publicly">
-      <label class="team-host" title="Hosts every new event and can create and edit events. Can't edit the team or delete events."><input type="checkbox" data-a="host"${admins.members[m.id]?.host ? ' checked' : ''}> Admin (host)</label>
+      ${isOwner() ? `<input class="team-in email" data-a="email" type="email" value="${esc(admins.members[m.id]?.email || '')}" placeholder="Google email (private)" maxlength="120" aria-label="Google email, never shown publicly">
+      <label class="team-host" title="Admins host every new event and can do everything you can on the site, except change who the admins are, hand over ownership or change your profile. Same as the Admin switch on All members."><input type="checkbox" data-a="host"${admins.members[m.id]?.host ? ' checked' : ''}> Admin (host)</label>` : ''}
       <div class="team-row">${m.photo ? '<button class="linkish" type="button" data-t="nophoto">Remove photo</button>' : ''}<button class="linkish danger" type="button" data-t="remove">Remove</button></div>
     </li>`).join('') || '<li class="team-empty">Click <b>+ Add a member</b> to start.</li>';
 }
@@ -106,26 +107,28 @@ tools.addEventListener('click', async (e) => {
   }
 });
 
-// Admins: the email and Host tickbox go in site/admins, never in the public team list
+// Admins (owner only): the email and Admin tickbox go in site/admins, never in the public team list
 async function saveAdmins() {
-  admins.hosts = adminHosts(admins.members);
   try {
-    await fs.setDoc(fs.doc(db, 'site', 'admins'), { members: admins.members, hosts: admins.hosts, updatedAt: fs.serverTimestamp() });
+    await saveRoles(admins);
     say('Saved');
   } catch (e) { say(`Couldn't save the admins: ${e.code || e.message}`, true); }
 }
 grid.addEventListener('change', (e) => {
   const a = e.target.closest('[data-a]');
   if (a) {
+    if (!isOwner()) return;
     const id = a.closest('[data-id]').dataset.id, m = admins.members[id] || { email: '', host: false };
     if (a.dataset.a === 'email') {
       const v = a.value.trim().toLowerCase().slice(0, 120);
       if (v && !validEmail(v)) { say("That email doesn't look right.", true); return; }
-      m.email = v;
-    } else m.host = a.checked;
-    if (m.host && !m.email) say('Add their Google email too, or they can\'t sign in as an admin.', true);
-    admins.members[id] = m;
+      admins.members = setTeamEmail(admins.members, id, v); // takes over an admin tick from All members for that email
+    } else if (m.email) admins.members = setAdmin(admins.members, m.email, a.checked); // everyone with that email
+    else admins.members = { ...admins.members, [id]: { email: '', host: a.checked } };
+    const now = admins.members[id];
+    if (now?.host && !now.email) say('Add their Google email too, or they can\'t sign in as an admin.', true);
     saveAdmins();
+    if (a.dataset.a === 'email' && !!now?.host !== !!m.host) render(); // the tick came from All members
     return;
   }
   const inp = e.target.closest('.team-in');
@@ -150,7 +153,7 @@ grid.addEventListener('click', async (e) => {
     try {
       await fs.deleteDoc(fs.doc(db, 'clubTeam', id));
       team = team.filter((x) => x.id !== id);
-      if (admins.members[id]) { delete admins.members[id]; await saveAdmins(); }
+      if (admins.members[id] && isOwner()) { delete admins.members[id]; await saveAdmins(); }
       render();
       say('Removed');
     } catch (err) { say(`Couldn't remove: ${err.code || err.message}`, true); }
@@ -242,20 +245,16 @@ async function startAuth() {
   ({ authApi, auth } = await fbAuth());
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
-    if (!isOwner()) editing = false;
-    admins = { members: {}, hosts: [] };
-    isAdmin = false;
-    if (u) {
-      try { // only the owner and the admins themselves can read it: anyone else gets "permission denied"
-        const snap = await fs.getDoc(fs.doc(db, 'site', 'admins'));
-        if (snap.exists()) admins = { members: snap.data().members || {}, hosts: snap.data().hosts || [] };
-        isAdmin = !isOwner() && admins.hosts.includes(String(u.email || '').toLowerCase());
-      } catch { /* not an admin */ }
-    }
+    const r = await clubRoles(u); // only the owner and the admins can read site/admins
+    ownerNow = r.owner;
+    isAdmin = r.admin;
+    if (!isOrganizer()) editing = false;
+    admins = { ...(r.admins || {}), members: r.admins?.members || {}, hosts: r.admins?.hosts || [] };
+    if (isOwner()) syncCopy(admins).catch(() => {}); // voice/hosts' copy of the admins, for the Storage rules
     const launch = document.getElementById('launchBtn');
     if (launch) launch.hidden = !isOrganizer();
     render();
   });
 }
 load();
-startAuth(); // whether you're the owner (edit the team) or an admin (the Launch event player button)
+startAuth(); // whether you're an organizer (edit the team, the Launch event player button) or the owner (admins too)

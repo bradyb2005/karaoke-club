@@ -2,8 +2,8 @@
 // Events / Instagram, and Sign in or your photo with its menu (My Profile, All members for organizers, Sign Out).
 // On phones the links fold into the ☰ button to the right of your photo. The markup is the same on every page
 // (tests/pages.test.js checks it); this script only fills in the sign-in part and opens and closes the menus.
-import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
+import { clubRoles } from './roles.js?v=1';
 import { bigPhoto } from '../events/events-logic.js?v=9';
 import { initials } from './team-logic.js?v=1';
 import { toast } from './ui.js?v=1';
@@ -25,8 +25,8 @@ function fit() {
 new ResizeObserver(fit).observe(head);
 document.fonts?.ready.then(fit);
 
-let fs, db, authApi, auth, user = null, memberPhoto = '', memberFirst = '', isAdmin = false;
-const isOwner = () => !!user && user.uid === OWNER_UID;
+let fs, db, authApi, auth, user = null, memberPhoto = '', memberFirst = '', isAdmin = false, ownerNow = false;
+const isOwner = () => !!user && ownerNow; // site/admins owner (assets/roles.js)
 const isOrganizer = () => isOwner() || isAdmin;
 
 function drawMe() {
@@ -67,16 +67,16 @@ async function startAuth() {
     memberPhoto = '';
     memberFirst = '';
     isAdmin = false;
+    ownerNow = false;
     if (u) {
-      const [m, a] = await Promise.all([ // their club profile's photo; whether they're a club admin (only admins can read it)
-        fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null),
-        isOwner() ? null : fs.getDoc(fs.doc(db, 'site', 'admins')).catch(() => null)]);
+      const [m, r] = await Promise.all([ // their club profile's photo; whether they're the owner or a club admin
+        fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null), clubRoles(u)]);
       memberPhoto = m?.exists() ? m.data().photo || '' : '';
       memberFirst = m?.exists() ? m.data().first || '' : ''; // "Hello, …" in the menu: their club profile's first name, else Google's
       // "Last active" on All members: noted when they use the site signed in, at most every 30 minutes
       const last = m?.exists() ? m.data().lastActive?.toMillis?.() || 0 : null;
       if (last !== null && Date.now() - last > 30 * 60 * 1000) fs.updateDoc(fs.doc(db, 'members', u.uid), { lastActive: fs.serverTimestamp() }).catch(() => {});
-      isAdmin = !!a?.exists() && (a.data().hosts || []).includes(String(u.email || '').toLowerCase());
+      ({ owner: ownerNow, admin: isAdmin } = r);
     }
     drawMe();
   });
@@ -87,11 +87,11 @@ async function signIn() {
     await startAuth();
     const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
     // On the home page, someone with no club profile yet goes to make one (organizers stay)
-    if (location.pathname !== '/' || u.uid === OWNER_UID) return;
+    if (location.pathname !== '/') return;
     const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
     if (!m || m.exists()) return;
-    const hosts = await fs.getDoc(fs.doc(db, 'site', 'admins')).then((d) => d.data()?.hosts || []).catch(() => []);
-    if (!hosts.includes(String(u.email || '').toLowerCase())) location.href = '/profile/';
+    const r = await clubRoles(u);
+    if (!r.owner && !r.admin) location.href = '/profile/';
   } catch (err) {
     if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') toast(`Sign-in didn't work: ${err.code || err.message}`, 'bad');
   }

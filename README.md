@@ -18,6 +18,7 @@ This repo is the source: edit here and push to `main`, and GitHub Pages publishe
 ## Behind the scenes
 
 - The Karaoke Club has its own Firebase project, `karaoke-club-suo-website` (Google sign-in, Firestore, Storage). Its config is in `the-voice/firebase-config.js`.
+- Roles: the owner (Brady's account until ownership is handed over, then `site/admins` `owner`) and the admins (`site/admins` `hosts`). Only the owner changes who the admins are (Our Team's Admin (host) tickbox or the Admin switch on All members) or hands over ownership (a member's page on All members: a fresh Google sign-in and a one-time code the new owner types on their profile). Admins can do everything else the owner can.
 - `misc/firestore.rules` and `misc/storage.rules` : its security rules. They don't publish themselves: paste each into the Firebase console (Firestore → Rules, Storage → Rules) and click Publish.
 - `misc/voice-mailer/` : the Cloudflare Worker that emails a singer when a host changes their details.
 - `the-voice/tools/now-playing.py` : the helper that lets the big screen show and fade the song playing in Music.

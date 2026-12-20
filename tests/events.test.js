@@ -41,10 +41,10 @@ test('the rules allow every field an event saves', () => {
   assert.match(block, new RegExp(`'logo', ''\\)\\.size\\(\\) <= ${L.LIMITS.logo}`));
   const ev = RULES.slice(RULES.indexOf('match /clubEvents/{id}'));
   assert.match(ev, /allow read: if resource\.data\.get\('published', false\) == true \|\| resource\.data\.get\('testing', false\) == true \|\| isClubOrganizer\(\);/);
-  assert.match(ev, /allow delete: if isOwner\(\);/);
-  const admins = RULES.slice(RULES.indexOf('match /site/admins'), RULES.indexOf('match /clubEvents/{id}'));
+  assert.match(ev, /allow delete: if isClubOrganizer\(\);/); // admins delete events too
+  const admins = RULES.slice(RULES.indexOf('match /site/admins'), RULES.indexOf('// ---- Ownership'));
   assert.match(admins, /allow read: if isOwner\(\) \|\| isClubAdmin\(\);/);
-  assert.match(admins, /allow write: if isOwner\(\)/);
+  assert.match(admins, /allow create, update: if isOwner\(\)/);
   assert.match(STORAGE, /match \/clubEvents\/\{eid\}\/fonts\/\{file\}/);
 });
 
@@ -227,5 +227,5 @@ test('deleting a profile turns them into "Deleted user" in song queues and keeps
   assert.equal(L.scrubRequest(r, 'a', 'deleted-y').by, 'gone');
   assert.ok(L.isDeletedId('deleted-x') && !L.isDeletedId('gone'));
   const members = RULES.slice(RULES.indexOf('match /members/{uid}'), RULES.indexOf('match /attended/{eid}'));
-  assert.match(members, /allow delete: if isOwner\(\);/);
+  assert.match(members, /allow delete: if isClubOrganizer\(\) && uid != ownerUid\(\);/); // anyone's but the owner's
 });

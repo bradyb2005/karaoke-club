@@ -305,3 +305,19 @@ body.themed .site-foot a { color: var(--ev-secondary); }
 .q-tag.kf-in { color: #1d7a3a; }
 #hostView .panel + .panel { margin-top: 16px; } /* host view: space between On stage, KaraFun, Queue and Sung tonight */
 .kf-panel .row + p.hint { margin-top: 12px; } /* the hint under Add all to KaraFun */
+
+/* Roles on All members: the owner and the admins; the owner's Admin switch; handing over ownership */
+.tag.role-owner { background: var(--orange); color: #fff; }
+.tag.role-admin { background: var(--peach); color: var(--blue-deep); }
+.mem-admin { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--peach); cursor: pointer; padding: 2px 4px; }
+.mem-admin input { accent-color: var(--orange); width: 17px; height: 17px; margin: 0; cursor: pointer; }
+.mem-role { margin: 0 0 10px; }
+.transfer-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; }
+.profile > .transfer, .profile > .transfer-note { margin: 0 0 18px; }
+.transfer h2 { margin-top: 0; }
+.transfer-steps { margin: 0 0 12px; padding-left: 22px; color: var(--muted); }
+.switch-row { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 4px 0; }
+.switch-row input { accent-color: var(--orange); width: 18px; height: 18px; }
+.transfer-code { font: 800 clamp(28px, 7vw, 44px)/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .12em; color: var(--peach);
+  background: rgba(0, 0, 0, .18); border-radius: 14px; padding: 12px 18px; margin: 6px 0 12px; text-align: center; user-select: all; }

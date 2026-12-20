@@ -2,26 +2,34 @@ rules_version = '2';
 // Firebase Storage rules. Paste into Firebase console → Storage → Rules, then Publish.
 // Event player fonts: clubEvents/{id}/fonts/{file}.
 // The Voice backing tracks: voiceTracks/{pid}/track, one file per singer. The winner's song: voiceShow/winner-song (hosts).
-//   a singer uploads and replaces their own; hosts (the owner plus voice/hosts emails) can listen to all of them.
+//   a singer uploads and replaces their own; hosts (the owner, the club admins and voice/hosts emails) can listen to all of them.
 service firebase.storage {
   match /b/{bucket}/o {
-    function isOwner() { return request.auth != null && request.auth.uid == "JeT60M1osIfmDjqYrrXXtjaD3Sp2"; }
+    // At most two Firestore documents can be looked at per check (a Storage rules limit), so the roles come from one
+    // document each: club organizers (the owner and the admins) from site/admins { owner, hosts }; The Voice's hosts from
+    // voice/hosts { emails, club, owner }, which keeps a copy of the admins and the owner (misc/firestore.rules makes
+    // sure it's always right). Until ownership is handed over, the owner is Brady's account.
     function signedInEmail() {
       return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string;
     }
     function email() { return request.auth.token.email.lower(); }
     function hostsDoc() { return /databases/(default)/documents/voice/hosts; }
     function accessDoc() { return /databases/(default)/documents/voiceSingerAccess/$(email()); }
+    function adminsDoc() { return /databases/(default)/documents/site/admins; }
     function isVoiceHost() {
-      return isOwner() || (signedInEmail() && firestore.exists(hostsDoc()) && email() in firestore.get(hostsDoc()).data.get('emails', []));
+      return request.auth != null && (firestore.exists(hostsDoc())
+        ? (request.auth.uid == firestore.get(hostsDoc()).data.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2")
+          || (signedInEmail() && (email() in firestore.get(hostsDoc()).data.get('emails', []) || email() in firestore.get(hostsDoc()).data.get('club', []))))
+        : request.auth.uid == "JeT60M1osIfmDjqYrrXXtjaD3Sp2");
     }
     function isSingerFor(pid) {
       return signedInEmail() && firestore.exists(accessDoc()) && firestore.get(accessDoc()).data.pid == pid;
     }
-
-    function adminsDoc() { return /databases/(default)/documents/site/admins; }
     function isClubOrganizer() {
-      return isOwner() || (signedInEmail() && firestore.exists(adminsDoc()) && email() in firestore.get(adminsDoc()).data.get('hosts', []));
+      return request.auth != null && (firestore.exists(adminsDoc())
+        ? (request.auth.uid == firestore.get(adminsDoc()).data.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2")
+          || (signedInEmail() && email() in firestore.get(adminsDoc()).data.get('hosts', [])))
+        : request.auth.uid == "JeT60M1osIfmDjqYrrXXtjaD3Sp2");
     }
     // Event player fonts an organizer uploads: anyone can load them (the event's page uses them)
     match /clubEvents/{eid}/fonts/{file} {

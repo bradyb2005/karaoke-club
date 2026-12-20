@@ -32,12 +32,12 @@ test('team photos must be small image data URLs', () => {
   assert.ok(!validPhoto(`data:image/jpeg;base64,${'A'.repeat(300000)}`));
 });
 
-test('only the owner can change the team; everyone can read it', () => {
+test('organizers (the owner and the admins) change the team; everyone can read it', () => {
   const rules = readFileSync(new URL('../misc/firestore.rules', import.meta.url), 'utf8');
-  const block = rules.slice(rules.indexOf('match /clubTeam/{id}'), rules.indexOf('match /voice/{docId}'));
+  const block = rules.slice(rules.indexOf('match /clubTeam/{id}'), rules.indexOf('match /heroLogos/{id}'));
   assert.match(block, /allow read: if true;/);
-  assert.match(block, /allow delete: if isOwner\(\);/);
-  assert.match(block, /allow create, update: if isOwner\(\)/);
+  assert.match(block, /allow delete: if isClubOrganizer\(\);/);
+  assert.match(block, /allow create, update: if isClubOrganizer\(\)/);
   assert.match(block, /size\(\) <= 300000/);
 });
 

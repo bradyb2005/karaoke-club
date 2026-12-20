@@ -7,6 +7,8 @@
 import * as L from './events-logic.js?v=9';
 import { cropImage } from '../assets/crop.js?v=1';
 import { ask, askText } from '../assets/ui.js?v=1';
+import * as R from '../assets/roles-logic.js?v=1';
+import { readAdmins, saveAdmins, syncCopy, startTransfer, readTransfer, cancelTransfer, acceptTransfer } from '../assets/roles.js?v=1';
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 let qrReady;
@@ -22,7 +24,7 @@ function qrSvg(text) {
 }
 
 export function accounts(c) {
-  // c: { fs, db, main, $, esc, user(), isOrganizer(), isOwner(), signInButton(text) }
+  // c: { fs, db, main, $, esc, user(), isOrganizer(), isOwner(), admins() (site/admins), signInButton(text) }
   const { fs, db, main, $, esc } = c;
   const initials = (m) => esc(`${(m.first || '?')[0]}${(m.last || '')[0] || ''}`.toUpperCase());
   const avatar = (m, cls = 'avatar') => (m.photo ? `<img class="${cls}" src="${esc(L.bigPhoto(m.photo))}" alt="" referrerpolicy="no-referrer">` : `<span class="${cls} none" aria-hidden="true">${initials(m)}</span>`);
@@ -282,7 +284,9 @@ export function accounts(c) {
       return;
     }
     const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const offer = await transferForMe(u).catch(() => null);
     main.innerHTML = `<div class="narrow profile">
+      ${offer ? acceptPanel(offer) : ''}
       <div class="profile-head">${avatar(member, 'avatar big')}<div><h1>${esc(member.first)} ${esc(member.last)}</h1>
         <p class="muted">${esc(member.email)} · ${esc(member.phone)}${member.instagram ? ` · @${esc(member.instagram)}` : ''}</p>
         <button class="btn sm" data-p="edit">Edit details</button></div></div>
@@ -293,6 +297,7 @@ export function accounts(c) {
         <p class="muted" style="font-size:14px">Songs you sing and prizes you win at club nights will show here too.</p></section>
       <p class="muted" style="font-size:14px">${member.promo ? "You're getting emails about future events." : "You're not getting emails about future events."} Change this in <a href="#" data-p="edit">Edit details</a>. To delete your profile, email <a href="mailto:karaokeclubsuo@gmail.com">karaokeclubsuo@gmail.com</a>.</p>
     </div>`;
+    if (offer) wireAccept(u);
   }
   main.addEventListener('click', (e) => {
     const b = e.target.closest('[data-p]');
@@ -301,7 +306,7 @@ export function accounts(c) {
     showProfile(b.dataset.p === 'edit');
   });
 
-  // ---------------------------------------------------------------- The Voice UBCO history (owner, after a show)
+  // ---------------------------------------------------------------- The Voice UBCO history (organizers, after a show)
   async function importVoice() {
     const event = await askText('Which show is this? (shown on profiles)', 'The Voice UBCO 2027');
     if (!event) return null;
@@ -333,12 +338,57 @@ export function accounts(c) {
     ['created-desc', 'Account created (newest first)'], ['created-asc', 'Account created (oldest first)']];
   const memberHref = (m) => (m.invited ? `#member/invite/${encodeURIComponent(m.email)}` : `#member/${encodeURIComponent(m.uid)}`);
 
+  // Roles: the owner (only one) and the admins (site/admins hosts). Only the owner makes someone an admin or not (the
+  // Admin switch here is the same as Our Team's "Admin (host)" tickbox) or hands over ownership; nobody else can change
+  // or delete the owner's profile (misc/firestore.rules).
+  let admins = {}, transfer = null;
+  async function loadRoles() {
+    admins = (await readAdmins()) || c.admins() || {};
+    if (c.isOwner()) {
+      syncCopy(admins).catch(() => {}); // voice/hosts' copy of the admins, for the Storage rules
+      transfer = await readTransfer();
+      if (R.transferState(transfer, Date.now()) !== 'open') transfer = null;
+    } else transfer = null;
+  }
+  const isOwnerId = (uid) => !!uid && uid === R.ownerOf(admins);
+  const roleOf = (m) => (!m.invited && isOwnerId(m.uid) ? 'owner' : R.isAdminEmail(admins, m.email) ? 'admin' : '');
+  const roleTag = (m) => ({ owner: '<span class="tag role-owner">Owner</span>', admin: '<span class="tag role-admin">Admin</span>' }[roleOf(m)] || '');
+  // The owner's Admin switch on everyone else; anyone else just sees the tags
+  const roleBit = (m) => (c.isOwner() && roleOf(m) !== 'owner' && m.email
+    ? `<label class="mem-admin" title="Admins can do everything you can on the site, except change who the admins are, hand over ownership or change your profile"><input type="checkbox" data-admin="${esc(m.email)}" data-name="${esc(`${m.first} ${m.last}`)}"${roleOf(m) === 'admin' ? ' checked' : ''}> Admin</label>`
+    : roleTag(m));
+  // The owner flips someone's Admin switch: asked first, then saved (site/admins with voice/hosts' copy)
+  async function flipAdmin(box, after) {
+    const email = box.dataset.admin, name = box.dataset.name, on = box.checked;
+    const okd = await ask(on
+      ? `Make ${name} (${email}) an admin? They'll be able to do everything you can on the site, including deleting events and members, except change who the admins are, hand over ownership, or change your profile.`
+      : `Remove ${name} (${email}) as an admin? They'll be a regular member again.`, { ok: on ? 'Make admin' : 'Remove admin' });
+    if (!okd) { box.checked = !on; return; }
+    box.disabled = true;
+    const was = admins.members;
+    try {
+      admins.members = R.setAdmin(admins.members || {}, email, on);
+      await saveAdmins(admins);
+      after(`${name} is ${on ? 'now an admin' : 'no longer an admin'}.`);
+    } catch (err) {
+      admins.members = was;
+      box.checked = !on; box.disabled = false;
+      after(/permission/.test(err.code || '') ? "Couldn't save: the club's database rules need updating first." : `Couldn't save: ${err.code || err.message}`, true);
+    }
+  }
+  const transferBanner = () => (transfer
+    ? `<p class="panel transfer-note">⏳ Waiting for <b>${esc(transfer.toName || 'them')}</b> to accept ownership with the code you gave them (until ${esc(new Date(transfer.expiresMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}). <button class="btn sm" type="button" data-mem="canceltransfer">Cancel transfer</button></p>`
+    : '');
+  async function doCancelTransfer(again) {
+    try { await cancelTransfer(); transfer = null; again('Transfer cancelled: that code no longer works.'); } catch (err) { again(`Couldn't cancel: ${err.code || err.message}`); }
+  }
+
   async function showMembers(msg) {
     document.title = 'Members | SUO Karaoke Club';
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading members…</span></p>';
     let list, invites;
     try {
-      const [mSnap, iSnap] = await Promise.all([fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] }))]);
+      const [mSnap, iSnap] = await Promise.all([fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] })), loadRoles()]);
       list = mSnap.docs.map((d) => ({ uid: d.id, ...d.data() }));
       const have = new Set(list.map((m) => m.email));
       invites = iSnap.docs.map((d) => ({ email: d.id, ...d.data(), invited: true }));
@@ -347,17 +397,19 @@ export function accounts(c) {
       invites = invites.filter((i) => !have.has(i.email));
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the members: ${esc(e.code || e.message)}</p>`; return; }
     const all = [...list, ...invites].map((m) => ({ ...m, activeMs: ms(m.lastActive), createdMs: ms(m.createdAt) || ms(m.addedAt) }));
-    const row = (m) => `<li class="mem-row${m.invited ? ' invited' : ''}" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''}`.toLowerCase())}">
+    const row = (m) => `<li class="mem-row${m.invited ? ' invited' : ''}" data-q="${esc(`${m.first} ${m.last} ${m.email} ${m.phone} ${m.instagram || ''} ${roleOf(m)}`.toLowerCase())}">
         ${avatar(m)}<div class="mem-who"><a class="mem-open" href="${memberHref(m)}"><b>${esc(m.first)} ${esc(m.last)}</b></a>
           <span class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.phone ? ` · ${esc(m.phone)}` : ''}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</span></div>
-        <div class="mem-tags">${m.invited
+        <div class="mem-tags">${roleBit(m)}${m.invited
           ? `<span class="tag soft">Hasn't signed in yet</span><span class="muted">Added ${esc(day(m.addedAt))}</span>`
           : `${m.promo ? '<span class="tag soft">Emails OK</span>' : ''}<span class="muted">${m.activeMs ? `Last active ${esc(when(m.lastActive))}` : 'Not active since this was added'}</span><span class="muted">Joined ${esc(day(m.createdAt))}</span>`}</div></li>`;
-    const promo = list.filter((m) => m.promo).length;
+    const promo = list.filter((m) => m.promo).length, nAdmins = (admins.hosts || []).length;
     const sortNow = SORTS.some(([v]) => v === localStorage.getItem('memSort')) ? localStorage.getItem('memSort') : 'active-desc';
-    main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events${invites.length ? ` · ${invites.length} added and waiting to sign in` : ''}. Only organizers see this page.</p></div>
+    main.innerHTML = `<div class="head-row"><div><h1>All members</h1><p class="muted" style="margin:0">${list.length} ${list.length === 1 ? 'person has' : 'people have'} a Karaoke Club profile · ${promo} want emails about events${invites.length ? ` · ${invites.length} added and waiting to sign in` : ''} · ${nAdmins} ${nAdmins === 1 ? 'admin' : 'admins'}. Only organizers see this page.</p></div>
         <div class="row"><button class="btn primary" type="button" data-mem="add">＋ Add member</button><a class="btn" href="#">← Events</a></div></div>
       ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
+      ${transferBanner()}
+      ${c.isOwner() ? '<p class="muted" style="font-size:14px;margin-top:0">Switch on <b>Admin</b> to make someone an admin (the same as <b>Admin (host)</b> in Our Team). Only you can; admins see who the admins are but can\'t change it. Hand over ownership from someone\'s page.</p>' : ''}
       ${inviteForm(null)}
       <div class="mem-tools"><input id="memSearch" type="search" placeholder="Search by name, email, phone or Instagram" aria-label="Search members">
         <label class="mem-sort">Sort by <select id="memSort">${SORTS.map(([v, t]) => `<option value="${v}"${v === sortNow ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
@@ -380,6 +432,11 @@ export function accounts(c) {
     main.querySelector('.head-row').addEventListener('click', (e) => {
       if (e.target.closest('[data-mem="add"]')) { $('memAdd').hidden = false; $('memAdd').first.focus(); }
     });
+    main.querySelector('.mem-list').addEventListener('change', (e) => {
+      const box = e.target.closest('[data-admin]');
+      if (box) flipAdmin(box, (text, bad) => showMembers({ text, bad }));
+    });
+    main.querySelector('[data-mem="canceltransfer"]')?.addEventListener('click', () => doCancelTransfer((text) => showMembers({ text })));
     wireInviteForm(null, list, (data) => showMembers({ text: `Added ${data.first} ${data.last}. Their profile is ready for them the first time they sign in with ${data.email}.` }));
   }
 
@@ -487,7 +544,7 @@ export function accounts(c) {
     }
     let m, attended = [], past = {};
     try {
-      const snap = await fs.getDoc(fs.doc(db, 'members', id));
+      const [snap] = await Promise.all([fs.getDoc(fs.doc(db, 'members', id)), loadRoles()]);
       if (!snap.exists()) { main.innerHTML = `<div class="narrow">${back}<h1>Not found</h1><p class="muted">This profile doesn't exist any more.</p></div>`; return; }
       m = snap.data();
       const [as, ps] = await Promise.all([fs.getDocs(fs.collection(db, 'members', id, 'attended')), fs.getDoc(fs.doc(db, 'pastRecords', m.email)).catch(() => null)]);
@@ -496,11 +553,18 @@ export function accounts(c) {
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load this profile: ${esc(e.code || e.message)}</p>`; return; }
     document.title = `${m.first} ${m.last} | SUO Karaoke Club`;
     const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const me = c.user(), mm = { ...m, uid: id }, theOwner = isOwnerId(id), self = me?.uid === id;
+    // Organizers delete anyone's profile but the owner's (and not their own from here); only the owner hands over ownership
+    const canDelete = c.isOrganizer() && !theOwner && !self;
+    const canHandOver = c.isOwner() && !self && !theOwner;
     main.innerHTML = `<div class="narrow profile">${back}
       <div class="profile-head">${avatar(m, 'avatar big')}<div><h1>${esc(m.first)} ${esc(m.last)}</h1>
         <p class="muted"><a href="mailto:${esc(m.email)}">${esc(m.email)}</a> · ${esc(m.phone)}${m.instagram ? ` · <a href="https://www.instagram.com/${encodeURIComponent(m.instagram)}/" target="_blank" rel="noopener">@${esc(m.instagram)}</a>` : ''}</p>
-        ${c.isOwner() ? '<div class="row"><button class="btn sm danger" type="button" data-mem="delete">Delete profile</button></div>' : ''}</div></div>
-      ${msg ? `<p class="bad">${esc(msg)}</p>` : ''}
+        <p class="mem-role">${roleBit(mm)}${theOwner ? ' <span class="muted" style="font-size:14px">Runs the site. Nobody else can change or delete this profile.</span>' : ''}</p>
+        ${canDelete || canHandOver ? `<div class="row">${canHandOver ? '<button class="btn sm" type="button" data-mem="handover">Hand over ownership…</button>' : ''}${canDelete ? '<button class="btn sm danger" type="button" data-mem="delete">Delete profile</button>' : ''}</div>` : ''}</div></div>
+      ${msg ? `<p class="${/^(✓|Transfer cancelled|.* is (now|no longer) an admin)/.test(msg) ? 'muted' : 'bad'}">${esc(msg)}</p>` : ''}
+      ${transfer ? transferBanner() : ''}
+      ${canHandOver ? handOverPanel(mm) : ''}
       <section class="panel"><h2>Details</h2><dl class="mem-dl">
         <dt>Last active</dt><dd>${esc(when(m.lastActive)) || 'Not since this was added'}</dd>
         <dt>Account created</dt><dd>${esc(when(m.createdAt)) || '—'}</dd>
@@ -511,6 +575,9 @@ export function accounts(c) {
         <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date) || day(a.at))}</span></li>`).join('')}
           ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
         ${attended.length + pastList.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
+    main.querySelector('[data-admin]')?.addEventListener('change', (e) => flipAdmin(e.target, (text) => showMember(id, text)));
+    main.querySelector('[data-mem="canceltransfer"]')?.addEventListener('click', () => doCancelTransfer((text) => showMember(id, text)));
+    if (canHandOver) wireHandOver(mm, id);
     main.querySelector('[data-mem="delete"]')?.addEventListener('click', async (e) => {
       if (!(await ask(`Delete ${m.first} ${m.last}'s profile? This removes their details, photo, check-ins and event history, and shows them as "${L.DELETED_NAME}" in song queues. It can't be undone.`, { ok: 'Delete profile' }))) return;
       e.target.disabled = true;
@@ -519,9 +586,84 @@ export function accounts(c) {
     });
   }
 
+  // ---------------------------------------------------------------- handing over ownership (the owner only)
+  // The owner signs in with Google again, then gets a one-time code for this person (15 minutes). They tell it to them
+  // in person; the new owner types it on their own profile page (signed in as themselves) to accept.
+  function handOverPanel(m) {
+    return `<form class="panel transfer" id="handOver" hidden>
+        <h2>Hand over ownership to ${esc(m.first)} ${esc(m.last)}</h2>
+        <p>The owner can do everything on the site, including making and removing admins and handing ownership on. Once ${esc(m.first)} accepts, <b>you're no longer the owner</b> and can't undo it yourself: only they could hand it back.</p>
+        <ol class="transfer-steps"><li>Click <b>Get a code</b> and sign in with Google again (so an open session alone can't do this).</li>
+          <li>Tell ${esc(m.first)} the code <b>in person or by voice</b>. It works once, only for them, for ${R.TRANSFER_MINUTES - 1} minutes.</li>
+          <li>${esc(m.first)} signs in as ${esc(m.email)}, opens <b>My Profile</b> and types it.</li></ol>
+        <label class="switch-row"><input type="checkbox" name="keep" checked> Keep me as an admin afterwards</label>
+        <p class="bad" id="hoMsg" role="status"></p>
+        <div class="row"><button class="btn primary" type="submit">Get a code</button><button class="btn ghost" type="button" data-ho="close">Cancel</button></div>
+      </form>`;
+  }
+  function wireHandOver(m, id) {
+    const formEl = $('handOver');
+    main.querySelector('[data-mem="handover"]').addEventListener('click', () => { formEl.hidden = false; formEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    formEl.querySelector('[data-ho="close"]').addEventListener('click', () => { formEl.hidden = true; });
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = $('hoMsg'), btn = formEl.querySelector('[type="submit"]');
+      out.textContent = '';
+      btn.disabled = true;
+      try {
+        const { code, expiresMs } = await startTransfer({ to: id, toName: `${m.first} ${m.last}`, keepAdmin: formEl.keep.checked, admins, me: c.user() });
+        formEl.outerHTML = `<section class="panel transfer"><h2>Code for ${esc(m.first)}</h2>
+          <p class="transfer-code" aria-label="Transfer code">${esc(R.showCode(code))}</p>
+          <p>Tell ${esc(m.first)} this code in person. It works until <b>${esc(new Date(expiresMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b>, once, and only when they're signed in as ${esc(m.email)}. It won't be shown again: if you lose it, start over.</p>
+          <div class="row"><button class="btn sm" type="button" data-mem="canceltransfer2">Cancel transfer</button></div></section>`;
+        main.querySelector('[data-mem="canceltransfer2"]').addEventListener('click', () => doCancelTransfer((text) => showMember(id, text)));
+      } catch (err) {
+        btn.disabled = false;
+        const code = err.code || '';
+        out.textContent = /popup-closed|cancelled-popup/.test(code) ? 'You need to sign in with Google again to get a code.'
+          : /popup-blocked/.test(code) ? 'Your browser blocked the Google sign-in window: allow pop-ups for this site and try again.'
+          : /user-mismatch/.test(code) ? "That's a different Google account: sign in again as yourself."
+            : /permission/.test(code) ? "Couldn't start it: sign in again and try within a few minutes, or the club's database rules need updating."
+              : `Couldn't start it: ${code || err.message}`;
+      }
+    });
+  }
+
+  // On your profile: someone's handing ownership to you. Type the code they told you.
+  async function transferForMe(u) {
+    const t = await readTransfer(); // only the owner and the person it's for can read it
+    return t && t.to === u.uid && R.transferState(t, Date.now()) === 'open' ? t : null;
+  }
+  function acceptPanel(t) {
+    return `<form class="panel transfer" id="acceptOwner">
+        <h2>Become the site's owner?</h2>
+        <p>The owner is handing the Karaoke Club site over to you. As owner you can do everything, including making and removing admins. Type the code they told you (until ${esc(new Date(t.expiresMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}).</p>
+        <label class="f">Code<input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="XXXXX-XXXXX" required></label>
+        <p class="bad" id="acMsg" role="status"></p>
+        <div class="row"><button class="btn primary" type="submit">Accept ownership</button></div>
+      </form>`;
+  }
+  function wireAccept(u) {
+    const formEl = $('acceptOwner');
+    formEl?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = $('acMsg'), code = R.cleanCode(formEl.code.value);
+      if (!R.codeOk(code)) { out.textContent = `The code is ${R.CODE_LENGTH} letters and numbers, like XXXXX-XXXXX.`; return; }
+      e.submitter && (e.submitter.disabled = true);
+      try {
+        await acceptTransfer(code, u.uid);
+        formEl.outerHTML = '<p class="panel transfer">✓ You\'re now the owner of the Karaoke Club site. Reloading…</p>';
+        setTimeout(() => location.reload(), 1500);
+      } catch (err) {
+        e.submitter && (e.submitter.disabled = false);
+        out.textContent = /permission/.test(err.code || '') ? "That code didn't work: check it, or it may have expired or been cancelled. Ask for a new one." : `Couldn't accept: ${err.code || err.message}`;
+      }
+    });
+  }
+
   // Delete a profile and every reference to it: check-ins at each event (and the check-in codes they used), their
   // songs in each event's queue (they become "Deleted user"), their event history, The Voice UBCO history kept for
-  // their profile, anything an organizer added for them, then the profile itself. Only the owner can (the rules).
+  // their profile, anything an organizer added for them, then the profile itself. Organizers can, except the owner's (the rules).
   async function deleteMember(uid, m) {
     const stand = `deleted-${Math.random().toString(36).slice(2, 10)}`;
     const ops = []; // (batch) => void

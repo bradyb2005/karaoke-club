@@ -4,8 +4,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Roles. The owner: site/admins { owner } (set only by an ownership transfer, below), else Brady's account (the
+    // site's first owner). Admins: the emails in site/admins { hosts }, which only the owner changes (Our Team's
+    // "Admin (host)" tickbox, or the Admin switch on All members). Admins can do everything the owner can, except change
+    // who the admins are, hand over ownership, or change or delete the owner's profile.
+    function adminsPath() { return /databases/$(database)/documents/site/admins; }
+    function ownerUid() {
+      return exists(adminsPath()) ? get(adminsPath()).data.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2") : "JeT60M1osIfmDjqYrrXXtjaD3Sp2";
+    }
+    function ownerUidAfter() { // the owner once this write is done
+      return existsAfter(adminsPath()) ? getAfter(adminsPath()).data.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2") : "JeT60M1osIfmDjqYrrXXtjaD3Sp2";
+    }
     function isOwner() {
-      return request.auth != null && request.auth.uid == "JeT60M1osIfmDjqYrrXXtjaD3Sp2";
+      return request.auth != null && request.auth.uid == ownerUid();
     }
 
     // voice/config   { performers, judges, audienceWeight, joinOpen, judgingLocked }  public read (no emails in it)
@@ -26,16 +37,16 @@ service cloud.firestore {
     function isVoiceJudge() {
       return signedInEmail() && isJudgeEmail(request.auth.token.email.lower());
     }
-    // Hosts: the owner, plus the verified Google emails the owner lists in voice/hosts { emails }
+    // Hosts: the owner and the club admins, plus the verified Google emails they list in voice/hosts { emails }
     function isVoiceHost() {
-      return isOwner() || (signedInEmail()
+      return isOwner() || isClubAdmin() || (signedInEmail()
         && exists(/databases/$(database)/documents/voice/hosts)
         && request.auth.token.email.lower() in voiceDoc('hosts').get('emails', []));
     }
-    // Club admins: Our Team members the owner gave a Google email and ticked Admin (host) for (site/admins { hosts })
+    // Club admins: people the owner ticked Admin (host) for, by their Google email (site/admins { hosts })
     function isClubAdmin() {
-      return signedInEmail() && exists(/databases/$(database)/documents/site/admins)
-        && request.auth.token.email.lower() in get(/databases/$(database)/documents/site/admins).data.get('hosts', []);
+      return signedInEmail() && exists(adminsPath())
+        && request.auth.token.email.lower() in get(adminsPath()).data.get('hosts', []);
     }
     function isClubOrganizer() { return isOwner() || isClubAdmin(); }
     function okClubEvent(d) {
@@ -65,20 +76,20 @@ service cloud.firestore {
       return voiceDoc('config').get('singerLockAt', null) == null || request.time < voiceDoc('config').get('singerLockAt', null);
     }
 
-    // voice/secret and voice/hosts are hosts-only; only the owner changes who the hosts are
+    // voice/secret and voice/hosts are hosts-only; only the owner and the club admins change who the hosts are
     // Hosts can read and change anything of The Voice's (every voice* collection), whatever the rules below say,
-    // so "View as" a singer, judge or the audience saves like the real thing. Only the owner changes the host list.
+    // so "View as" a singer, judge or the audience saves like the real thing. Only organizers change the host list.
     match /{coll}/{docId} {
       allow read, write: if coll.matches('^voice.*') && !(coll == 'voice' && docId == 'hosts') && isVoiceHost();
     }
 
-    // clubTeam/{id} { name, title, photo, order, updatedAt }: "Our Team" on the home page. Everyone reads it; only
-    // the site owner changes it. photo is a data URL of a small JPEG (the page shrinks it to 480 px). No pattern check on
+    // clubTeam/{id} { name, title, photo, order, updatedAt }: "Our Team" on the home page. Everyone reads it; organizers
+    // (the owner and the admins) change it. photo is a data URL of a small JPEG (the page shrinks it to 480 px). No pattern check on
     // the photo (a pattern check over a string that long refused photos); Voice photos are checked the same way.
     match /clubTeam/{id} {
       allow read: if true;
-      allow delete: if isOwner();
-      allow create, update: if isOwner()
+      allow delete: if isClubOrganizer();
+      allow create, update: if isClubOrganizer()
         && request.resource.data.keys().hasOnly(['name', 'title', 'photo', 'order', 'updatedAt'])
         && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 60
         && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
@@ -101,27 +112,95 @@ service cloud.firestore {
         && request.resource.data.order is number;
     }
 
-    // site/admins { members: { teamId: { email, host } }, hosts: [emails] }: the club admins. Private (emails): the owner
-    // and the admins themselves read it; only the owner changes it (in Our Team on the home page).
+    // site/admins { members: { key: { email, host } }, hosts: [emails], owner? }: the club admins (key: their Our Team
+    // card's id, or "x-..." for someone who isn't on the team) and the owner. Private (emails): the owner and the admins
+    // read it; only the owner changes it, and never the owner field (only an ownership transfer does). The Storage rules
+    // may only look at two documents, so voice/hosts keeps a copy of the admins and the owner (club, owner) for them:
+    // every change here writes that copy too, in the same write.
+    function voiceHostsPath() { return /databases/$(database)/documents/voice/hosts; }
+    function okVoiceHosts(d) { // voice/hosts after a write: its copy of the admins and the owner is right
+      return d.get('club', []) == (existsAfter(adminsPath()) ? getAfter(adminsPath()).data.get('hosts', []) : [])
+        && d.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2") == ownerUidAfter()
+        && d.get('emails', []) is list && d.get('emails', []).size() <= 50;
+    }
     match /site/admins {
       allow read: if isOwner() || isClubAdmin();
-      allow write: if isOwner() && request.resource.data.keys().hasOnly(['members', 'hosts', 'updatedAt'])
-        && request.resource.data.hosts is list && request.resource.data.hosts.size() <= 50;
+      allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['members', 'hosts', 'owner', 'updatedAt'])
+        && request.resource.data.hosts is list && request.resource.data.hosts.size() <= 50
+        && request.resource.data.get('owner', "JeT60M1osIfmDjqYrrXXtjaD3Sp2") == ownerUid()
+        && existsAfter(voiceHostsPath()) && getAfter(voiceHostsPath()).data.get('club', []) == request.resource.data.hosts;
+      // Accepting ownership (see Ownership below): the new owner changes only the owner field, with the right code
+      allow update: if request.auth != null && openTransferFor(request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner'])
+        && request.resource.data.owner == request.auth.uid
+        && codeMatches(getAfter(transferPath()).data.get('code', ''))
+        && existsAfter(voiceHostsPath()) && getAfter(voiceHostsPath()).data.get('owner', '') == request.auth.uid;
+    }
+
+    // ---- Ownership ----
+    // Only the owner hands it over, and only like this: they sign in with Google again (in the last 5 minutes), pick
+    // someone with a club profile, and in one write save site/ownerTransfer { from, to, toName, at, expiresAt } (15
+    // minutes) and site/ownerTransferKey { hash, at }: the SHA-256 of a one-time code, which nobody can read. The owner
+    // tells the new owner the code in person; signed in on their own account, they type it on their profile, which in
+    // one write marks the transfer used (code, acceptedAt) and makes them the owner (site/admins owner, voice/hosts owner).
+    // A code works once, only for that person, only before it expires, and only while the person who made it is owner.
+    function transferPath() { return /databases/$(database)/documents/site/ownerTransfer; }
+    function transferKeyPath() { return /databases/$(database)/documents/site/ownerTransferKey; }
+    function freshSignIn() { // signed in with Google in the last 5 minutes (not just an old session that's still open)
+      return request.time.toMillis() < request.auth.token.get('auth_time', 0) * 1000 + 5 * 60 * 1000;
+    }
+    function openTransferFor(uid) { // a transfer to uid that the current owner made, not used and not expired
+      return exists(transferPath()) && get(transferPath()).data.to == uid && get(transferPath()).data.from == ownerUid()
+        && !('code' in get(transferPath()).data) && request.time < get(transferPath()).data.expiresAt;
+    }
+    function codeMatches(code) {
+      return code is string && code.size() == 10 && exists(transferKeyPath())
+        && hashing.sha256(code).toHexString().lower() == get(transferKeyPath()).data.hash;
+    }
+    match /site/ownerTransfer {
+      allow get: if isOwner() || (request.auth != null && resource.data.to == request.auth.uid);
+      allow create, update: if isOwner() && freshSignIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'toName', 'at', 'expiresAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && exists(/databases/$(database)/documents/members/$(request.resource.data.to))
+        && request.resource.data.toName is string && request.resource.data.toName.size() <= 90
+        && request.resource.data.at == request.time
+        && request.resource.data.expiresAt is timestamp && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(15, 'm')
+        && existsAfter(transferKeyPath()) && getAfter(transferKeyPath()).data.at == request.time;
+      // The new owner accepts: adds the code, in the same write that makes them the owner
+      allow update: if request.auth != null && openTransferFor(request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'acceptedAt'])
+        && request.resource.data.acceptedAt == request.time
+        && codeMatches(request.resource.data.code)
+        && ownerUidAfter() == request.auth.uid;
+      allow delete: if isOwner();
+    }
+    match /site/ownerTransferKey {
+      allow read: if false;
+      allow create, update: if isOwner() && freshSignIn()
+        && request.resource.data.keys().hasOnly(['hash', 'at'])
+        && request.resource.data.hash is string && request.resource.data.hash.matches('^[0-9a-f]{64}$')
+        && request.resource.data.at == request.time
+        && existsAfter(transferPath()) && getAfter(transferPath()).data.at == request.time;
+      allow delete: if isOwner();
     }
 
     // clubEvents/{id}: the event player's events. Everyone reads published ones (the home page lists them) and drafts in
-    // test mode (only people with the link find those); organizers (the owner and club admins) read all drafts, create
-    // and edit. Only the owner deletes.
+    // test mode (only people with the link find those); organizers (the owner and club admins) read all drafts, create,
+    // edit and delete.
     match /clubEvents/{id} {
       allow read: if resource.data.get('published', false) == true || resource.data.get('testing', false) == true || isClubOrganizer();
       allow create, update: if isClubOrganizer() && okClubEvent(request.resource.data);
-      allow delete: if isOwner();
+      allow delete: if isClubOrganizer();
     }
 
     // ---- Club accounts and check-in (event player) ----
     function isSelf(uid) { return request.auth != null && request.auth.uid == uid; }
     // members/{uid}: a guest's profile. They make it themselves (with their own Google email) and accept the terms;
-    // only they and the organizers can read it (the check-in desk searches names).
+    // only they and the organizers can read it (the check-in desk searches names). Organizers change and delete anyone's,
+    // except the owner's: only the owner changes their own.
     function okMember(d) {
       return d.keys().hasOnly(['first', 'last', 'email', 'phone', 'instagram', 'photo', 'promo', 'terms', 'nameKey', 'createdAt', 'updatedAt', 'lastActive'])
         && d.first is string && d.first.size() > 0 && d.first.size() <= 40
@@ -145,8 +224,9 @@ service cloud.firestore {
     match /members/{uid} {
       allow read: if isSelf(uid) || isClubOrganizer();
       allow create: if isSelf(uid) && okMember(request.resource.data) && request.resource.data.email == request.auth.token.email.lower();
-      allow update: if (isSelf(uid) && request.resource.data.email == request.auth.token.email.lower() || isClubOrganizer()) && okMember(request.resource.data);
-      allow delete: if isOwner();
+      allow update: if (isSelf(uid) && request.resource.data.email == request.auth.token.email.lower() || (isClubOrganizer() && uid != ownerUid()))
+        && okMember(request.resource.data);
+      allow delete: if isClubOrganizer() && uid != ownerUid();
       // The events they've checked in to: { name, date, at, token? }
       match /attended/{eid} {
         allow read: if isSelf(uid) || isClubOrganizer();
@@ -209,7 +289,7 @@ service cloud.firestore {
     }
     // karafunSongs/{songKey} { song, artist, secs?, community, title?, at }: what the KaraFun helper has learned about
     // songs (their length; community versions found), shared by every event. Everyone reads it (guests' song search);
-    // organizers save it from the host page; only the owner deletes.
+    // organizers save it from the host page and delete it.
     match /karafunSongs/{key} {
       allow read: if true;
       allow create, update: if isClubOrganizer()
@@ -219,7 +299,7 @@ service cloud.firestore {
         && (!('secs' in request.resource.data) || (request.resource.data.secs is int && request.resource.data.secs > 0 && request.resource.data.secs < 3600))
         && request.resource.data.community is bool
         && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 200));
-      allow delete: if isOwner();
+      allow delete: if isClubOrganizer();
     }
     // checkinTokens/{code} { eid, eventName, createdAt, createdBy, expiresAt, usedBy, usedAt?, usedName? }: the desk's
     // one-time QR codes. Anyone signed in can open a code they have (the id is 22 random letters); a guest marks it used
@@ -252,15 +332,19 @@ service cloud.firestore {
       allow delete: if isClubOrganizer() || (signedInEmail() && request.auth.token.email.lower() == email);
     }
     // pastRecords/{email} { records: { key: { event, date, role, song?, artist?, place? } } }: The Voice UBCO history
-    // the owner imports after a show, shown on that person's profile
+    // an organizer imports after a show, shown on that person's profile
     match /pastRecords/{email} {
       allow read: if (signedInEmail() && request.auth.token.email.lower() == email) || isClubOrganizer();
-      allow write: if isOwner();
+      allow write: if isClubOrganizer();
     }
 
+    // voice/hosts { emails, club, owner }: the extra hosts, plus the copy of the admins and owner (see site/admins).
+    // Organizers change it; a new owner sets its owner in the write that accepts ownership.
     match /voice/{docId} {
       allow read: if (docId != 'secret' && docId != 'hosts') || isVoiceHost();
-      allow write: if docId == 'hosts' ? isOwner() : isVoiceHost();
+      allow write: if docId == 'hosts'
+        ? ((isClubOrganizer() || (request.auth != null && ownerUidAfter() == request.auth.uid)) && okVoiceHosts(request.resource.data))
+        : isVoiceHost();
     }
 
     // After the show: each singer's own place and total score, id = their act's pid (a duo: the captain's).
@@ -560,9 +644,9 @@ service cloud.firestore {
     }
 
     // site/github { token, updatedAt }  the GitHub access token the privacy page's editor saves with (karaokeclubsuo.ca/privacy/)
-    // Only the owner (Brady) and karaokeclubsuo@gmail.com can read or change it
+    // Only organizers (the owner and the admins) and karaokeclubsuo@gmail.com can read or change it
     function isSiteEditor() {
-      return isOwner() || (signedInEmail() && request.auth.token.email.lower() == 'karaokeclubsuo@gmail.com');
+      return isClubOrganizer() || (signedInEmail() && request.auth.token.email.lower() == 'karaokeclubsuo@gmail.com');
     }
     match /site/github {
       allow read, delete: if isSiteEditor();

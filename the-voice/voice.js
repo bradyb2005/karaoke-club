@@ -32,7 +32,8 @@
 //
 // Final score = weighted average of each judge's score and the audience's average (which counts as one judge).
 // With every weight at 1 and four judges, that's (J1 + J2 + J3 + J4 + audience average) / 5.
-import { firebaseConfig, OWNER_UID } from './firebase-config.js';
+import { firebaseConfig } from './firebase-config.js';
+import { rolesOf, adminsWrite } from '../assets/roles-logic.js?v=1';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
 import * as L from './show-logic.js?v=26';
 import * as FB from './feedback-logic.js?v=2';
@@ -204,10 +205,11 @@ function actAvatar(p, cls = '') {
   const mate = L.teammatesOf(performers(), p.id)[0];
   return mate ? `<span class="duo-av ${cls}">${avatar(p.id, p.name, cls)}${avatar(mate.id, mate.name, `${cls} duo-av-mate`)}</span>` : avatar(p.id, p.name, cls);
 }
-// The main host (the site owner) plus anyone they add in Setup → Hosts. Everything host-only checks isOwner();
-// only the main host can change who the hosts are.
-const isMainHost = () => !!user && user.uid === OWNER_UID;
-let hostEmails = null, hostOk = false, hostStop = null; // voice/hosts { emails }, readable by hosts only
+// The main hosts (the club site's owner and admins: site/admins, assets/roles-logic.js) plus anyone they add in
+// Setup → Hosts. Everything host-only checks isOwner(); only the main hosts can change who the hosts are.
+let clubAdmins = null, clubRole = { owner: false, admin: false }, clubStop = null; // site/admins: only the owner and the admins can read it
+const isMainHost = () => !!user && (clubRole.owner || clubRole.admin);
+let hostEmails = null, hostOk = false, hostStop = null; // voice/hosts { emails, club, owner }, readable by hosts only
 const isOwner = () => isMainHost() || (!!user && hostOk);
 const myEmail = () => (user?.email || '').toLowerCase();
 const isJudge = () => !!user && !isOwner() && (!!judgeDoc || (config.judgeEmails || []).includes(myEmail()));
@@ -1486,7 +1488,8 @@ function draftFromConfig() {
 let hostStatus = '';
 async function setHosts(emails, msg) {
   try {
-    await fs.setDoc(fs.doc(db, 'voice', 'hosts'), { emails }, { merge: true });
+    // with the copy of the club's admins and owner the Storage rules use (misc/firestore.rules checks it's right)
+    await fs.setDoc(fs.doc(db, 'voice', 'hosts'), { emails, ...(clubAdmins ? adminsWrite(clubAdmins).voice : {}) }, { merge: true });
     hostStatus = msg;
   } catch (err) { hostStatus = `Couldn't save hosts: ${err.code || err.message}`; }
   redrawSetup(); render();
@@ -2498,7 +2501,12 @@ async function restoreBackup(file) {
   for (const part of groups) {
     if (!part.length) continue;
     const b = fs.writeBatch(db);
-    part.forEach((p) => { const [c, id] = p.split('/'); b.set(fs.doc(db, c, id), L.fromBackup(data.docs[p], ts)); });
+    part.forEach((p) => {
+      const [c, id] = p.split('/');
+      // The host list: only its emails come back; the copy of the club's admins and owner stays as it is now
+      if (p === 'voice/hosts') b.set(fs.doc(db, c, id), { emails: L.fromBackup(data.docs[p], ts).emails || [], ...(clubAdmins ? adminsWrite(clubAdmins).voice : {}) }, { merge: true });
+      else b.set(fs.doc(db, c, id), L.fromBackup(data.docs[p], ts));
+    });
     try { await b.commit(); } catch (err) { failed.push(`${part.length} records (${err.code || err.message})`); }
   }
   draftDirty = false;
@@ -6116,6 +6124,7 @@ function listenForRole() {
     warmStops.forEach((s) => s()); warmStops = [];
     if (u) for (const c of ['voiceAudience', 'voiceFeedbackDone']) warmStops.push(fs.onSnapshot(fs.doc(db, c, u.uid), () => {}, () => {}));
     hostStop?.(); hostStop = null; hostEmails = null; hostOk = false;
+    clubStop?.(); clubStop = null; clubAdmins = null; clubRole = { owner: false, admin: false };
     // Is this person a singer the host added? (Anyone else is refused or finds nothing, which means "no".)
     singerStop?.(); singerStop = null; singerDoc = u && u.email ? undefined : null;
     if (u && u.email) singerStop = fs.onSnapshot(fs.doc(db, 'voiceSingerAccess', (u.email || '').toLowerCase()), (s) => {
@@ -6126,6 +6135,13 @@ function listenForRole() {
     if (u && u.email) judgeStop = fs.onSnapshot(fs.doc(db, 'voiceJudgeAccess', (u.email || '').toLowerCase()), (s) => {
       judgeDoc = s.exists() ? s.data() : null; listenForRole(); render();
     }, () => { judgeDoc = null; listenForRole(); render(); });
+    // Is this person the club site's owner or an admin? Anyone else is refused site/admins, which simply means "no".
+    if (u) clubStop = fs.onSnapshot(fs.doc(db, 'site', 'admins'), (s) => {
+      clubAdmins = s.exists() ? s.data() : {};
+      clubRole = rolesOf(clubAdmins, u);
+      hostOk = !isMainHost() && (hostEmails || []).includes(myEmail());
+      listenForRole(); if (isOwner()) redrawSetup(); render();
+    }, () => { clubAdmins = null; clubRole = { owner: false, admin: false }; listenForRole(); render(); });
     // Is this person one of the extra hosts? Anyone else is refused the list, which simply means "no".
     if (u) hostStop = fs.onSnapshot(fs.doc(db, 'voice', 'hosts'), (s) => {
       hostEmails = s.data()?.emails || [];

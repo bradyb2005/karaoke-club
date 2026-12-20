@@ -5,10 +5,10 @@
 //   /events/#checkin/ID, ?join=CODE   check-in desk, a new guest's sign-up; /profile/ (this script too) your profile (accounts.js)
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 // Hosting the night itself (queue, check-in, big screen) comes in the next phases.
-import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
+import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import { accounts } from './accounts.js?v=14';
+import { accounts } from './accounts.js?v=15';
 import { night } from './night.js?v=14';
 import { toast, ask } from '../assets/ui.js?v=1';
 
@@ -20,9 +20,9 @@ if (params.has('me')) location.replace('/profile/'); // the profile's old addres
 const publicId = params.get('e'), joinCode = params.get('join'), meView = document.body.dataset.view === 'me';
 let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
 
-let app, fs, db, authApi, auth, user = null, isAdmin = false, authKnown = false;
+let app, fs, db, authApi, auth, user = null, isAdmin = false, isOwnerNow = false, admins = null, authKnown = false;
 let events = [], draft = null, draftId = null, isNew = false, dirty = false;
-const isOwner = () => user?.uid === OWNER_UID;
+const isOwner = () => !!user && isOwnerNow; // site/admins owner (assets/roles.js)
 const isOrganizer = () => isOwner() || isAdmin;
 
 // ---------------------------------------------------------------- fonts
@@ -65,18 +65,12 @@ document.addEventListener('click', (e) => {
 async function init() {
   ({ app, fs, db } = await fb());
   ({ authApi, auth } = await fbAuth());
-  acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner,
+  acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
   nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
-    isAdmin = false;
-    if (u && !isOwner()) {
-      try { // only the owner and the admins can read site/admins
-        const snap = await fs.getDoc(fs.doc(db, 'site', 'admins'));
-        isAdmin = snap.exists() && (snap.data().hosts || []).includes(String(u.email || '').toLowerCase());
-      } catch { /* not an admin */ }
-    }
+    ({ owner: isOwnerNow, admin: isAdmin, admins } = await clubRoles(u)); // only the owner and the admins can read site/admins
     authKnown = true;
     route();
   });
@@ -131,7 +125,7 @@ function evCard(e) {
       <button class="btn sm" data-l="pub">${e.published ? 'Unpublish' : 'Publish'}</button>
       ${e.published ? '' : `<button class="btn sm" data-l="test" title="Lets anyone with the link check in and request songs, any day, without putting it on the club's site">${e.testing ? 'End test mode' : 'Test mode'}</button>`}
       <a class="btn sm" href="?e=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">View page ↗</a>
-      ${isOwner() ? '<button class="btn sm danger" data-l="del">Delete</button>' : ''}
+      ${isOrganizer() ? '<button class="btn sm danger" data-l="del">Delete</button>' : ''}
     </div></article>`;
 }
 async function showList(msg) {
@@ -144,7 +138,7 @@ async function showList(msg) {
     <div class="ev-list">${upcoming.map(evCard).join('') || '<p class="muted">No upcoming events yet. Click <b>Create event</b> to make one.</p>'}</div>
     ${past.length ? `<details class="ev-past"><summary>Past events (${past.length})</summary><div class="ev-list">${past.map(evCard).join('')}</div></details>` : ''}
     <p class="muted" style="margin-top:30px;font-size:14px">Open <b>Check-in desk</b> on the tablet at the door. Running the night itself (the song queue, the big screen) comes next.</p>
-    ${isOwner() ? '<p><button class="btn sm" data-l="voice">Import The Voice UBCO history</button> <span class="muted" style="font-size:13px">After a Voice show: adds who sang (song, place) and who checked in to their profiles.</span></p>' : ''}`;
+    ${isOrganizer() ? '<p><button class="btn sm" data-l="voice">Import The Voice UBCO history</button> <span class="muted" style="font-size:13px">After a Voice show: adds who sang (song, place) and who checked in to their profiles.</span></p>' : ''}`;
 }
 main.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-l]');

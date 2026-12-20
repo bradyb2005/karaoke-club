@@ -1,9 +1,10 @@
-// Privacy policy, Terms of Service and Contact: the club's editors (Brady's account and karaokeclubsuo@gmail.com) sign in
+// Privacy policy, Terms of Service and Contact: the club's editors (the owner, the club admins and karaokeclubsuo@gmail.com) sign in
 // with the Edit link in the footer and edit the page in place.
 // Save commits the page straight to the karaoke-club repo on GitHub, so every change is in git history and the
 // live site updates a minute or so later (GitHub Pages). The GitHub access token is pasted in once and kept in
 // Firestore at site/github, which only the editors can read (misc/firestore.rules).
-import { firebaseConfig, OWNER_UID } from '../the-voice/firebase-config.js';
+import { firebaseConfig } from '../the-voice/firebase-config.js';
+import { rolesOf } from './roles-logic.js?v=1';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const CLUB_EMAIL = 'karaokeclubsuo@gmail.com';
@@ -15,7 +16,16 @@ const main = document.querySelector('main');
 const bar = document.getElementById('edBar');
 let app, fs, db, authApi, auth, editing = false, before = '';
 
-const isEditor = (u) => !!u && (u.uid === OWNER_UID || (u.emailVerified && (u.email || '').toLowerCase() === CLUB_EMAIL));
+// The owner and the admins (site/admins, which only they can read), and the club's own account
+async function isEditor(u) {
+  if (!u) return false;
+  if (u.emailVerified && (u.email || '').toLowerCase() === CLUB_EMAIL) return true;
+  try {
+    const s = await fs.getDoc(fs.doc(db, 'site', 'admins'));
+    const r = rolesOf(s.exists() ? s.data() : {}, u);
+    return r.owner || r.admin;
+  } catch { return false; }
+}
 const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Only plain content is kept: no scripts, frames, styles or event handlers
@@ -38,8 +48,8 @@ async function loadFirebase() {
   app = a.initializeApp(firebaseConfig);
   fs = f; db = f.getFirestore(app);
   authApi = au; auth = au.getAuth(app);
-  au.onAuthStateChanged(auth, (u) => {
-    if (isEditor(u)) { localStorage.setItem('pageEditor', '1'); if (askedSignIn) { askedSignIn = false; startEditing(); } return; }
+  au.onAuthStateChanged(auth, async (u) => {
+    if (await isEditor(u)) { localStorage.setItem('pageEditor', '1'); if (askedSignIn) { askedSignIn = false; startEditing(); } return; }
     localStorage.removeItem('pageEditor');
     stopEditing(); bar.hidden = true;
     if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
@@ -51,7 +61,7 @@ let askedSignIn = false;
 async function signIn() {
   await loadFirebase();
   await auth.authStateReady();
-  if (isEditor(auth.currentUser)) { startEditing(); return; }
+  if (await isEditor(auth.currentUser)) { startEditing(); return; }
   askedSignIn = true;
   const provider = new authApi.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });

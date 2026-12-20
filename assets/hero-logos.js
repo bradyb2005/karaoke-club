@@ -1,8 +1,8 @@
 // The home page's round logo: loads the images a click goes through (heroLogos), and for admins (the owner and club
 // admins) shows a pencil at the circle's bottom right after they click it. The pencil opens a list to add, reorder,
 // describe and remove the images. Pure parts: hero-logic.js.
-import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth } from './fb.js?v=2';
+import { clubRoles } from './roles.js?v=1';
 import { cropImage } from './crop.js?v=1';
 import { toast } from './ui.js?v=1';
 import { HERO_DEFAULTS, HERO_MAX, HERO_SRC_MAX, cleanLogos, publicLogos } from './hero-logic.js?v=2';
@@ -22,12 +22,8 @@ async function load() {
   if (saved.length) apply();
   const { authApi, auth } = await fbAuth();
   authApi.onAuthStateChanged(auth, async (u) => {
-    admin = false;
-    if (u && u.uid === OWNER_UID) admin = true;
-    else if (u) {
-      const a = await fs.getDoc(fs.doc(db, 'site', 'admins')).catch(() => null); // only admins can read it
-      admin = !!a?.exists() && (a.data().hosts || []).includes(String(u.email || '').toLowerCase());
-    }
+    const r = await clubRoles(u); // only the owner and the admins can read site/admins
+    admin = r.owner || r.admin;
     if (!admin) pencil.hidden = true;
   });
 }
