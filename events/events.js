@@ -9,7 +9,7 @@ import { OWNER_UID } from '../the-voice/firebase-config.js';
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import * as L from './events-logic.js?v=9';
 import { accounts } from './accounts.js?v=14';
-import { night } from './night.js?v=11';
+import { night } from './night.js?v=12';
 import { toast, ask } from '../assets/ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);

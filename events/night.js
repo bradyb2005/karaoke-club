@@ -392,15 +392,17 @@ export function night(c) {
       const q = kf.st?.kfq;
       if (!q) return '';
       if (q.error) return `<p class="bad">Can't read KaraFun's queue: ${esc(q.error)}</p>`;
-      const c = Q.kfCheck(kfWant(), q), busy = syncing();
+      const want = kfWant(), c = Q.kfCheck(want, q), busy = syncing();
       const done = new Set(last.reqs.filter((r) => r.status === 'sung').map((r) => r.kfTitle || r.song));
       const extra = c.extra.filter((x) => !done.has(x.title));
       c.missing = c.missing.filter((w) => w.id !== nowReq(last.reqs)?.id); // the song on stage: KaraFun may have finished it already // songs already sung here: KaraFun keeps them until they're played
-      return `<p class="${c.inOrder ? 'muted' : 'bad'}">${busy ? 'Putting KaraFun\'s queue in this order…' : c.inOrder ? '✓ KaraFun\'s queue is in the same order as this page.'
+      const n = want.length - c.missing.length; // tonight's songs that are in KaraFun
+      return `<p class="${c.inOrder ? 'muted' : 'bad'}">${busy ? 'Putting KaraFun\'s queue in this order…' : !n ? 'None of tonight\'s songs are in KaraFun yet.'
+          : c.inOrder ? `✓ KaraFun has tonight's ${n === 1 ? 'song' : `${n} songs`} in the same order as this page.`
           : '⚠ KaraFun\'s queue is in a different order.'}${!c.inOrder && !busy ? ' <button class="btn sm" data-h="kfsync">Fix KaraFun\'s order</button>' : ''}</p>
         ${kf.syncErr ? `<p class="bad">${esc(kf.syncErr)}</p>` : ''}
         ${c.missing.length ? `<p class="bad">Not in KaraFun's queue any more: ${c.missing.map((w) => `${esc(w.title)} <button class="linkish" data-h="kfre" data-id="${esc(w.id)}">Add again</button>`).join(', ')}</p>` : ''}
-        ${extra.length ? `<p class="hint">In KaraFun but not in tonight's queue (they stay at the end): ${extra.map((x) => esc(x.title)).join(', ')}</p>` : ''}`;
+        ${extra.length ? `<p class="hint">Also in KaraFun's queue, but not in tonight's queue${n ? ' (they stay after tonight\'s songs)' : ''}: ${extra.map((x) => esc(x.title)).join(', ')}</p>` : ''}`;
     }
     const kfMark = (r) => `${r.secs > 0 ? ` · ${Q.fmtLen(r.secs)}` : ''}${r.kf ? ' <small class="q-tag kf-in">✓ in KaraFun</small>' : r.kfErr ? ` <small class="bad">KaraFun: ${esc(r.kfErr)}</small>` : ''}`;
     const kfOne = (r) => (kf.ok && !r.kf ? `<button class="linkish" data-h="kf1" data-id="${esc(r.id)}">→ KaraFun</button>` : '');
