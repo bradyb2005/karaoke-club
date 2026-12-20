@@ -22,6 +22,7 @@ devices on your local network: allow it.
 Try it from Terminal:
     python3 karafun-helper.py --lookup "Bohemian Rhapsody" "Queen"     (search only: what it would pick, and lengths)
     python3 karafun-helper.py --queue "Bohemian Rhapsody" "Queen" "Sam T."
+    python3 karafun-helper.py --dump      (everything it sees in KaraFun, for fixing problems)
 Testing without a Mac or KaraFun: python3 karafun-helper.py --fake
 """
 import importlib.util
@@ -83,14 +84,15 @@ def title_rows(cands):
 
 
 def attach_lengths(cands, lens):
-    """Give each title result the song length shown on its row: lens is [(y, secs)] for the lengths on screen;
-    each goes to the title nearest it (above it, or a few points below), no further than 40 points away."""
-    rows = title_rows(cands)
-    for y, secs in lens:
-        near = [c for c in rows if -8 <= y - c.get('y', -1e9) <= 40]
-        if near:
-            best = min(near, key=lambda c: abs(y - c['y']))
-            best.setdefault('secs', secs)
+    """Give each title result the song length shown on its row. lens is [(x, y, secs)] for the lengths on screen.
+    KaraFun lays results out in two columns, each row ending in its length ("06:02"), level with the title and the line
+    under it: a title's length is the first one to its right, on its row (from a few points above it to 40 below)."""
+    for c in title_rows(cands):
+        if 'x' not in c or 'y' not in c:
+            continue
+        right = [(x - c['x'], secs) for x, y, secs in lens if x > c['x'] and -8 <= y - c['y'] <= 40]
+        if right:
+            c['secs'] = min(right)[1]
     return cands
 
 
@@ -103,11 +105,34 @@ def read_lengths(cands):
         _, nodes, _ = NP.kf_main(ax)
         xs = [c['x'] for c in cands if 'x' in c]
         left = min(xs) - 400 if xs else -1e9
-        lens = [(n['y'] + n['h'] / 2, parse_len(NP.text_of(n))) for n in nodes
+        lens = [(n['x'], n['y'] + n['h'] / 2, parse_len(NP.text_of(n))) for n in nodes
                 if n['role'] == 'AXStaticText' and n['x'] > left and parse_len(NP.text_of(n))]
         return attach_lengths(cands, lens)
     except Exception:
         return cands  # lengths are a nice-to-have: never fail a queue or lookup over them
+    finally:
+        ax.close()
+
+
+def dump():
+    """Everything the helper can see in KaraFun, with what each thing lets it do, and every menu:
+    python3 karafun-helper.py --dump > ~/Developer/brady-website-local/karafun-dump.txt"""
+    ax = NP.Ax(NP.kf_pid())
+    try:
+        for w in ax.windows():
+            print(f'== Window {NP.text_of(ax.node(w) or {"value": "", "title": "", "desc": ""})!r}')
+            for n in ax.walk(w, 8000):
+                acts = [a for a in (ax.get(n['el'], 'AXActionNames') or []) if isinstance(a, str) and a not in ('AXScrollToVisible', 'AXShowDefaultUI', 'AXShowAlternateUI')]
+                t = NP.text_of(n)
+                if not t and not acts and n['role'] in ('AXGroup', 'AXImage', 'AXScrollArea', 'AXSplitGroup', 'AXUnknown', 'AXLayoutArea'):
+                    continue
+                print(f"{n['role']:<16} {n['subrole'][:14]:<15} {t[:50]!r:<53} at {int(n['x'])},{int(n['y'])} {int(n['w'])}x{int(n['h'])}"
+                      + (f"  actions: {', '.join(acts)}" if acts else ''))
+        bar = ax.get(ax.app, 'AXMenuBar')
+        for top in (ax.node(bar[1])['kids'] if bar else []):
+            t = ax.node(top)
+            if t:
+                print(f"== Menu {t['title']!r}:", [NP.text_of(n) for n in ax.walk(top, 400) if n['role'] == 'AXMenuItem'])
     finally:
         ax.close()
 
@@ -292,6 +317,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    if '--dump' in sys.argv:
+        try:
+            dump()
+        except Exception as e:
+            print(NP.kf_err(e))
+        return
     for flag in ('--lookup', '--queue'):
         if flag in sys.argv:
             rest = sys.argv[sys.argv.index(flag) + 1:]

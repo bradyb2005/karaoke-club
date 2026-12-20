@@ -82,7 +82,12 @@ c = [{'t': 'Shake It Off', 'sub': 'Community • Taylor Swift (x)', 'x': 100, 'y
      {'t': 'Karaoke · Taylor Swift', 'sub': 'Shake It Off (Live)', 'x': 100, 'y': 166},
      {'t': 'Shake It Off (Live)', 'sub': 'Karaoke · Someone Else', 'x': 100, 'y': 200},
      {'t': 'Karaoke · Someone Else', 'sub': '', 'x': 100, 'y': 216}]
-m.attach_lengths(c, [(108, 219), (158, 242), (207, 300)])
+m.attach_lengths(c, [(400, 108, 219), (400, 158, 242), (400, 207, 300)])
+# KaraFun's two columns: each title takes the first length to its right on its row
+g = [{'t': 'Bohemian Rhapsody', 'sub': 'Karaoke • Queen', 'x': 490, 'y': 276}, {'t': 'Karaoke • Queen', 'sub': 'Bohemian Rhapsody (45 edit)', 'x': 460, 'y': 301},
+     {'t': 'Bohemian Rhapsody (45 edit)', 'sub': 'Karaoke • Queen', 'x': 1020, 'y': 276}, {'t': 'Karaoke • Queen', 'sub': 'Radio Ga Ga', 'x': 950, 'y': 301},
+     {'t': 'Radio Ga Ga', 'sub': 'Karaoke • Queen', 'x': 950, 'y': 1170}, {'t': 'Karaoke • Queen', 'sub': '', 'x': 950, 'y': 1195}]
+m.attach_lengths(g, [(713, 287, 362), (1205, 287, 298), (1205, 1181, 352)])
 pick = m.NP.kf_pick(c, 'Shake It Off', 'Taylor Swift')
 other = m.lookup_pick(c, 'Shake It Off', 'Someone Else')
 none = m.lookup_pick([c[4], c[5]], 'Shake It Off', 'Taylor Swift')
@@ -94,7 +99,7 @@ for _ in range(60):
   if j.status(0)['seq'] >= 2: break
   time.sleep(0.1)
 st = j.status(0)
-print(json.dumps({'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
+print(json.dumps({'grid': [x.get('secs') for x in g], 'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c)), 'pick': [pick['sub'], pick['secs']], 'other': other, 'none': none,
   'lens': [m.parse_len('3:45'), m.parse_len('1:02:03'), m.parse_len('3:75'), m.parse_len('x')], 'n': n,
   'results': [[x['kind'], x['id'], x.get('ok'), x.get('found')] for x in st['results']], 'later': len(j.status(st['seq'])['results'])}))
 `;
@@ -103,6 +108,7 @@ print(json.dumps({'secs': [x.get('secs') for x in c], 'rows': len(m.title_rows(c
   assert.equal(out.status, 0, out.stderr);
   const res = JSON.parse(out.stdout.trim().split("\n").pop()); // the helper also logs each job
   assert.deepEqual(res.secs, [219, null, 242, null, 300, null]);
+  assert.deepEqual(res.grid, [362, null, 298, null, 352, null]); // the right-hand column gets its own lengths
   assert.equal(res.rows, 3);
   assert.deepEqual(res.pick, ['Karaoke · Taylor Swift', 242]); // KaraFun's own version first, with its length
   assert.equal(res.other.sub, 'Karaoke · Someone Else'); // (brackets) don't count in titles, but the artist must match
