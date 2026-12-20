@@ -51,13 +51,14 @@ service cloud.firestore {
     function isClubOrganizer() { return isOwner() || isClubAdmin(); }
     function okClubEvent(d) {
       return d.keys().hasOnly(['name', 'short', 'description', 'location', 'mapAddress', 'date', 'doors', 'show', 'end', 'rubric', 'logo',
-          'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'testing', 'voting', 'judges', 'song', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          'fontHeading', 'fontBody', 'palette', 'format', 'slides', 'prizes', 'published', 'testing', 'voting', 'judges', 'song', 'feedback', 'feedbackOpen', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && d.get('name', '') is string && d.get('name', '').size() <= 80
         && d.get('date', '') is string && d.get('date', '').size() <= 10
         && d.get('description', '') is string && d.get('description', '').size() <= 4000
         && d.get('logo', '') is string && d.get('logo', '').size() <= 400000
         && d.get('published', false) is bool && d.get('testing', false) is bool
         && d.get('voting', {}) is map && d.get('judges', []) is list && d.get('judges', []).size() <= 12
+        && d.get('feedback', []) is list && d.get('feedback', []).size() <= 40 && d.get('feedbackOpen', false) is bool
         && (d.get('song', null) == null || d.get('song', null) is map);
     }
     function isVoiceAudience() {
@@ -353,6 +354,27 @@ service cloud.firestore {
         && (dressedLive(eid).get('endsAt', null) == null || request.time < dressedLive(eid).endsAt + duration.value(3, 's'))
         && get(/databases/$(database)/documents/clubEvents/$(eid)/outfits/$(request.resource.data.pick)).data.get('shortlisted', false) == true;
       allow write: if isClubOrganizer();
+    }
+    // ---- Feedback after a karaoke night (events/feedback.js) ----
+    // A host opens it (the event's feedbackOpen). Anonymous answer sheets clubEvents/{eid}/feedback/{auto} { answers, at },
+    // with nothing that says who sent them, from people checked in to the event (or its judges). feedbackDone/{uid} only
+    // says that person has answered (once each) and isn't linked to the sheet. The questions are the event's own, so
+    // the page cleans the answers (events/feedback-logic.js); here only their count. Organizers read and change them.
+    function eventFeedbackOpen(eid) { return get(/databases/$(database)/documents/clubEvents/$(eid)).data.get('feedbackOpen', false) == true; }
+    function eventFbDonePath(eid) { return /databases/$(database)/documents/clubEvents/$(eid)/feedbackDone/$(request.auth.uid); }
+    match /clubEvents/{eid}/feedback/{id} {
+      allow read, write: if isClubOrganizer();
+      allow create: if request.auth != null && (checkedIn(eid) || eventJudge(eid)) && eventFeedbackOpen(eid)
+        && request.resource.data.keys().hasOnly(['answers', 'at'])
+        && request.resource.data.at == request.time
+        && request.resource.data.answers is map && request.resource.data.answers.size() <= 40
+        && !exists(eventFbDonePath(eid)) && existsAfter(eventFbDonePath(eid));
+    }
+    match /clubEvents/{eid}/feedbackDone/{uid} {
+      allow get: if isSelf(uid);
+      allow read, write: if isClubOrganizer();
+      allow create: if isSelf(uid) && (checkedIn(eid) || eventJudge(eid)) && eventFeedbackOpen(eid)
+        && request.resource.data.keys().hasOnly(['done']) && request.resource.data.done == true;
     }
     // clubEvents/{eid}/lookups/{songKey}: a guest's song that isn't in KaraFun's main list, waiting for the host's Mac
     // (events/tools/karafun-helper.py) to check KaraFun's community songs. Asked like a request (and not for a song

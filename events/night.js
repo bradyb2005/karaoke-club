@@ -16,7 +16,8 @@
 //   #host/ID's Best dressed tab and opens voting any time; guests pick one favourite; the winner gets a reveal slide.
 // Order rules: queue-logic.js. Firestore: clubEvents/{id}/requests/{songKey}, clubEventLive/{id}, clubEvents/{id}/checkins,
 //   clubEvents/{id}/lookups/{songKey}, karafunSongs/{songKey}, clubEvents/{id}/votes, /scores, /judges, /private/reveal,
-//   /outfits, /dressedVotes.
+//   /outfits, /dressedVotes, /feedback, /feedbackDone.
+//   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
 import * as Q from './queue-logic.js?v=5';
 import * as V from './vote-logic.js?v=4';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
@@ -24,6 +25,7 @@ import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
+import * as FB from './feedback.js?v=1';
 
 let songsP = null;
 // KaraFun's main list plus the songs the KaraFun helper has found (community versions)
@@ -483,7 +485,7 @@ export function night(c) {
     const liveRef = () => live.lf.doc(live.ldb, 'clubEventLive', eid);
     const slides = Q.preshowSlides(ev); // the big screen's pre-show slides
     // Best performance voting (vote-logic.js): every vote and judge score, for the On stage box and the Scores tab
-    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], lock: {}, outfits: [], dvotes: [] };
+    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], lock: {}, outfits: [], dvotes: [], feedback: [] };
     const dressing = !!ev.prizes?.bestDressed, voters = () => new Set(last.here.map((h) => h.uid));
     const shortlist = () => sc.outfits.filter((o) => o.shortlisted);
     const dressedRank = () => V.dressedRanking(shortlist(), V.dressedCounts(sc.dvotes, shortlist(), voters()));
@@ -657,6 +659,7 @@ export function night(c) {
 
     live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); sendScreen().catch((e) => console.warn(e)); });
     tick = setInterval(() => last && draw(), 30000);
+    stops.push(live.lf.onSnapshot(live.lf.collection(live.ldb, 'clubEvents', eid, 'feedback'), (q) => { sc.feedback = q.docs.map((d) => d.data()); if (last) draw(); }, (e) => console.warn(e)));
     if (voting || dressing) {
       const { lf, ldb } = live, warn = (e) => console.warn(e);
       if (voting) {
@@ -699,7 +702,7 @@ export function night(c) {
           ${ev.testing ? '<button class="btn sm danger" data-h="clear">Clear test data</button>' : ''}
           <button class="btn ${st.live.requestsOpen ? '' : 'primary'}" data-h="open">${st.live.requestsOpen ? 'Close requests' : 'Open requests'}</button></div></div>
         <p class="${why ? 'bad' : 'muted'}">${why === 'closed' ? 'Song requests are closed. Guests can\'t add songs.' : why === 'full' ? `Requests are open but the queue is full: no more songs fit before ${esc(L12(ev.end))}.` : `Song requests are open: checked-in guests add songs on the <a href="./?e=${encodeURIComponent(eid)}" target="_blank" rel="noopener">event page</a>${ev.testing ? ' (test mode: any day)' : ev.date === L.todayStr() ? '' : ' (the request box only shows on the event\'s date)'}.`}</p>
-        <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button>${voting ? `<button class="${tab === 'scores' ? 'on' : ''}" data-h="tab" data-t="scores">Scores</button>` : ''}${dressing ? `<button class="${tab === 'dressed' ? 'on' : ''}" data-h="tab" data-t="dressed">Best dressed${sc.outfits.length ? ` (${sc.outfits.length})` : ''}</button>` : ''}</div>
+        <div class="tabs"><button class="${tab === 'queue' ? 'on' : ''}" data-h="tab" data-t="queue">Queue</button><button class="${tab === 'people' ? 'on' : ''}" data-h="tab" data-t="people">Performers</button>${voting ? `<button class="${tab === 'scores' ? 'on' : ''}" data-h="tab" data-t="scores">Scores</button>` : ''}${dressing ? `<button class="${tab === 'dressed' ? 'on' : ''}" data-h="tab" data-t="dressed">Best dressed${sc.outfits.length ? ` (${sc.outfits.length})` : ''}</button>` : ''}<button class="${tab === 'feedback' ? 'on' : ''}" data-h="tab" data-t="feedback">Feedback${sc.feedback.length ? ` (${sc.feedback.length})` : ev.feedbackOpen ? ' (open)' : ''}</button></div>
         <p class="night-err bad"></p>
         ${st.live.reveal?.on ? revealHtml(st) : ''}
         ${tab === 'queue' ? `
@@ -719,7 +722,7 @@ export function night(c) {
               ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
         ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}`
-        : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : peopleHtml(st)}`;
+        : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
     }
     // The projector on the KaraFun Mac: KaraFun or the big screen, and the pre-show slides before the first song
     function screenHtml(st, cur) {
@@ -833,6 +836,16 @@ export function night(c) {
       const id = b.dataset.id, st = last, lf = live.lf;
       try {
         if (b.dataset.h === 'tab') { tab = b.dataset.t; draw(); }
+        else if (b.dataset.h === 'fbopen') {
+          b.disabled = true;
+          await fs.updateDoc(fs.doc(db, 'clubEvents', eid), { feedbackOpen: !ev.feedbackOpen, updatedAt: fs.serverTimestamp(), updatedBy: c.user().email });
+          ev.feedbackOpen = !ev.feedbackOpen; draw();
+        } else if (b.dataset.h === 'fbcsv') FB.csvFor(ev, sc.feedback);
+        else if (b.dataset.h === 'fbtest') {
+          const batch = lf.writeBatch(live.ldb);
+          FB.testSheets(ev, 5).forEach((answers) => batch.set(lf.doc(lf.collection(live.ldb, 'clubEvents', eid, 'feedback')), { answers, at: lf.serverTimestamp() }));
+          await batch.commit();
+        }
         else if (b.dataset.h === 'who') {
           const u = b.dataset.uid;
           add.who = add.who.includes(u) ? add.who.filter((x) => x !== u) : add.who.length < Q.MAX_PERFORMERS ? [...add.who, u] : add.who;
@@ -909,12 +922,13 @@ export function night(c) {
           await batch.commit();
         }
         else if (b.dataset.h === 'clear') {
-          if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles), votes, judges\' scores and best dressed photos are deleted, and requests close.', { ok: 'Clear it all' })) return;
+          if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles), votes, judges\' scores and best dressed photos and feedback are deleted, and requests close.', { ok: 'Clear it all' })) return;
           b.disabled = true;
+          const fbDocs = await Promise.all(['feedback', 'feedbackDone'].map((k) => lf.getDocs(lf.collection(live.ldb, 'clubEvents', eid, k)).then((q) => q.docs.map((d) => d.ref)).catch(() => [])));
           const docs = [...st.reqs.map((r) => ref(r.id)), ...st.lookups.map((l) => lookupRef(l.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
             ...sc.votes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'votes', `${v.rid}_${v.uid}`)), ...sc.scores.map((x) => lf.doc(live.ldb, 'clubEvents', eid, 'scores', `${x.rid}_${x.jid}`)),
             ...sc.outfits.map((o) => lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid)), ...sc.dvotes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', v.uid)),
-            ...(sc.lock.at ? [revealRef()] : []), lf.doc(live.ldb, 'clubEventLive', eid)];
+            ...(sc.lock.at ? [revealRef()] : []), ...fbDocs.flat(), lf.doc(live.ldb, 'clubEventLive', eid)];
           for (let i = 0; i < docs.length; i += 400) { const batch = lf.writeBatch(live.ldb); docs.slice(i, i + 400).forEach((d) => batch.delete(d)); await batch.commit(); }
         } else if (b.dataset.h === 'kfon' || b.dataset.h === 'kfoff') {
           kf.on = b.dataset.h === 'kfon';

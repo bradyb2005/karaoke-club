@@ -36,7 +36,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { rolesOf, adminsWrite } from '../assets/roles-logic.js?v=1';
 import { isQuotaError, quotaMessage } from '../quota.js?v=2';
 import * as L from './show-logic.js?v=26';
-import * as FB from './feedback-logic.js?v=2';
+import * as FB from './feedback-logic.js?v=3';
 import { splitName, isOldDefault, keyNum, tempoNum, keyText, tempoText, parseSongList, findSong, suggestFor, igCheck, igClean, parseImport as parseImportText, checkTrackFile, fileSize, TRACK_MAX_MB, pickLength, lengthWarning, musicBrainzUrl, GROUP_SIZES, CAPTAIN_ANSWERS, CAPTAIN_YES, NO_CAPTAIN_MSG, teamProblems, kfQueueArgs } from './form-logic.js?v=5';
 
 // The ?v= number index.html loads this file with (bumped with every change, CSS-only ones included). The host can turn on

@@ -505,3 +505,64 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .song-row { margin-top: 12px; display: grid; gap: 6px; }
 .song-pick { align-items: center; gap: 10px 14px; }
 .song-pick audio { height: 36px; max-width: 100%; }
+
+/* Feedback after the night (feedback.js; the fields and cards from the-voice/feedback-ui.js). On the event page it
+   takes the event's colours; on the host page and in the event form, the club's. */
+.fb-card.fb-open { padding: 24px 26px; }
+@media (max-width: 600px) { .fb-card.fb-open { padding: 20px 16px; } }
+.fb-invite { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fb-invite > div { display: flex; flex-direction: column; gap: 2px; }
+.fb-invite .cta { margin-top: 0; }
+.fb-thanks { margin: 0; text-align: center; font-weight: 700; }
+.fb-anon { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06); font-size: 14px; }
+.fb-q { display: block; border: 0; margin: 22px 0 0; padding: 0 0 6px; min-width: 0; }
+.fb-q legend, .fb-q > .fb-label { padding: 0; }
+.fb-label { display: block; font-weight: 700; margin-bottom: 8px; }
+.fb-hint { display: block; margin: -4px 0 8px; font-size: 13px; opacity: .8; }
+.fb-req { color: var(--ev-secondary, var(--peach)); }
+.fb-follow { margin-top: 10px; margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); }
+.fb-follow .fb-label { font-weight: 500; font-size: 14px; opacity: .85; }
+.fb-q input[type="text"], .fb-q textarea { width: 100%; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, .18); color: inherit; }
+.fb-scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; }
+.fb-scale label, .fb-opt { position: relative; cursor: pointer; touch-action: manipulation; }
+.fb-scale input, .fb-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.fb-scale span { display: grid; place-items: center; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); font-weight: 800; font-size: 15px; }
+.fb-scale input:checked + span, .fb-opt input:checked + span { background: var(--ev-primary, var(--orange)); border-color: var(--ev-primary, var(--orange)); color: var(--ev-on-primary, #fff); }
+.fb-scale input:focus-visible + span, .fb-opt input:focus-visible + span { outline: 2px solid var(--ev-secondary, var(--peach)); outline-offset: 2px; }
+.fb-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 13px; opacity: .8; }
+.fb-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-opt span { display: inline-block; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); }
+.fb-form .row { margin-top: 20px; }
+.fb-form .small, .fb-res .small { font-size: 13px; }
+@media (max-width: 420px) { .fb-scale { gap: 3px; } .fb-scale span { height: 36px; font-size: 13px; border-radius: 8px; } }
+.fb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.fb-res { padding: 16px 18px; }
+.fb-res h3 { margin: 0 0 6px; font-size: 16px; }
+.fb-avg { margin: 0 0 10px; } .fb-avg b { font-size: 30px; }
+.fb-hist { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; align-items: end; height: 90px; }
+.fb-hist > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 11px; }
+.fb-hist span { display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--orange); }
+.fb-hist b { font-weight: 700; color: var(--muted); } .fb-hist em { font-style: normal; color: var(--muted); min-height: 1em; order: -1; }
+.fb-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fb-bars li { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; align-items: center; gap: 8px; font-size: 14px; }
+.fb-bar { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.fb-bar span { display: block; height: 100%; background: var(--orange); border-radius: 5px; }
+.fb-texts { margin: 0; padding-left: 18px; display: grid; gap: 6px; max-height: 260px; overflow: auto; font-size: 14px; }
+/* The question editor (event form; The Voice's Feedback tab uses the same markup) */
+.fq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fq { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0, 0, 0, .12); }
+.fq.fq-follow { margin-left: 26px; }
+.fq-top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
+.fq-n { font-weight: 800; color: var(--peach); min-width: 1.4em; }
+.fq-top select { width: auto; padding: 6px 10px; }
+.fq-tick { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.fq-tick input { width: 16px; height: 16px; margin: 0; accent-color: var(--orange); }
+.fq-btns { margin-left: auto; display: flex; gap: 4px; }
+.fq-btns button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: inherit; cursor: pointer; font: inherit; }
+.fq-btns button:disabled { opacity: .35; cursor: default; }
+.fq-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fq textarea { min-height: 0; }
+.fq-add { margin-top: 12px; }
+.fb-prev { margin-top: 16px; }
+.fb-prev summary { cursor: pointer; color: var(--peach); font-weight: 700; }
+.fb-prev .fb-form { padding: 6px 4px 4px; }

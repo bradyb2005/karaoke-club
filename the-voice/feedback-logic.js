@@ -50,18 +50,20 @@ export const SECTIONS = [
     { id: 'other', type: 'long', label: "Anything else you'd like to tell us?" },
   ] },
 ];
-export const ALL_QUESTIONS = SECTIONS.flatMap((s) => s.questions);
+export const allQuestions = (sections = SECTIONS) => sections.flatMap((s) => s.questions);
+export const ALL_QUESTIONS = allQuestions();
 export const FB_KEYS = ALL_QUESTIONS.map((q) => q.id);
 export const maxLen = (q) => (q.type === 'long' ? LONG : SHORT);
 
-// Everyone's questions, then their role's, then the last one
-export const questionsFor = (role) => SECTIONS.filter((s) => s.role === 'all' || s.role === role || s.role === 'last').flatMap((s) => s.questions);
+// Everyone's questions, then their role's, then the last one. sections: the questions in use (SECTIONS unless they
+// were edited on the site; the event player passes one section, { role: 'all' }, of an event's questions).
+export const questionsFor = (role, sections = SECTIONS) => sections.filter((s) => s.role === 'all' || s.role === role || s.role === 'last').flatMap((s) => s.questions);
 
 // The form's raw values (strings; a list for "pick any") -> { answers, missing }. Empty answers are left out,
 // numbers become whole numbers 0-10, choices must be one of the options, text is trimmed and cut to its limit.
-export function cleanAnswers(role, raw = {}) {
+export function cleanAnswers(role, raw = {}, sections = SECTIONS) {
   const answers = {}, missing = [];
-  for (const q of questionsFor(role)) {
+  for (const q of questionsFor(role, sections)) {
     const v = raw[q.id];
     if (q.type === 'scale') {
       const n = Number(v);
@@ -82,17 +84,18 @@ export function cleanAnswers(role, raw = {}) {
 
 // The host's summary. list: [{ role, answers }]. For each question asked of that role: how many answered, and
 // scale: average and how many gave each 0-10; choice / multi: a count per option; text: every answer.
-export function summarize(list, role = '') {
+export function summarize(list, role = '', sections = SECTIONS) {
   const rows = role ? list.filter((f) => f.role === role) : list;
   // Everyone ('') shows only the questions everyone was asked
-  const qs = role ? questionsFor(role) : SECTIONS.filter((s) => s.role === 'all' || s.role === 'last').flatMap((s) => s.questions);
+  const qs = role ? questionsFor(role, sections) : sections.filter((s) => s.role === 'all' || s.role === 'last').flatMap((s) => s.questions);
   return qs.map((q) => {
     const got = rows.map((f) => f.answers?.[q.id]).filter((v) => v != null && v !== '');
     const out = { q, n: got.length };
     if (q.type === 'scale') {
       out.counts = Array(11).fill(0);
       for (const v of got) if (Number.isInteger(v) && v >= 0 && v <= 10) out.counts[v]++;
-      out.avg = got.length ? got.reduce((a, v) => a + v, 0) / got.length : null;
+      const nums = got.filter((v) => typeof v === 'number');
+      out.avg = nums.length ? nums.reduce((a, v) => a + v, 0) / nums.length : null;
     } else if (q.type === 'choice' || q.type === 'multi') {
       out.counts = Object.fromEntries(q.options.map((o) => [o.value, 0]));
       for (const v of got) for (const x of [v].flat()) if (x in out.counts) out.counts[x]++;
@@ -102,24 +105,93 @@ export function summarize(list, role = '') {
 }
 
 // One row per answer sheet: role, then every question (choices as their words). For the host's CSV download.
-export function feedbackRows(list) {
+// role: false leaves the Role column out (the event player's forms have no roles).
+export function feedbackRows(list, sections = SECTIONS, { role = true } = {}) {
+  const all = allQuestions(sections);
   const label = (q, v) => (q.options ? [v].flat().map((x) => q.options.find((o) => o.value === x)?.label ?? x).join('; ') : v);
-  return [['Role', ...ALL_QUESTIONS.map((q) => (q.follow ? `${q.label} (${ALL_QUESTIONS[ALL_QUESTIONS.indexOf(q) - 1].id})` : q.label))],
-    ...list.map((f) => [ROLE_LABEL[f.role] || f.role, ...ALL_QUESTIONS.map((q) => (f.answers?.[q.id] == null ? '' : label(q, f.answers[q.id])))])];
+  const head = all.map((q, i) => (q.follow && i ? `${q.label} (${all[i - 1].id})` : q.label));
+  return [[...(role ? ['Role'] : []), ...head],
+    ...list.map((f) => [...(role ? [ROLE_LABEL[f.role] || f.role] : []), ...all.map((q) => (f.answers?.[q.id] == null ? '' : label(q, f.answers[q.id])))])];
 }
+// A table of rows as CSV text (every cell quoted)
+export const toCsv = (rows) => rows.map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
 
 // Test data: a pretend answer sheet for a role (rand: () => 0..1, so tests can pass their own)
-export function testAnswers(role, rand = Math.random) {
+export function testAnswers(role, rand = Math.random, sections = SECTIONS) {
   const raw = {};
   const lean = 6 + Math.floor(rand() * 5); // mostly happy
-  for (const q of questionsFor(role)) {
+  for (const q of questionsFor(role, sections)) {
     if (!q.required && rand() < 0.25) continue; // some questions skipped
     if (q.type === 'scale') raw[q.id] = String(Math.max(0, Math.min(10, lean + Math.round((rand() - 0.5) * 4))));
     else if (q.type === 'choice') raw[q.id] = q.options[Math.min(q.options.length - 1, Math.floor(rand() * q.options.length))].value;
     else if (q.type === 'multi') raw[q.id] = q.options.filter(() => rand() < 0.35).map((o) => o.value);
     else if (rand() < 0.5) raw[q.id] = TEST_TEXT[Math.floor(rand() * TEST_TEXT.length)];
   }
-  return cleanAnswers(role, raw).answers;
+  return cleanAnswers(role, raw, sections).answers;
+}
+
+// ---- Questions edited on the site (the event form; The Voice's Feedback tab) ----
+// A question: { id, type, label, hint?, lo?, hi? (scale), options? [{ value, label }] (choice, multi), required?, follow? }
+export const TYPES = [['scale', '0 to 10'], ['choice', 'Pick one'], ['multi', 'Pick any'], ['text', 'Short answer'], ['long', 'Long answer']];
+export const Q_LIMITS = { questions: 40, label: 200, hint: 200, end: 40, options: 12, option: 80 };
+const ID = /^[a-z][a-zA-Z0-9]{0,23}$/;
+const VALUE = /^[a-z0-9][a-z0-9-]{0,29}$/;
+const trimTo = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'option';
+const unique = (base, taken) => { let v = base, n = 2; while (taken.has(v)) v = `${base}-${n++}`; taken.add(v); return v; };
+// A new question's id: q1, q2… (the first not already used)
+export function newQuestionId(list = []) {
+  const ids = new Set(list.map((q) => q?.id));
+  let n = 1;
+  while (ids.has(`q${n}`)) n++;
+  return `q${n}`;
+}
+// The options box (one per line) -> [{ value, label }]. An option that keeps its words keeps its value, so answers
+// already in still count for it.
+export function optionsFromText(text, prev = []) {
+  const labels = [...new Set(String(text ?? '').split('\n').map((l) => trimTo(l, Q_LIMITS.option)).filter(Boolean))].slice(0, Q_LIMITS.options);
+  const taken = new Set();
+  return labels.map((label) => {
+    const old = prev.find((o) => o.label === label && VALUE.test(o.value) && !taken.has(o.value));
+    return { value: old ? unique(old.value, taken) : unique(slug(label), taken), label };
+  });
+}
+// What's wrong with the questions as edited (shown before saving); cleanQuestions drops these
+export function questionProblems(list = []) {
+  const out = [];
+  list.forEach((q, i) => {
+    const name = `Question ${i + 1}${q?.label?.trim() ? ` (“${trimTo(q.label, 40)}”)` : ''}`;
+    if (!String(q?.label ?? '').trim()) out.push(`${name} has no question written.`);
+    else if ((q.type === 'choice' || q.type === 'multi') && (q.options || []).filter((o) => String(o?.label ?? '').trim()).length < 2) out.push(`${name} needs at least 2 options.`);
+  });
+  if (list.length > Q_LIMITS.questions) out.push(`That's more than ${Q_LIMITS.questions} questions.`);
+  return out;
+}
+// Questions as saved: known types, words trimmed to their limits, unique ids and option values, at least 2 options for
+// a pick, no "tucked under" on the first one. Blank questions are dropped.
+export function cleanQuestions(list = []) {
+  const out = [], ids = new Set();
+  for (const q of Array.isArray(list) ? list : []) {
+    if (out.length >= Q_LIMITS.questions) break;
+    const type = TYPES.some(([t]) => t === q?.type) ? q.type : 'text', label = trimTo(q?.label, Q_LIMITS.label);
+    if (!label) continue;
+    const c = { id: ID.test(q.id) && !ids.has(q.id) ? q.id : newQuestionId([...ids].map((id) => ({ id }))), type, label };
+    const hint = trimTo(q.hint, Q_LIMITS.hint);
+    if (hint) c.hint = hint;
+    if (type === 'scale') { c.lo = trimTo(q.lo, Q_LIMITS.end) || 'Not at all'; c.hi = trimTo(q.hi, Q_LIMITS.end) || 'Very'; }
+    if (type === 'choice' || type === 'multi') {
+      const taken = new Set(), seen = new Set();
+      c.options = (Array.isArray(q.options) ? q.options : []).map((o) => ({ value: String(o?.value ?? ''), label: trimTo(o?.label, Q_LIMITS.option) }))
+        .filter((o) => o.label && !seen.has(o.label) && seen.add(o.label)).slice(0, Q_LIMITS.options)
+        .map((o) => ({ value: unique(VALUE.test(o.value) ? o.value : slug(o.label), taken), label: o.label }));
+      if (c.options.length < 2) continue;
+    }
+    if (q.required) c.required = true;
+    if (q.follow && out.length) c.follow = true;
+    ids.add(c.id);
+    out.push(c);
+  }
+  return out;
 }
 const TEST_TEXT = ['Loved it, great night!', 'The sound was a bit loud at the back.', 'More snacks please.', 'The big screen looked amazing.',
   'Started a little late.', 'Gift cards for the winners?', 'The duo was my favourite.', 'Bring it back next year!'];

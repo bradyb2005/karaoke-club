@@ -6,14 +6,20 @@
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 //   /events/#host/ID, #screen/ID  running the night (queue, KaraFun, voting) and the big screen on the KaraFun Mac (night.js)
 // Best performance voting: the form's voting time and judges (club execs on Our Team with an email), vote-logic.js.
+// Feedback after the night: the form's Feedback form panel edits the questions (feedback-logic.js); guests answer on the
+// event page once a host opens it (feedback.js).
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=16';
-import { night } from './night.js?v=19';
+import { night } from './night.js?v=20';
 import * as V from './vote-logic.js?v=4';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
+import * as FE from './feedback-logic.js?v=1';
+import { feedbackCard } from './feedback.js?v=1';
+import { questionProblems } from '../the-voice/feedback-logic.js?v=3';
+import { editorHtml, editInput, editClick, questionHtml } from '../the-voice/feedback-ui.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,7 +30,7 @@ const publicId = params.get('e'), joinCode = params.get('join'), meView = docume
 let acc = null, nt = null; // accounts.js: check-in desk, joining, profiles; night.js: the song queue
 
 let app, fs, db, authApi, auth, user = null, isAdmin = false, isOwnerNow = false, admins = null, authKnown = false;
-let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false;
+let events = [], draft = null, draftId = null, isNew = false, dirty = false, hadSong = false, hadFeedback = false;
 const isOwner = () => !!user && isOwnerNow; // site/admins owner (assets/roles.js)
 const isOrganizer = () => isOwner() || isAdmin;
 
@@ -195,6 +201,8 @@ async function openEditor(id) {
   draft.voting = V.cleanVoting(draft.voting);
   draft.judges = V.cleanJudges(draft.judges);
   hadSong = !!draft.song;
+  hadFeedback = Array.isArray(draft.feedback) && draft.feedback.length > 0;
+  draft.feedback = structuredClone(FE.questionsOf(draft)); // the questions being edited (its own, or a copy of the defaults)
   dirty = false;
   drawEditor();
   loadExecs().then(() => { if (draft) drawJudging(); });
@@ -316,6 +324,12 @@ function drawEditor() {
         ${list.map(([id, name]) => `<label class="check"><input type="checkbox" data-s="${g}" value="${id}"${d.slides[g].includes(id) ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('')}</div>`).join('')}</div>
     </section>
 
+    <section class="panel" id="fbPanel"${d.format === 'voice' ? ' hidden' : ''}><h2>Feedback form</h2>
+      <p class="hint">After the night, a host opens it from <b>Run the night</b> → <b>Feedback</b>, and guests who checked in fill it in on the event page. It's anonymous. Change, add or reorder the questions here.</p>
+      <div id="fbEdit">${editorHtml(d.feedback, esc)}</div>
+      <details class="fb-prev"><summary>Preview the form</summary><div class="fb-form" id="fbPrev"></div></details>
+    </section>
+
     <div class="save-bar">
       <button type="submit" class="btn primary">${d.published ? 'Save' : 'Save draft'}</button>
       ${d.published ? '' : '<button type="button" class="btn launch" data-e="publish">Save and publish</button>'}
@@ -324,6 +338,12 @@ function drawEditor() {
     </div>
   </form>`;
   drawPreview();
+  drawFbPreview();
+}
+function drawFbEdit() { const el = $('fbEdit'); if (el) el.innerHTML = editorHtml(draft.feedback, esc); }
+function drawFbPreview() {
+  const el = $('fbPrev');
+  if (el) el.innerHTML = FE.questionsOf({ feedback: draft.feedback }).map((q) => questionHtml(q, esc, { preview: true })).join('');
 }
 
 function drawPreview() {
@@ -349,6 +369,12 @@ main.addEventListener('input', (e) => {
     const m = $('mapCheck');
     if (m) m.href = L.mapLinks(draft)?.link || '#';
   }
+  else if (t.dataset.fq) {
+    const r = editInput(draft.feedback, t);
+    dirty = true;
+    if (r === 'redraw') drawFbEdit();
+    drawFbPreview();
+  }
   else if (t.dataset.v || t.dataset.jw) {
     if (t.dataset.v) draft.voting[t.dataset.v] = t.value;
     else { const j = draft.judges.find((x) => x.id === t.dataset.jw); if (j) j.weight = t.value; }
@@ -372,7 +398,7 @@ main.addEventListener('change', (e) => {
     if (t.checked) set.add(t.value); else set.delete(t.value);
     draft.slides[g] = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id).filter((id) => set.has(id));
     dirty = true;
-  } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; }
+  } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; $('fbPanel').hidden = draft.format === 'voice'; }
   else if (t.dataset.x === 'prizes') {
     draft.prizes = t.checked ? { performance: true, bestDressed: draft.prizes.bestDressed } : { performance: false, bestDressed: false };
     dirty = true;
@@ -388,9 +414,18 @@ main.addEventListener('change', (e) => {
 });
 main.addEventListener('click', async (e) => {
   if (!draft || !$('evForm')) return;
-  const b = e.target.closest('[data-e], [data-font], [data-all]');
+  const b = e.target.closest('[data-e], [data-font], [data-all], [data-fqa]');
   if (!b) return;
   if (b.dataset.font) { openFontPicker(b.dataset.font); return; }
+  if (b.dataset.fqa) {
+    if (b.dataset.fqa === 'reset') {
+      if (!await ask('Put back the default questions? Your changes to the questions are lost.', { ok: 'Use the defaults', cancel: 'Keep mine' })) return;
+      draft.feedback = structuredClone(FE.questionsOf({}));
+    } else if (!editClick(draft.feedback, b)) return;
+    dirty = true; drawFbEdit(); drawFbPreview();
+    if (b.dataset.fqa === 'add') $('fbEdit').querySelector('.fq:last-child [data-fq="label"]')?.focus();
+    return;
+  }
   if (b.dataset.all) {
     const g = b.dataset.all, list = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id);
     draft.slides[g] = list.every((id) => draft.slides[g].includes(id)) ? [] : list;
@@ -415,6 +450,7 @@ main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 async function save(publish) {
   const { data, errors } = L.cleanEvent({ ...draft, published: publish || draft.published });
   if (draft.voting.secs !== '' && !(Number(draft.voting.secs) >= 0 && Number(draft.voting.secs) <= V.MAX_VOTE_SECS)) errors.push(`The voting time should be 0 to ${V.MAX_VOTE_SECS} seconds.`);
+  if (data.format !== 'voice') errors.push(...questionProblems(draft.feedback).map((x) => `Feedback form: ${x}`));
   if (errors.length) { say(errors.join(' '), true); return; }
   // Judges: only execs still on Our Team with an email (if the team didn't load, keep them as they are)
   if (data.prizes.performance) await loadExecs();
@@ -422,6 +458,8 @@ async function save(publish) {
   // Only events with Best performance (or that had judges to clear) save these, so the rest save as before
   const judging = data.prizes.performance || draft.judges.length > 0;
   if (draft.song || hadSong) data.song = V.cleanSong(draft.song); // only events that have (or had) their own song send it
+  const fbq = FE.feedbackToSave(draft.feedback);
+  if (fbq || hadFeedback) data.feedback = fbq || []; // only events with their own questions (or that had them) send them
   if (judging) Object.assign(data, { voting: V.cleanVoting(draft.voting), judges: data.prizes.performance ? V.cleanJudges(draft.judges) : [] });
   say('Saving…');
   try {
@@ -580,6 +618,7 @@ async function showPublic(id) {
         ${ev.location ? `<p class="where">📍 ${map ? `<a href="${esc(map.link)}" target="_blank" rel="noopener noreferrer">${esc(ev.location)}</a>` : esc(ev.location)}${ev.end ? ` · until ${esc(L.fmtTime(ev.end))}` : ''}</p>` : ''}
         ${ev.short ? `<p class="short">${esc(ev.short)}</p>` : ''}
         ${ev.rubric ? `<a class="cta" href="${esc(ev.rubric)}" target="_blank" rel="noopener noreferrer">Get tickets on Rubric ↗</a>` : ''}</div></div>
+    <div class="guest-box" id="fbBox"></div>
     <div class="guest-box" id="guestBox"></div>
     <div class="desc">${paras.map((x) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}</div>
     ${map ? `<div class="map"><iframe src="${esc(map.embed)}" title="Map: ${esc(ev.location || ev.mapAddress)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
@@ -589,6 +628,8 @@ async function showPublic(id) {
   // On the night (or until 6 AM after it), checked-in guests request songs here
   const t = new Date(Date.now() - 6 * 3600000);
   if (ev.testing || ev.date === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`) nt.guestPanel(id, ev, $('guestBox'));
+  // After the night, once a host opens it: the feedback form (any day)
+  feedbackCard({ fs, db, esc, user, organizer: isOrganizer(), eid: id, ev, box: $('fbBox'), toast }).catch((e) => console.warn(e));
 }
 
 init().catch((e) => { main.innerHTML = `<p class="bad">The page didn't load: ${esc(e.message)}</p>`; });
