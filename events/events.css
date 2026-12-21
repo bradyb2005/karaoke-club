@@ -1047,3 +1047,7 @@ body.desk-mode .desk-main > :not(.desk-find):not(.desk-new), body.desk-mode .des
 body.desk-searching .desk-main > :not(.desk-find):not(.desk-new), body.desk-searching .desk-side { opacity: 0; filter: blur(4px); pointer-events: none; }
 body.desk-mode .desk-find { --lift: 0px; transform: translateY(var(--lift)); transition: transform .55s cubic-bezier(.3, 1.25, .4, 1); }
 @media (prefers-reduced-motion: reduce) { body.desk-mode .desk-find, body.desk-mode .desk-main > * { transition: none; } }
+/* Host → Attendees: search and sort (The Voice's .aud-filter) */
+.aud-filter { display: flex; gap: 8px; margin-bottom: 12px; }
+.aud-filter input { flex: 1; min-width: 0; }
+.aud-filter select { flex: none; width: auto; max-width: 48%; }

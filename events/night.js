@@ -474,6 +474,7 @@ export function night(c) {
       drawAdd();
     }
     main.oninput = (e) => {
+      if (e.target.id === 'attSearch' || e.target.id === 'attSort') { att[e.target.id === 'attSearch' ? 'q' : 'sort'] = e.target.value; draw(); return; }
       if (e.target.id === 'voteSeconds') { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n >= 0 && n <= 600) voteSeconds = n; return; }
       const fm = e.target.closest('#hostAddForm');
       if (!fm) return;
@@ -965,7 +966,7 @@ export function night(c) {
     // Performers: everyone in tonight's queue, with their details and songs
     // Attendees: everyone checked in, with their details (their songs are in Queue and Scores). Someone an organizer added
     // who hasn't signed in yet is checked in as inv-…: their details come from invitedMembers, through inviteCheckins.
-    let invById = null, invLoading = false; const invTried = new Set();
+    let invById = null, invLoading = false; const invTried = new Set(), att = { q: '', sort: 'joined-desc' };
     function loadInvites(st) {
       if (invLoading) return;
       invLoading = true;
@@ -988,17 +989,29 @@ export function night(c) {
         return '<p class="loading"><i></i><i></i><i></i><span>Loading the attendees…</span></p>';
       }
       if (uids.some((x) => members.get(x) === null)) return '<p class="loading"><i></i><i></i><i></i><span>Loading the attendees…</span></p>';
-      const rows = st.here.map((h) => {
+      // Join # is the order they checked in; the average is of every vote they've given tonight
+      const joined = [...st.here].sort((a, b) => msOf(a.at) - msOf(b.at)).map((h) => h.uid);
+      const avgOf = (uid) => { const v = sc.votes.filter((y) => y.uid === uid && Number.isInteger(y.score) && y.score >= 1 && y.score <= 10); return v.length ? { avg: v.reduce((a, y) => a + y.score, 0) / v.length, n: v.length } : null; };
+      const all = st.here.map((h) => {
         const x = h.uid, inv = x.startsWith('inv-') ? invById?.get(x) : null;
         const m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h.first, last: h.last, ...(inv || members.get(x) || {}) };
-        return { x, h, m, inv: x.startsWith('inv-') };
-      }).sort((a, b) => `${a.m.first} ${a.m.last}`.localeCompare(`${b.m.first} ${b.m.last}`));
-      return `<section class="panel"><h2>Attendees (${st.here.length} checked in)</h2>
-        <ul class="people">${rows.map(({ x, h, m, inv }) => {
+        return { x, h, m, inv: x.startsWith('inv-'), no: joined.indexOf(x) + 1, v: avgOf(x), name: `${m.first || ''} ${m.last || ''}`.trim() };
+      });
+      const q = att.q.trim().toLowerCase();
+      const [key, dir] = att.sort.split('-'), sign = dir === 'asc' ? 1 : -1;
+      const rows = all.filter((r) => !q || `${r.name} ${r.m.email || ''}`.toLowerCase().includes(q)).sort((a, b) =>
+        key === 'name' ? sign * a.name.localeCompare(b.name)
+          : key === 'avg' ? (!a.v - !b.v) || sign * ((a.v?.avg || 0) - (b.v?.avg || 0)) || a.no - b.no // no votes: last
+            : sign * (a.no - b.no));
+      const opt = (v, t) => `<option value="${v}"${att.sort === v ? ' selected' : ''}>${t}</option>`;
+      return `<section class="panel">
+        <div class="filter aud-filter"><input id="attSearch" placeholder="Search by name or email" aria-label="Search attendees by name or email" value="${esc(att.q)}">
+          <select id="attSort" aria-label="Sort the attendees">${opt('joined-desc', 'Join # (newest first)')}${opt('joined-asc', 'Join # (first to join first)')}${opt('avg-desc', 'Average (highest first)')}${opt('avg-asc', 'Average (lowest first)')}${opt('name-asc', 'Name (A–Z)')}${opt('name-desc', 'Name (Z–A)')}</select></div>
+        <ul class="people">${rows.map(({ x, h, m, inv, no, v }) => {
           const photo = m.photo ? `<img class="avatar md" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar md">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
-          return `<li>${photo}<button class="btn sm ghost checkout" data-h="checkout" data-id="${esc(x)}">Check out</button><div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}${x.startsWith('test-') ? ' · test' : ''}${inv ? ' · account not activated yet' : ''}</span>
+          return `<li>${photo}<button class="btn sm ghost checkout" data-h="checkout" data-id="${esc(x)}">Check out</button><div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">· #${no}${v ? ` · average vote ${v.avg.toFixed(1)} (${v.n})` : ''} · checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}${x.startsWith('test-') ? ' · test' : ''}${inv ? ' · account not activated yet' : ''}</span>
             <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div></div></li>`;
-        }).join('') || '<li class="muted">No one has checked in yet.</li>'}</ul></section>`;
+        }).join('') || `<li class="muted">${all.length ? 'No one matches that.' : 'No one has checked in yet.'}</li>`}</ul></section>`;
     }
 
     // Results finale: lock in the results as they are now (organizers only can read them), then the big screen steps
