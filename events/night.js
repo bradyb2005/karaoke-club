@@ -1075,7 +1075,10 @@ export function night(c) {
           if (!h || !await ask(`Check out ${h.first} ${h.last}? They can't request songs or vote until they check in again. Songs they've requested stay in the queue.`, { ok: 'Check out' })) return;
           const batch = fs.writeBatch(db);
           batch.delete(fs.doc(db, 'clubEvents', eid, 'checkins', id));
-          batch.delete(fs.doc(db, 'members', id, 'attended', eid));
+          if (id.startsWith('inv-')) { // someone added by an organizer who hasn't signed in: forget it for when they do
+            const inv = await fs.getDocs(fs.collection(db, 'inviteCheckins'));
+            inv.docs.filter((d) => d.data().events?.[eid]?.id === id).forEach((d) => batch.update(d.ref, { [`events.${eid}`]: fs.deleteField() }));
+          } else batch.delete(fs.doc(db, 'members', id, 'attended', eid));
           await batch.commit();
           toast(`${h.first} is checked out.`);
         } else if (b.dataset.h === 'slsecs') {

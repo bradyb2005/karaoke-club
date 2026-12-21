@@ -36,10 +36,17 @@ export function accounts(c) {
     clearTimeout(desk?.timer);
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading the check-in desk…</span></p>';
     try {
-      const [evSnap, mem, here] = await Promise.all([
-        fs.getDoc(fs.doc(db, 'clubEvents', id)), fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'clubEvents', id, 'checkins'))]);
+      const [evSnap, mem, here, inv, invIn] = await Promise.all([
+        fs.getDoc(fs.doc(db, 'clubEvents', id)), fs.getDocs(fs.collection(db, 'members')), fs.getDocs(fs.collection(db, 'clubEvents', id, 'checkins')),
+        fs.getDocs(fs.collection(db, 'invitedMembers')).catch(() => ({ docs: [] })), fs.getDocs(fs.collection(db, 'inviteCheckins')).catch(() => ({ docs: [] }))]);
       if (!evSnap.exists()) { main.innerHTML = '<p class="bad">That event doesn\'t exist.</p><p><a class="btn" href="#">← Events</a></p>'; return; }
-      desk = { id, ev: evSnap.data(), members: mem.docs.map((d) => ({ uid: d.id, ...d.data() })), here: new Map(here.docs.map((d) => [d.id, d.data()])) };
+      // People an organizer added who haven't signed in yet (invitedMembers/{email}) can be checked in too: their check-in
+      // is clubEvents/{eid}/checkins/inv-…, and inviteCheckins/{email} remembers it so it becomes theirs when they sign in
+      const members = mem.docs.map((d) => ({ uid: d.id, ...d.data() })), have = new Set(members.map((m) => m.email));
+      const invAt = new Map(invIn.docs.map((d) => [d.id, d.data().events?.[id]?.id]).filter(([, x]) => x));
+      inv.docs.map((d) => d.data()).filter((i) => i.email && !have.has(i.email))
+        .forEach((i) => members.push({ ...i, uid: invAt.get(i.email) || `invite:${i.email}`, invited: true }));
+      desk = { id, ev: evSnap.data(), members, here: new Map(here.docs.map((d) => [d.id, d.data()])) };
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load it: ${esc(e.code || e.message)}</p><p class="muted">If this says permission-denied, republish the Firestore rules.</p>`; return; }
     if (!location.hash.startsWith('#checkin/')) return; // they left while it loaded
     c.theme(desk.ev); // the desk in the event's own colours, fonts and logo
@@ -109,6 +116,7 @@ export function accounts(c) {
       main.querySelector('[data-d="yes"]')?.focus(); }); // Enter: yes
   }
   async function checkIn(m) {
+    if (m.invited) return checkInInvited(m);
     const batch = fs.writeBatch(db);
     batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', m.uid), { first: m.first || '', last: m.last || '', at: fs.serverTimestamp(), by: 'desk' }); // guests can see this list: no emails in it
     batch.set(fs.doc(db, 'members', m.uid, 'attended', desk.id), attendedDoc(desk.ev));
@@ -116,6 +124,18 @@ export function accounts(c) {
       await batch.commit();
       desk.here.set(m.uid, { first: m.first || '', last: m.last || '', at: fs.Timestamp.now(), by: 'desk' });
       welcome(m.first, !L.memberComplete(m));
+    } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
+  }
+  // Someone an organizer added who hasn't signed in: a check-in under a made-up id (no email in it: guests see the list)
+  async function checkInInvited(m) {
+    const cid = m.uid.startsWith('inv-') ? m.uid : `inv-${L.newToken().slice(0, 16)}`, batch = fs.writeBatch(db);
+    batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', cid), { first: m.first || '', last: m.last || '', at: fs.serverTimestamp(), by: 'desk' });
+    batch.set(fs.doc(db, 'inviteCheckins', m.email), { events: { [desk.id]: { id: cid, name: desk.ev.name || '', date: desk.ev.date || '' } } }, { merge: true });
+    try {
+      await batch.commit();
+      m.uid = cid;
+      desk.here.set(cid, { first: m.first || '', last: m.last || '', at: fs.Timestamp.now(), by: 'desk' });
+      welcome(m.first, true);
     } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
   }
   // unfinished: they're in the system but haven't signed in and finished their profile yet (they can't vote or request)
@@ -297,7 +317,7 @@ export function accounts(c) {
       if (errors.length) { msg.textContent = errors.join(' '); return; }
       msg.textContent = '';
       e.submitter && (e.submitter.disabled = true);
-      try { await finish(data, !member); if (invite) doneInvite(pre.email); } catch (err) {
+      try { await finish(data, !member); if (invite) { await claimInviteCheckins(pre.email, u.uid, data); doneInvite(pre.email); } } catch (err) {
         msg.textContent = /permission/.test(err.code || '') ? 'That code was just used or has expired. Ask the check-in desk for a new one.' : `Couldn't save: ${err.code || err.message}`;
         e.submitter && (e.submitter.disabled = false);
       }
@@ -333,7 +353,7 @@ export function accounts(c) {
         e.preventDefault();
         const { data, errors } = readForm(email), msg = $('mfMsg');
         if (errors.length) { msg.textContent = errors.join(' '); return; }
-        try { await fs.setDoc(fs.doc(db, 'members', u.uid), memberDoc(data, !member), { merge: true }); if (invite) await doneInvite(email); showProfile(); } catch (err) { msg.textContent = `Couldn't save: ${err.code || err.message}`; }
+        try { await fs.setDoc(fs.doc(db, 'members', u.uid), memberDoc(data, !member), { merge: true }); if (invite) { await claimInviteCheckins(email, u.uid, data); await doneInvite(email); } showProfile(); } catch (err) { msg.textContent = `Couldn't save: ${err.code || err.message}`; }
       });
       return;
     }
@@ -750,6 +770,25 @@ export function accounts(c) {
   }
   // Their photo, if the organizer added one, comes in place of their Google picture (they can still change it)
   const fromInvite = (i) => (i ? { first: i.first, last: i.last, phone: i.phone, instagram: i.instagram, ...(i.photo ? { photo: i.photo } : {}) } : {});
+  // Check-ins made at the desk before they signed in (inviteCheckins/{email}) become theirs: checked in under their own
+  // account (so they can request songs and vote), with the event in their history
+  async function claimInviteCheckins(email, uid, who) {
+    try {
+      const d = await fs.getDoc(fs.doc(db, 'inviteCheckins', email));
+      const evs = Object.entries(d.data()?.events || {});
+      if (!evs.length) return;
+      const b = fs.writeBatch(db);
+      const already = await Promise.all(evs.map(([eid]) => fs.getDoc(fs.doc(db, 'clubEvents', eid, 'checkins', uid)).then((x) => x.exists()).catch(() => false)));
+      for (const [k, [eid, x]] of evs.entries()) {
+        if (x.id) b.delete(fs.doc(db, 'clubEvents', eid, 'checkins', x.id));
+        if (already[k]) continue; // (checked in with a code just now)
+        b.set(fs.doc(db, 'clubEvents', eid, 'checkins', uid), { first: who.first, last: who.last, at: fs.serverTimestamp(), by: 'invite' });
+        b.set(fs.doc(db, 'members', uid, 'attended', eid), { name: x.name || '', date: x.date || '', at: fs.serverTimestamp() });
+      }
+      b.delete(d.ref);
+      await b.commit();
+    } catch (e) { console.warn('Couldn\'t move the desk check-ins over', e); }
+  }
   const doneInvite = (email) => fs.deleteDoc(fs.doc(db, 'invitedMembers', email)).catch(() => {});
 
   return { showCheckin, showJoin, showProfile, importVoice, showMembers, showMember };

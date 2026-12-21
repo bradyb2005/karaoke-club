@@ -245,7 +245,8 @@ service cloud.firestore {
       // The events they've checked in to: { name, date, at, token? }
       match /attended/{eid} {
         allow read: if isSelf(uid) || isClubOrganizer();
-        allow create: if isClubOrganizer() || (isSelf(uid) && claimedCode(request.resource.data.get('token', ''), eid));
+        allow create: if isClubOrganizer() || (isSelf(uid) && claimedCode(request.resource.data.get('token', ''), eid))
+          || (isSelf(uid) && inviteCheckin(eid));
         allow update, delete: if isClubOrganizer();
       }
     }
@@ -255,10 +256,26 @@ service cloud.firestore {
       return request.auth != null && exists(/databases/$(database)/documents/clubEvents/$(eid)/checkins/$(request.auth.uid));
     }
     function checkedInUid(eid, u) { return exists(/databases/$(database)/documents/clubEvents/$(eid)/checkins/$(u)); }
+    // inviteCheckins/{email} { events: { eid: { id, name, date } } }: the desk checked in someone an organizer added who
+    // hasn't signed in yet (their check-in is checkins/{id}). When they sign in and finish their profile, it becomes theirs.
+    function inviteCheckin(eid) {
+      return signedInEmail()
+        && exists(/databases/$(database)/documents/inviteCheckins/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/inviteCheckins/$(request.auth.token.email.lower())).data.get('events', {}).get(eid, null) != null;
+    }
+    function inviteCheckinId(eid) {
+      return get(/databases/$(database)/documents/inviteCheckins/$(request.auth.token.email.lower())).data.events[eid].id;
+    }
     match /clubEvents/{eid}/checkins/{uid} {
       allow read: if isSelf(uid) || isClubOrganizer() || checkedIn(eid);
-      allow create: if isClubOrganizer() || (isSelf(uid) && claimedCode(request.resource.data.get('token', ''), eid));
-      allow update, delete: if isClubOrganizer();
+      allow create: if isClubOrganizer() || (isSelf(uid) && claimedCode(request.resource.data.get('token', ''), eid))
+        || (isSelf(uid) && inviteCheckin(eid));
+      allow update: if isClubOrganizer();
+      allow delete: if isClubOrganizer() || (inviteCheckin(eid) && inviteCheckinId(eid) == uid);
+    }
+    match /inviteCheckins/{email} {
+      allow read, delete: if (signedInEmail() && request.auth.token.email.lower() == email) || isClubOrganizer();
+      allow create, update: if isClubOrganizer();
     }
     // clubEventLive/{eid} { requestsOpen, ... }: the night's live state. Everyone reads it; organizers run it.
     match /clubEventLive/{eid} {
