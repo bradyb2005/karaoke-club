@@ -27,7 +27,7 @@ import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FB from './feedback.js?v=2';
-import * as S from './screen-logic.js?v=2';
+import * as S from './screen-logic.js?v=3';
 import * as T from './test-data.js?v=1';
 import * as FL from './feedback-logic.js?v=2';
 
@@ -1419,7 +1419,14 @@ export function night(c) {
     const prizeList = () => [ev.prizes?.performance && ['🎤', 'Best performance', 'Voted by you and our judges'], ev.prizes?.bestDressed && ['✨', 'Best dressed', 'Voted by you after the show']].filter(Boolean);
     // The pre-show slides and the show intro's (the Voice's cycle slides)
     function cycSlide(id) {
-      if (id === 'welcome') return `<div class="vs-center">${presents()}${bigLogo()}<p class="lede">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p></div>`;
+      if (id === 'welcome') {
+        // Like The Voice's: "SUO Karaoke Club presents…", the logo, then "Starts in: 102d 8h 37m" (the time ticks in place);
+        // the date and place instead when the event has no show time
+        const cd = S.countdown(ev, Date.now());
+        const line = !cd ? `<p class="lede">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p>`
+          : `<p class="lede cd-line">${cd.to ? `${cd.label}: <b class="cd-time" data-cd="${cd.to}">${S.untilText(cd.to, Date.now())}</b>` : cd.label}</p>`;
+        return `<div class="vs-center vs-welcome">${presents()}${bigLogo()}${line}</div>`;
+      }
       if (id === 'prizes') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span>${esc(T('prizes'))}</span></h1>
         <ul class="vs-prizes">${prizeList().map(([e, t, s], i) => `<li style="--i:${i}"><span class="e">${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul><div class="slide-foot">${follow()}</div></div>`;
       return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>${amp(T('scan'))}</span></h1>
@@ -1665,8 +1672,9 @@ export function night(c) {
       const n = sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : r ? votesIn(r.id) : 0;
       const rv = last.live.reveal;
       const intro = sc.kind === 'intro' ? introMain(last) : null;
+      const cdNow = S.countdown(ev, now)?.label || '';
       const key = rv?.on ? JSON.stringify(['reveal', rv.step, rv.shown, lock.places, lock.dressed, !!outfits.find((o) => o.uid === lock.dressed)])
-        : JSON.stringify([sc.kind, phase, slide, intro && [last.live.intro, intro[0]], r && [r.id, r.names], sc.next && [sc.next.id, sc.next.names], qr.length, short.map((o) => o.uid), sc.kind === 'dressed' && [n, sc.left]]);
+        : JSON.stringify([sc.kind, phase, slide, intro && [last.live.intro, intro[0]], r && [r.id, r.names], sc.next && [sc.next.id, sc.next.names], qr.length, short.map((o) => o.uid), sc.kind === 'dressed' && [n, sc.left], cdNow]);
       music();
       showNowPlaying(sc, intro ? intro[0] : slide);
       const scene = $('scrScene');
@@ -1699,9 +1707,10 @@ export function night(c) {
       scene.querySelectorAll('[data-left]').forEach((x) => { x.textContent = sc.left != null ? V.clock(sc.left) : ''; });
       scene.querySelectorAll('[data-votes]').forEach((x) => { x.textContent = `${n} vote${n === 1 ? '' : 's'} in`; });
       scene.querySelectorAll('[data-votes-total]').forEach((x) => { x.textContent = `${n} total`; });
+      scene.querySelectorAll('[data-cd]').forEach((x) => { x.textContent = S.untilText(Number(x.dataset.cd), Date.now()); });
       scene.querySelectorAll('[data-here]').forEach((x) => { x.textContent = `${last.here.length} checked in`; });
     }
-    main.innerHTML = `<div id="scrStage" class="scr-stage ${esc(S.screenClasses(ev))}">${c.decorHtml(ev)}<div id="scrScene" class="scr-scene"></div></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
+    main.innerHTML = `<div id="scrStage" class="scr-stage ${esc(S.screenClasses(ev))}">${c.decorHtml(ev)}<div id="scrScene" class="scr-scene"></div></div><p class="night-err bad"></p>`;
     Object.entries(S.screenVars(ev)).forEach(([k, v]) => $('scrStage').style.setProperty(k, v)); // its text sizes
     const refit = () => fitSlide();
     addEventListener('resize', refit);
@@ -1710,11 +1719,14 @@ export function night(c) {
     const onFs = () => document.body.classList.toggle('scr-full', !!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onFs); onFs();
     stops.push(() => { document.removeEventListener('fullscreenchange', onFs); document.body.classList.remove('scr-full'); });
-    main.onclick = (e) => {
-      const b = e.target.closest('[data-s="fs"]');
-      if (b) document.documentElement.requestFullscreen?.().catch(() => {});
-    };
-    // The buttons hide after a few seconds without the mouse moving
+    // No buttons on the screen: double-click (or press F) for full screen
+    const fsToggle = () => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
+    main.onclick = null;
+    main.ondblclick = fsToggle;
+    const onKey = (e) => { if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) fsToggle(); };
+    document.addEventListener('keydown', onKey);
+    stops.push(() => { main.ondblclick = null; document.removeEventListener('keydown', onKey); });
+    // The cursor hides after a few seconds without the mouse moving
     let idle = 0;
     const wake = () => { document.body.classList.remove('scr-idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('scr-idle'), 3000); };
     main.onpointermove = wake; wake();

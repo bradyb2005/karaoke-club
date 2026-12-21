@@ -50,3 +50,24 @@ test('the screen and its styles use the look: every text and size has a place', 
   assert.match(rules, /'feedbackOpen', 'screen',/);
   assert.match(rules, /d\.get\('screen', \{\}\) is map/);
 });
+
+test('welcome countdown: doors, then the show, then starting shortly', () => {
+  const ev = { date: '2027-01-14', doors: '17:30', show: '18:00' };
+  const doors = new Date('2027-01-14T17:30').getTime(), show = new Date('2027-01-14T18:00').getTime();
+  assert.deepEqual(S.showTimes(ev), { show, doors });
+  assert.deepEqual(S.countdown(ev, doors - 1000), { label: 'Doors open in', to: doors });
+  assert.deepEqual(S.countdown(ev, doors), { label: 'Starts in', to: show });
+  assert.deepEqual(S.countdown(ev, show), { label: 'Starting shortly!', to: 0 });
+  assert.deepEqual(S.countdown({ ...ev, doors: '' }, doors - 1000), { label: 'Starts in', to: show });
+  assert.deepEqual(S.countdown({ ...ev, doors: '19:00' }, doors - 1000), { label: 'Starts in', to: show }); // doors after the show
+  assert.equal(S.countdown({ date: '2027-01-14' }, 0), null);
+  assert.equal(S.countdown({}, 0), null);
+});
+
+test('welcome countdown text', () => {
+  const day = 86400000;
+  assert.equal(S.untilText(102 * day + 8 * 3600000 + 37 * 60000 + 5000, 0), '102d 8h 37m');
+  assert.equal(S.untilText(2 * 3600000 + 5 * 60000 + 9000, 0), '2h 05m 09s');
+  assert.equal(S.untilText(249000, 0), '4:09');
+  assert.equal(S.untilText(0, 5000), '0:00');
+});

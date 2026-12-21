@@ -89,3 +89,28 @@ export function screenLayout(ev, key) {
 export const screenVars = (ev) => Object.fromEntries(SIZES.map(([k]) => [`--scr-${k}`, String(screenScale(ev, k))]));
 // Classes on the screen for the layout: lay-photo-right, lay-head-center… (today's look adds none)
 export const screenClasses = (ev) => LAYOUTS.map(([k, , opts]) => screenLayout(ev, k)).map((v, i) => (v === LAYOUTS[i][2][0][0] ? '' : `lay-${LAYOUTS[i][0]}-${v}`)).filter(Boolean).join(' ');
+
+// ---- The welcome slide's countdown (like The Voice's "Starts in: 102d 8h 37m")
+// When the doors open and the show starts, in ms; the event's date and times are local. A doors time not before the
+// show is left out (0), and so is anything missing.
+export function showTimes(ev) {
+  const at = (t) => (ev?.date && /^\d{4}-\d\d-\d\d$/.test(ev.date) && /^\d\d:\d\d$/.test(t || '') ? new Date(`${ev.date}T${t}`).getTime() : 0);
+  const show = at(ev?.show), doors = at(ev?.doors);
+  return { show, doors: doors && (!show || doors < show) ? doors : 0 };
+}
+// What the countdown says now: "Doors open in" (to the doors), then "Starts in" (to the show), then "Starting shortly!"
+// (to: 0) once the show's time has come. null when the event has no show time.
+export function countdown(ev, now) {
+  const { show, doors } = showTimes(ev);
+  if (!show) return null;
+  if (doors && now < doors) return { label: 'Doors open in', to: doors };
+  if (now < show) return { label: 'Starts in', to: show };
+  return { label: 'Starting shortly!', to: 0 };
+}
+// "102d 8h 37m", "2h 05m 09s" or "4:09"
+export function untilText(to, now) {
+  const s = Math.floor(Math.max(0, to - now) / 1000);
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return d ? `${d}d ${h}h ${two(m)}m` : h ? `${h}h ${two(m)}m ${two(sec)}s` : `${m}:${two(sec)}`;
+}

@@ -381,8 +381,6 @@ h1.scr-logo { font-size: 12vh; line-height: 1.05; }
 .scr-prizes li { display: grid; justify-items: center; gap: 1vh; padding: 4vh 3vw; border-radius: 3vh; background: color-mix(in srgb, var(--ev-accent) 70%, transparent); color: var(--ev-on-accent, #fff); min-width: 26vw; }
 .scr-prizes span { font-size: 12vh; line-height: 1; } .scr-prizes b { font-size: 5vh; font-family: var(--ev-heading, inherit); } .scr-prizes small { font-size: 2.8vh; opacity: .85; }
 /* The Full screen and Host view buttons: hidden once the mouse stops */
-.scr-tools { position: fixed; left: 2vw; bottom: 2vh; display: flex; gap: 8px; z-index: 5; transition: opacity .4s; }
-body.scr-idle .scr-tools, body.scr-full .scr-tools { opacity: 0; pointer-events: none; }
 body.scr-idle { cursor: none; }
 body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; }
 /* Host view: the projector controls under On stage */
@@ -835,6 +833,17 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .lay-logo-right .vs-top { left: auto; right: 2.5vw; } .lay-logo-right .vs-join { right: auto; left: 2vw; }
 .lay-logo-none .vs-top { display: none; }
 .lay-upnext-hide .vs-center .next-up { display: none; }
+/* The welcome slide, laid out like The Voice's: a big "SUO Karaoke Club presents…", the logo filling the middle, then
+   "STARTS IN: 102D 8H 37M" in spaced capitals with the time in the event's second colour */
+.vs-welcome .vs-presents { gap: 2vh; margin: 0; }
+.vs-welcome .vs-presents img { height: 9vh; }
+.vs-welcome .vs-presents span { font-size: 3.4vh; }
+.vs-welcome h1.vs-logo { margin: 2vh 0 1vh; }
+.vs-welcome .vs-logo img { height: 60vh; max-width: 80vw; }
+.vs-welcome .lede.cd-line { margin: 3vh 0 0; max-width: none; white-space: nowrap; text-transform: uppercase; letter-spacing: .14em;
+  font-family: var(--ev-heading, inherit); font-size: calc(5vh * var(--scr-info, 1)); font-weight: 700; color: var(--ev-text);
+  text-shadow: 0 0 .25em color-mix(in srgb, var(--ev-text) 30%, transparent); }
+.vs-welcome .lede.cd-line .cd-time { font-family: inherit; font-size: 1em; font-weight: 700; color: var(--ev-secondary); font-variant-numeric: tabular-nums; }
 /* A singer's slide */
 .slide { height: 100%; display: flex; flex-direction: column; align-items: center; padding: 5.5vh 6vw 3vh; }
 .slide-num { margin: 0 0 9vh .2em; font-family: var(--ev-body, inherit); font-weight: 600; text-transform: uppercase; font-size: calc(min(7vh, 3.4vw) * var(--scr-head, 1));
