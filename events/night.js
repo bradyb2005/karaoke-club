@@ -982,7 +982,7 @@ export function night(c) {
       return `<section class="panel"><h2>Audience (${st.here.length} checked in)</h2><p class="hint">${singers} of them ${singers === 1 ? 'has' : 'have'} requested a song.${rows.some((r) => !r.h) ? ' Anyone marked “not checked in” was added to a song by a host.' : ''}</p>
         <ul class="people">${rows.map(({ x, h, m, songs }) => {
           const photo = m.photo ? `<img class="avatar md" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar md">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
-          return `<li>${photo}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">${h ? `· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}` : '· not checked in'}${x.startsWith('test-') ? ' · test' : ''}</span>
+          return `<li>${photo}${h ? `<button class="btn sm ghost checkout" data-h="checkout" data-id="${esc(x)}">Check out</button>` : ''}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">${h ? `· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}` : '· not checked in'}${x.startsWith('test-') ? ' · test' : ''}</span>
             <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>
             ${songs.length ? `<ul>${songs.map((r) => { const i = order.findIndex((o) => o.id === r.id); return `<li>🎤 ${esc(r.song)} <span class="muted">· ${esc(r.artist)}${r.performers.length > 1 ? ` · with ${esc(r.names.filter((n, k) => r.performers[k] !== x).join(', '))}` : ''} · ${r.status === 'now' ? 'on stage' : r.status === 'sung' ? 'sung' : `#${i + 1} in the queue`}</span></li>`; }).join('')}</ul>` : ''}</div></li>`;
         }).join('') || '<li class="muted">No one has checked in yet.</li>'}</ul></section>`;
@@ -1070,7 +1070,15 @@ export function night(c) {
           if (!Number.isFinite(n) || n < 0 || n > 600) { toast('Type 0 to 600 seconds.', 'bad'); return; }
           await lf.setDoc(liveRef(), { vote: { endsAt: n ? lf.Timestamp.fromMillis(Date.now() + n * 1000) : null } }, { merge: true });
         } else if (b.dataset.h === 'vtimer') { timerOn = !timerOn; draw(); }
-        else if (b.dataset.h === 'slsecs') {
+        else if (b.dataset.h === 'checkout') { // like the desk's Undo: they're no longer checked in (their songs stay in the queue)
+          const h = st.here.find((y) => y.uid === id);
+          if (!h || !await ask(`Check out ${h.first} ${h.last}? They can't request songs or vote until they check in again. Songs they've requested stay in the queue.`, { ok: 'Check out' })) return;
+          const batch = fs.writeBatch(db);
+          batch.delete(fs.doc(db, 'clubEvents', eid, 'checkins', id));
+          batch.delete(fs.doc(db, 'members', id, 'attended', eid));
+          await batch.commit();
+          toast(`${h.first} is checked out.`);
+        } else if (b.dataset.h === 'slsecs') {
           const secs = {};
           for (const id of slides) {
             const n = Math.round(Number($(`ss-${id}`)?.value));
