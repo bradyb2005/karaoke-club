@@ -999,3 +999,20 @@ body.desk-mode .desk-main > h1 { margin: 0 0 2cqh; }
 body.desk-mode .desk-main .desk-search { width: min(900px, 60vw); }
 body.desk-mode .desk-main .desk-confirm { flex: 1 1 auto; }
 @media (max-width: 900px) { .desk-kc { width: 140px; } body.desk-mode .desk-main .desk-search { width: 100%; } }
+
+/* Desk: the name search is narrower, and its results drop down under it (over the page, like KaraFun's queue search),
+   so nothing on the page moves while someone types. Each result: the name on the left, the photo on the right. */
+.desk-find { position: relative; width: min(760px, 52vw); z-index: 4; }
+body.desk-mode .desk-find .desk-search { width: 100%; font-size: clamp(22px, 4.6cqh, 46px); padding: 1.6cqh 24px; }
+body.desk-mode .desk-find .desk-hits { position: absolute; top: calc(100% + 8px); left: 0; right: 0; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  max-height: 44cqh; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; text-align: left;
+  background: color-mix(in srgb, var(--ev-bg, #142060) 82%, #000); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 2cqh 5cqh rgba(0, 0, 0, .45); }
+body.desk-mode .desk-find .desk-hits:empty { display: none; }
+body.desk-mode .desk-find .desk-hits p { margin: 1cqh 12px; font-size: clamp(15px, 2.4cqh, 22px); }
+body.desk-mode .desk-find .desk-hit { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 1cqh 12px 1cqh 18px; text-align: left;
+  font-size: clamp(17px, 2.8cqh, 28px); border-radius: 14px; background: transparent; box-shadow: none; border: 1px solid transparent; transform: none; }
+body.desk-mode .desk-find .desk-hit:hover, body.desk-mode .desk-find .desk-hit:focus-visible { background: rgba(255, 255, 255, .08); border-color: var(--peach); outline: none; }
+.desk-hit-text { display: flex; flex-direction: column; min-width: 0; }
+.desk-hit-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.desk-mode .desk-find .desk-hit .avatar { flex: none; width: clamp(44px, 7.5cqh, 76px); height: clamp(44px, 7.5cqh, 76px); }
+@media (max-width: 900px) { .desk-find { width: 100%; } }

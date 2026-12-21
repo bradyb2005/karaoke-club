@@ -63,20 +63,40 @@ export function accounts(c) {
       ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : `<h1>${esc(d.ev.name)}</h1>`}
       <p class="desk-lede">Type your name to check in.</p>
       ${msg ? `<p class="desk-msg ${msg.bad ? 'bad' : ''}">${esc(msg.text)}</p>` : ''}
-      <input type="search" id="deskSearch" class="desk-search" placeholder="Your first or last name" autocomplete="off" autocapitalize="words" spellcheck="false">
-      <div class="desk-hits" id="deskHits"></div>
+      <div class="desk-find"><input type="search" id="deskSearch" class="desk-search" placeholder="Your first or last name" autocomplete="off" autocapitalize="words" spellcheck="false">
+        <div class="desk-hits" id="deskHits" role="listbox"></div></div>
       <div class="desk-new"><button class="btn launch big" data-d="new">I'm new here (or can't find my name)</button></div>
       </div>
     </div>`;
     $('deskSearch').focus();
+    centreLogo(main.querySelector('.desk-main .desk-logo'));
+  }
+  // A logo with something off to one side (a microphone) looks off-centre when its box is centred: nudge it so the
+  // middle of what's drawn (its weight, from the picture's opaque pixels) sits in the middle of the screen
+  function centreLogo(img) {
+    if (!img) return;
+    const go = () => {
+      try {
+        const w = 120, h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth)), cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(img, 0, 0, w, h);
+        const px = cx.getImageData(0, 0, w, h).data;
+        let sum = 0, at = 0;
+        for (let i = 3; i < px.length; i += 4) { const a = px[i]; if (a > 40) { sum += a; at += a * (((i - 3) / 4) % w); } }
+        if (!sum) return;
+        const off = (0.5 - (at / sum + 0.5) / w) * img.getBoundingClientRect().width;
+        if (Math.abs(off) > 2) img.style.transform = `translateX(${off.toFixed(1)}px)`;
+      } catch { /* a picture we can't read: leave it */ }
+    };
+    if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
   }
   function drawHits() {
     const q = $('deskSearch')?.value || '', out = $('deskHits');
     if (!out) return;
     const hits = L.findMembers(desk.members, q);
     out.innerHTML = L.nameKey(q).length < 2 ? '' : hits.length
-      ? hits.map((m) => `<button class="desk-hit" data-uid="${esc(m.uid)}">${avatar(m)}<b>${esc(L.shortName(m))}</b>
-          ${desk.here.has(m.uid) ? '<small>✓ Checked in</small>' : L.memberComplete(m) ? '' : '<small>Needs to finish their profile</small>'}</button>`).join('')
+      ? hits.map((m) => `<button class="desk-hit" role="option" data-uid="${esc(m.uid)}"><span class="desk-hit-text"><b>${esc(L.shortName(m))}</b>
+          ${desk.here.has(m.uid) ? '<small>✓ Checked in</small>' : L.memberComplete(m) ? '' : '<small>Needs to finish their profile</small>'}</span>${avatar(m)}</button>`).join('')
       : '<p class="muted">No one by that name yet. Tap <b>I\'m new here</b> below.</p>';
   }
   function confirmHit(m) {
@@ -137,6 +157,15 @@ export function accounts(c) {
     desk.timer = setTimeout(poll, 2000);
   }
   main.addEventListener('input', (e) => { if (e.target.id === 'deskSearch') drawHits(); });
+  // The name results: ↓ and ↑ move through them, Enter picks one
+  main.addEventListener('keydown', (e) => {
+    if (!desk || !['ArrowDown', 'ArrowUp'].includes(e.key) || !e.target.closest?.('.desk-find')) return;
+    const list = [...main.querySelectorAll('#deskHits .desk-hit')];
+    if (!list.length) return;
+    e.preventDefault();
+    const i = list.indexOf(document.activeElement), next = e.key === 'ArrowDown' ? Math.min(list.length - 1, i + 1) : i - 1;
+    if (next < 0) $('deskSearch')?.focus(); else list[next].focus();
+  });
   // Esc on the QR code screen: back to the desk
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && desk && document.body.classList.contains('desk-qr') && location.hash.startsWith('#checkin/')) { clearTimeout(desk.timer); drawDesk(); }
