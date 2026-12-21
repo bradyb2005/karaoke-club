@@ -56,14 +56,11 @@ export function accounts(c) {
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
     document.body.classList.remove('desk-qr');
-    const hereList = [...d.here.entries()].sort((x, y) => (y[1].at?.toMillis?.() || 0) - (x[1].at?.toMillis?.() || 0))
-      .map(([uid, h]) => `<li data-uid="${esc(uid)}"><span>${esc(`${h.first} ${h.last}`)}</span> <span class="muted">${h.at?.toDate ? esc(h.at.toDate().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span>
-        <button class="linkish" data-d="undo">Undo</button></li>`).join('') || '<li class="muted">No one yet.</li>';
-    // The club's logo and a small Who's here dropdown in the top-left corner; in the middle "Welcome to", the event's logo (big), the name search and "I'm new here"
+    // The club's logo top left, how many are checked in top right; in the middle "Welcome to", the event's logo (big), the name search and "I'm new here"
     main.innerHTML = `<div class="desk desk-split">
       <div class="desk-side"><img class="desk-kc" src="/assets/logos/general/kc-line-white-1000.png" alt="SUO Karaoke Club">
         ${d.ev.format === 'voice' ? '<a href="#" class="linkish">← Events</a>' : ''}
-        <details class="desk-here"><summary>Who's here (${d.here.size})</summary><ul>${hereList}</ul></details></div>
+        <span class="desk-count"><b>${d.here.size}</b> checked in</span></div>
       <div class="desk-main">
       <p class="desk-welcome">Welcome to</p>
       ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : `<h1>${esc(d.ev.name)}</h1>`}
@@ -107,23 +104,25 @@ export function accounts(c) {
   }
   function confirmHit(m) {
     if (desk.here.has(m.uid)) { drawDesk({ text: `${L.shortName(m)} is already checked in. Enjoy the show!` }); return; }
-    if (!L.memberComplete(m)) { showQr(`Hi ${m.first}! Scan this to finish your profile`); return; }
     smooth(() => { main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm">${avatar(m, 'avatar big')}<h1>Is this you?</h1><p class="desk-lede"><b>${esc(m.first)} ${esc(m.last)}</b></p>
-      <div class="row center"><button class="btn primary big" data-d="yes" data-uid="${esc(m.uid)}">Yes, check me in</button><button class="btn big" data-d="back">No, go back</button></div></div>`; });
+      <div class="row center"><button class="btn primary big" data-d="yes" data-uid="${esc(m.uid)}">Yes, check me in</button><button class="btn big" data-d="back">No, go back</button></div></div>`;
+      main.querySelector('[data-d="yes"]')?.focus(); }); // Enter: yes
   }
   async function checkIn(m) {
     const batch = fs.writeBatch(db);
-    batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', m.uid), { first: m.first, last: m.last, at: fs.serverTimestamp(), by: 'desk' }); // guests can see this list: no emails in it
+    batch.set(fs.doc(db, 'clubEvents', desk.id, 'checkins', m.uid), { first: m.first || '', last: m.last || '', at: fs.serverTimestamp(), by: 'desk' }); // guests can see this list: no emails in it
     batch.set(fs.doc(db, 'members', m.uid, 'attended', desk.id), attendedDoc(desk.ev));
     try {
       await batch.commit();
-      desk.here.set(m.uid, { first: m.first, last: m.last, at: fs.Timestamp.now(), by: 'desk' });
-      welcome(m.first);
+      desk.here.set(m.uid, { first: m.first || '', last: m.last || '', at: fs.Timestamp.now(), by: 'desk' });
+      welcome(m.first, !L.memberComplete(m));
     } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
   }
-  function welcome(first) {
-    smooth(() => { main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're checked in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p></div>`; });
-    desk.timer = setTimeout(() => drawDesk(), 2000);
+  // unfinished: they're in the system but haven't signed in and finished their profile yet (they can't vote or request)
+  function welcome(first, unfinished) {
+    smooth(() => { main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're checked in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p>
+      ${unfinished ? '<p class="desk-note">ℹ️ Please sign in on our website and activate your account before voting or requesting a song.</p>' : ''}</div>`; });
+    desk.timer = setTimeout(() => drawDesk(), unfinished ? 6000 : 2000);
   }
   // A one-time code for a new guest: they scan it, sign up on their phone, and this screen says when they're in
   async function showQr(title = 'Scan with your phone camera') {
@@ -167,6 +166,11 @@ export function accounts(c) {
   main.addEventListener('input', (e) => { if (e.target.id === 'deskSearch') drawHits(); });
   // The name results: ↓ and ↑ move through them, Enter picks one
   main.addEventListener('keydown', (e) => {
+    if (desk && e.key === 'Enter' && e.target.id === 'deskSearch') { // Enter: the first result
+      e.preventDefault();
+      main.querySelector('#deskHits .desk-hit')?.click();
+      return;
+    }
     if (!desk || !['ArrowDown', 'ArrowUp'].includes(e.key) || !e.target.closest?.('.desk-find')) return;
     const list = [...main.querySelectorAll('#deskHits .desk-hit')];
     if (!list.length) return;

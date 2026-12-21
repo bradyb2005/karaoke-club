@@ -1017,12 +1017,23 @@ body.desk-mode .desk-find .desk-hit:hover, body.desk-mode .desk-find .desk-hit:f
 body.desk-mode .desk-find .desk-hit .avatar { flex: none; width: clamp(44px, 7.5cqh, 76px); height: clamp(44px, 7.5cqh, 76px); }
 @media (max-width: 900px) { .desk-find { width: 100%; } }
 
-/* Desk: screens cross-fade (accounts.js smooth(), the View Transitions API) */
-:root:has(body.desk-mode)::view-transition-old(root) { animation: desk-out .22s ease both; }
-:root:has(body.desk-mode)::view-transition-new(root) { animation: desk-in .32s ease both; }
-@keyframes desk-out { to { opacity: 0; } }
-@keyframes desk-in { from { opacity: 0; transform: translateY(1.2vh); } }
+/* Desk: moving between screens (accounts.js smooth(), the View Transitions API). Only what's on the page moves: the
+   background, the snowflakes and the corners stay put. The old screen shrinks away with a blur; the new one pops up. */
+body.desk-mode .desk-main { view-transition-name: desk-main; }
+:root:has(body.desk-mode)::view-transition-old(root), :root:has(body.desk-mode)::view-transition-new(root) { animation: none; }
+:root:has(body.desk-mode)::view-transition-group(desk-main) { animation-duration: .45s; }
+:root:has(body.desk-mode)::view-transition-old(desk-main) { animation: desk-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+:root:has(body.desk-mode)::view-transition-new(desk-main) { animation: desk-in .55s cubic-bezier(.2, 1.35, .4, 1) .12s both; }
+@keyframes desk-out { to { opacity: 0; transform: scale(.94) translateY(-2vh); filter: blur(8px); } }
+@keyframes desk-in { from { opacity: 0; transform: scale(.88) translateY(4vh); filter: blur(6px); } 60% { opacity: 1; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { :root:has(body.desk-mode)::view-transition-old(desk-main), :root:has(body.desk-mode)::view-transition-new(desk-main) { animation: none; } }
 /* Desk: "Welcome to" and "Type your name…" half the size, the event's logo bigger */
 body.desk-mode .desk-main .desk-welcome { font-size: clamp(14px, 3cqh, 32px); }
 body.desk-mode .desk-main > .desk-lede { font-size: clamp(12px, 2cqh, 20px); margin-bottom: 2cqh; }
 body.desk-mode .desk-main .desk-logo { height: clamp(160px, 46cqh, 600px); max-width: 70vw; }
+
+/* Desk: how many are checked in (top right), and the note for someone who hasn't activated their account */
+.desk-count { position: absolute; top: .6cqh; right: 0; font-size: clamp(14px, 2.4cqh, 24px); color: var(--muted); }
+.desk-count b { color: var(--text); font-size: 1.25em; }
+body.desk-mode .desk-confirm .desk-note { max-width: min(760px, 80vw); margin-top: 2cqh; padding: 1.6cqh 2.4cqh; border-radius: 18px; font-size: clamp(16px, 2.8cqh, 28px);
+  line-height: 1.35; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); }
