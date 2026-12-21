@@ -80,8 +80,8 @@ async function startAuth() {
       const last = m?.exists() ? m.data().lastActive?.toMillis?.() || 0 : null;
       if (last !== null && Date.now() - last > 30 * 60 * 1000) fs.updateDoc(fs.doc(db, 'members', u.uid), { lastActive: fs.serverTimestamp() }).catch(() => {});
       ({ owner: ownerNow, admin: isAdmin } = r);
-      // Someone an organizer added who signed in but never finished their profile: take them to finish it
-      if (m && !m.exists() && !ownerNow && !isAdmin && profileHere()) {
+      // Someone an organizer added who signed in but never finished their profile (admins too): take them to finish it
+      if (m && !m.exists() && profileHere()) {
         const inv = await fs.getDoc(fs.doc(db, 'invitedMembers', (u.email || '').toLowerCase())).catch(() => null);
         if (inv?.exists()) { location.href = '/profile/'; return; }
       }
