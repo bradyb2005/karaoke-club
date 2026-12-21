@@ -52,12 +52,12 @@ export function accounts(c) {
     const hereList = [...d.here.entries()].sort((x, y) => (y[1].at?.toMillis?.() || 0) - (x[1].at?.toMillis?.() || 0))
       .map(([uid, h]) => `<li data-uid="${esc(uid)}"><span>${esc(`${h.first} ${h.last}`)}</span> <span class="muted">${h.at?.toDate ? esc(h.at.toDate().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span>
         <button class="linkish" data-d="undo">Undo</button></li>`).join('') || '<li class="muted">No one yet.</li>';
-    // Who's here down the left; on the right "Welcome to", the event's logo (big), the name search and "I'm new here"
+    // The club's logo and a small Who's here dropdown in the top-left corner; in the middle "Welcome to", the event's logo (big), the name search and "I'm new here"
     main.innerHTML = `<div class="desk desk-split">
-      <aside class="desk-here"><h2>Who's here <span class="count">${d.here.size}</span></h2><ul>${hereList}</ul></aside>
+      <div class="desk-side"><img class="desk-kc" src="/assets/logos/general/kc-line-white-1000.png" alt="SUO Karaoke Club">
+        ${d.ev.format === 'voice' ? '<a href="#" class="linkish">← Events</a>' : ''}
+        <details class="desk-here"><summary>Who's here (${d.here.size})</summary><ul>${hereList}</ul></details></div>
       <div class="desk-main">
-      ${d.ev.format === 'voice' ? '<div class="desk-top"><a href="#" class="linkish">← Events</a></div>' : ''}
-      <img class="desk-kc" src="/assets/logos/general/kc-line-white-1000.png" alt="SUO Karaoke Club">
       <p class="desk-welcome">Welcome to</p>
       ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : `<h1>${esc(d.ev.name)}</h1>`}
       <p class="desk-lede">Type your name to check in.</p>

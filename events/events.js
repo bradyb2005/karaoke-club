@@ -12,7 +12,7 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import { accounts, loadQr, qrSvg } from './accounts.js?v=18';
+import { accounts, loadQr, qrSvg } from './accounts.js?v=19';
 import { night } from './night.js?v=25';
 import * as V from './vote-logic.js?v=5';
 import { CELEBRATION } from './celebrate.js?v=1';
