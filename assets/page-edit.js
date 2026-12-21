@@ -1,5 +1,5 @@
 // Privacy policy, Terms of Service and Contact: the club's editors (the owner, the club admins and karaokeclubsuo@gmail.com) sign in
-// with the Edit link in the footer and edit the page in place.
+// at the top; then Edit shows in the footer (only for them) and they edit the page in place.
 // Save commits the page straight to the karaoke-club repo on GitHub, so every change is in git history and the
 // live site updates a minute or so later (GitHub Pages). The GitHub access token is pasted in once and kept in
 // Firestore at site/github, which only the editors can read (misc/firestore.rules).
@@ -49,7 +49,9 @@ async function loadFirebase() {
   fs = f; db = f.getFirestore(app);
   authApi = au; auth = au.getAuth(app);
   au.onAuthStateChanged(auth, async (u) => {
-    if (await isEditor(u)) { localStorage.setItem('pageEditor', '1'); if (askedSignIn) { askedSignIn = false; startEditing(); } return; }
+    const ed = await isEditor(u);
+    edLink.hidden = !ed; // Edit in the footer only shows for the club's editors
+    if (ed) { localStorage.setItem('pageEditor', '1'); if (askedSignIn) { askedSignIn = false; startEditing(); } return; }
     localStorage.removeItem('pageEditor');
     stopEditing(); bar.hidden = true;
     if (u && askedSignIn) { askedSignIn = false; alert(`Only the club's editors can change this page (you're signed in as ${u.email}).`); }
@@ -162,8 +164,9 @@ bar.addEventListener('click', async (e) => {
   else if (act === 'save') save();
   else if (act === 'cancel') { stopEditing(); main.innerHTML = before; renderBar(); }
 });
-document.getElementById('edSignIn').addEventListener('click', signIn);
+const edLink = document.getElementById('edSignIn');
+edLink.addEventListener('click', signIn);
 // Ask before leaving with unsaved edits
 addEventListener('beforeunload', (e) => { if (editing) e.preventDefault(); });
-// An editor who signed in before gets their bar straight away
-if (localStorage.getItem('pageEditor') || localStorage.getItem('privacyEditor')) loadFirebase();
+// Check who's signed in, to show Edit to the club's editors (they sign in with Sign in at the top)
+loadFirebase();

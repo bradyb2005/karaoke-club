@@ -242,7 +242,7 @@
 
   <footer class="site-foot">
     <p class="copy">© 2026 SUO Karaoke Club · Ratified Student Association of the Students' Union Okanagan (SUO)</p>
-    <p class="foot-links"><a href="../terms/">Terms of Service</a><a href="../privacy/">Privacy Policy</a><a href="../contact/">Contact</a><button type="button" class="ed-link" id="edSignIn">Edit</button></p>
+    <p class="foot-links"><a href="../terms/">Terms of Service</a><a href="../privacy/">Privacy Policy</a><a href="../contact/">Contact</a><button type="button" class="ed-link" id="edSignIn" hidden>Edit</button></p>
   </footer>
 </div>
 <div class="ed-bar" id="edBar" hidden></div>
@@ -254,7 +254,7 @@
     new IntersectionObserver(([e]) => { meta.content = e.isIntersecting ? '#07050a' : '#2747bf'; }, { rootMargin: '0px 0px -97% 0px' }).observe(zone);
   })();
 </script>
-<script type="module" src="/assets/page-edit.js?v=3"></script>
+<script type="module" src="/assets/page-edit.js?v=4"></script>
 <script>
   // Linked to a section (e.g. #voice): pictures above it finish loading after the browser has jumped there and push
   // it down the screen, so jump again once everything has loaded
