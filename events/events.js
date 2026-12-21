@@ -93,7 +93,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 
 async function route() {
   if (!authKnown) return;
-  document.body.classList.remove('desk-mode', 'desk-qr', 'screen-mode', 'run-mode'); // the check-in desk, the big screen and the night's host page set them again
+  document.body.classList.remove('desk-mode', 'desk-qr', 'screen-mode', 'run-mode'); setIcons(); // the check-in desk, the big screen and the night's host page set them again
   document.querySelector('body > .decor')?.remove(); // an event's decorations (theme() puts them back)
   nt.stop(); // the queue's live updates
   if (location.hash !== '#look') look.revert(); // left the site look editor: the saved look again
@@ -628,6 +628,14 @@ const DECOR = {
   winter: ['snowflake-purple', 'snowflake-teal', 'snowflake-light', 'snowflake-teal', 'snowflake-light', 'snowflake-purple', 'notes-double', 'note-single',
     'notes-double', 'note-single', 'dot-1', 'dot-2', 'dot-3', 'dot-4', 'dot-2', 'dot-3'].map((n) => `/assets/icons/winter-o-welcome/${n}.png`),
 };
+// An event's look can bring its own tab icon (and home-screen icon); every other page keeps the club's
+const ICONS = { winter: ['/assets/icons/winter-o-welcome/favicon-64.png', '/assets/icons/winter-o-welcome/favicon-180.png'] };
+const CLUB_ICONS = [document.querySelector('link[rel="icon"]')?.getAttribute('href'), document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href')];
+function setIcons([icon, touch] = CLUB_ICONS) {
+  const a = document.querySelector('link[rel="icon"]'), b = document.querySelector('link[rel="apple-touch-icon"]');
+  if (a && a.getAttribute('href') !== icon) { a.setAttribute('href', icon); a.type = /\.svg$/.test(icon) ? 'image/svg+xml' : 'image/png'; }
+  if (b && touch && b.getAttribute('href') !== touch) b.setAttribute('href', touch);
+}
 function decorHtml(ev) {
   const set = DECOR[S.screenLayout(ev, 'decor')];
   return set ? `<div class="decor decor-${S.screenLayout(ev, 'decor')}" aria-hidden="true">${set.map((src, i) => `<img class="d${i + 1}" src="${src}" alt="">`).join('')}</div>` : '';
@@ -637,6 +645,7 @@ function theme(ev) {
   document.querySelector('body > .decor')?.remove();
   document.body.insertAdjacentHTML('afterbegin', decorHtml(ev));
   document.title = `${ev.name} | SUO Karaoke Club`;
+  setIcons(ICONS[S.screenLayout(ev, 'decor')]);
   document.body.classList.add('themed');
   const root = document.body.style;
   Object.entries({ '--ev-primary': p.primary, '--ev-secondary': p.secondary, '--ev-accent': p.accent, '--ev-bg': p.background, '--ev-text': p.text,
