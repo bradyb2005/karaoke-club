@@ -13,12 +13,12 @@ import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=17';
-import { night } from './night.js?v=24';
+import { night } from './night.js?v=25';
 import * as V from './vote-logic.js?v=5';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FE from './feedback-logic.js?v=2';
-import * as S from './screen-logic.js?v=1';
+import * as S from './screen-logic.js?v=2';
 import { feedbackCard } from './feedback.js?v=2';
 import { questionProblems } from '../the-voice/feedback-logic.js?v=4';
 import { editorHtml, editInput, editClick, questionHtml } from '../the-voice/feedback-ui.js?v=2';
@@ -79,7 +79,7 @@ async function init() {
   ({ authApi, auth } = await fbAuth());
   acc = accounts({ fs, db, main, $, esc, user: () => user, isOrganizer, isOwner, admins: () => admins, authApi, auth, theme,
     signInButton: (text) => `<button class="btn launch big" data-a="signin">${esc(text)}</button>` });
-  nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer, theme, loadQr, qrSvg });
+  nt = night({ fs, db, main, $, esc, user: () => user, isOrganizer, theme, decorHtml, loadQr, qrSvg });
   look = siteLook({ fs, db, app, SDK, main, esc, user: () => user, ask, toast });
   authApi.onAuthStateChanged(auth, async (u) => {
     user = u;
@@ -94,6 +94,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
 async function route() {
   if (!authKnown) return;
   document.body.classList.remove('desk-mode', 'screen-mode', 'run-mode'); // the check-in desk, the big screen and the night's host page set them again
+  document.querySelector('body > .decor')?.remove(); // an event's decorations (theme() puts them back)
   nt.stop(); // the queue's live updates
   if (location.hash !== '#look') look.revert(); // left the site look editor: the saved look again
   if (publicId) return showPublic(publicId);
@@ -622,8 +623,19 @@ function uploadFont() {
 
 // ---------------------------------------------------------------- an event's public page
 // The event's colours and fonts (its public page and the big screen)
+// Decorations around the edges of the event's pages and its big screen (Big screen look → Decorations)
+const DECOR = {
+  winter: ['snowflake-purple', 'snowflake-teal', 'snowflake-light', 'snowflake-teal', 'snowflake-light', 'snowflake-purple', 'notes-double', 'note-single',
+    'notes-double', 'note-single', 'dot-1', 'dot-2', 'dot-3', 'dot-4', 'dot-2', 'dot-3'].map((n) => `/assets/icons/winter-o-welcome/${n}.png`),
+};
+function decorHtml(ev) {
+  const set = DECOR[S.screenLayout(ev, 'decor')];
+  return set ? `<div class="decor decor-${S.screenLayout(ev, 'decor')}" aria-hidden="true">${set.map((src, i) => `<img class="d${i + 1}" src="${src}" alt="">`).join('')}</div>` : '';
+}
 function theme(ev) {
   const p = { ...L.BRAND, ...ev.palette };
+  document.querySelector('body > .decor')?.remove();
+  document.body.insertAdjacentHTML('afterbegin', decorHtml(ev));
   document.title = `${ev.name} | SUO Karaoke Club`;
   document.body.classList.add('themed');
   const root = document.body.style;

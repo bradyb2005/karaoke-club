@@ -139,4 +139,11 @@ test('the Live tab\'s sections, the show intro and the pre-show slide switch', (
   assert.deepEqual(Q.slideNow(list, 99999, { id: 'prizes', at: 0, paused: true }), { id: 'prizes', into: 0, paused: true });
   assert.equal(Q.slideNow(list, 1000 + 10000, { id: 'prizes', at: 1000 }).id, 'scan'); // jumped there, then goes round
   assert.equal(Q.slideNow([], 0, null), null);
+  const secs = { welcome: 20, prizes: 5 }; // scan stays 10
+  assert.deepEqual(Q.slideNow(list, 22000, null, secs), { id: 'prizes', into: 0.4, paused: false });
+  assert.equal(Q.slideNow(list, 26000, null, secs).id, 'scan');
+  assert.equal(Q.slideNow(list, 35000, null, secs).id, 'welcome'); // round again after 35 seconds
+  assert.equal(Q.slideNow(list, 1000 + 6000, { id: 'prizes', at: 1000 }, secs).id, 'scan');
+  assert.equal(Q.slideSecs({ welcome: 1 }, 'welcome'), 10, 'too short: the usual 10');
+  assert.equal(Q.slideSecs({ welcome: 999 }, 'welcome'), 300);
 });

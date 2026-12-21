@@ -19,7 +19,7 @@
 //   /outfits, /dressedVotes, /feedback, /feedbackDone.
 //   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
-import * as Q from './queue-logic.js?v=6';
+import * as Q from './queue-logic.js?v=7';
 import * as V from './vote-logic.js?v=5';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
@@ -27,7 +27,7 @@ import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?
 import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FB from './feedback.js?v=2';
-import * as S from './screen-logic.js?v=1';
+import * as S from './screen-logic.js?v=2';
 
 let songsP = null;
 // KaraFun's main list plus the songs the KaraFun helper has found (community versions)
@@ -708,7 +708,7 @@ export function night(c) {
     const actAvatar = (r, size) => `<span class="act-pics">${r.performers.slice(0, 4).map((uid, i) => avatarOf(uid, r.names[i], size)).join('')}</span>`;
     // The big screen's pre-show slide right now (the screen works it out the same way: Q.slideNow)
     function preshowControls(st) {
-      const on = Q.slideNow(slides, Date.now(), st.live.slide), paused = !!st.live.slide?.paused;
+      const on = Q.slideNow(slides, Date.now(), st.live.slide, st.live.slideSecs), paused = !!st.live.slide?.paused;
       return `<div class="ps-row">
           <button class="ps-play" data-h="slpause" aria-label="${paused ? 'Play the slides' : 'Pause on this slide'}" title="${paused ? 'Play' : 'Pause'}">${paused ? ICON_PLAY : ICON_PAUSE}</button>
           <div class="seg slide-seg" data-seg="slide" role="group" aria-label="Jump to a slide"><span class="seg-pill" aria-hidden="true"><i data-ps-bar></i></span>
@@ -749,9 +749,8 @@ export function night(c) {
     function musicRow(st) {
       const m = musicStatus(st), mc = st.live.musicCmd?.cmd;
       const note = (t) => `<div class="music-row"><span class="np-mini muted">♪ ${t}</span></div>`;
-      const copy = '<button class="btn sm" data-h="kfcopy">Copy command (paste in Terminal)</button>';
-      if (!m) return `<div class="music-row"><span class="np-mini muted">♪ Music: open the big screen on the Mac to connect.</span>${copy}</div>`;
-      if (!m.helper) return `<div class="music-row"><span class="np-mini muted">♪ Music: the helper isn't running on the big-screen Mac.</span>${copy}</div>`;
+      if (!m) return note('Music: open the big screen on the Mac with the music to connect.');
+      if (!m.helper) return note('Music: the helper isn\'t running on the big-screen Mac.');
       if (m.error) return note(`Music: the helper is running but can't read the Music app. ${esc(m.error)}`);
       if (!m.title) return note('Music: connected. Nothing playing in the Music app.');
       return m.playing
@@ -770,7 +769,7 @@ export function night(c) {
         <div class="seg scr-seg" data-seg="scr" role="group" aria-label="What the projector shows"><span class="seg-pill" aria-hidden="true"></span>
           <button class="${onKf ? '' : 'on'}" data-h="scr" data-kf="">Event screen</button><button class="${onKf ? 'on' : ''}" data-h="scr" data-kf="1">KaraFun</button></div>
         ${cur ? '<button class="btn" data-h="scr" data-kf="1" data-play="1" title="Shows KaraFun on the projector and plays the song">▶ Play in KaraFun</button>' : ''}
-        ${!kf.on ? '<button class="btn sm" data-h="kfon">Connect on this computer</button>' : kf.ok ? `<button class="btn" data-h="kfall"${todo ? '' : ' disabled'}>Update KaraFun queue${todo ? ` (${todo})` : ''}</button>` : '<button class="btn sm" data-h="kfcopy">Copy command (paste in Terminal)</button>'}
+        ${!kf.on ? '<button class="btn sm" data-h="kfon">Connect on this computer</button>' : kf.ok ? `<button class="btn" data-h="kfall"${todo ? '' : ' disabled'}>Update KaraFun queue${todo ? ` (${todo})` : ''}</button>` : ''}
         ${kf.scrErr ? `<p class="kf-last err">⚠ ${esc(kf.scrErr)}</p>` : ''}</div>`;
     }
     function liveHtml(st, order, cur) {
@@ -821,6 +820,7 @@ export function night(c) {
           <div class="actions${sec === 'preshow' ? ' ps-actions' : ''}">${controls}</div>
           ${sec === 'show' ? `<div class="actions sub-actions">${nextBtn}${clearBtn}</div>` : sec === 'finale' ? `<div class="actions sub-actions">${clearBtn}</div>` : ''}
           ${musicRow(st)}${kfRow(st, order, cur)}
+          ${(kf.on && !kf.ok) || !musicStatus(st)?.helper ? '<p class="helper-note muted">One helper runs KaraFun and the music, on the Mac with KaraFun and the big screen: <button class="btn sm" data-h="kfcopy">Copy the helper command</button> then paste it in Terminal there.</p>' : ''}
         </article>${stats}`;
     }
     // ---- The Queue tab (The Voice's Show order): the queue, shown to or hidden from guests, KaraFun, and Add a song
@@ -851,6 +851,9 @@ export function night(c) {
       return `<section class="panel"><h2>Links</h2><div class="row"><a class="btn" href="./?e=${E}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn" href="#checkin/${E}">Check-in desk</a><a class="btn" href="#screen/${E}" target="_blank" rel="noopener">Big screen ↗</a><a class="btn" href="#edit/${E}">Edit event</a></div></section>
         <section class="panel"><h2>Helper on the KaraFun Mac</h2><p class="hint">One helper does KaraFun (queue, song lengths, community songs, the projector switch) and the Music app (the big screen's Now playing card, Fade out / Fade in / Skip song). On the Mac with KaraFun and the big screen, open Terminal, paste this and press Return. The first time, switch on Terminal in System Settings › Privacy &amp; Security › Accessibility and Automation (Music). If the browser asks to reach devices on your local network, allow it.</p>
           <pre class="cmd"><code>${esc(helperCmd())}</code></pre><div class="row"><button class="btn sm" data-h="kfcopy">Copy command</button>${kf.on ? '<button class="linkish" data-h="kfoff">This computer isn\'t the KaraFun Mac</button>' : '<button class="btn sm" data-h="kfon">This is the KaraFun Mac: connect</button>'}</div></section>
+        ${slides.length ? `<section class="panel"><h2>Pre-show slides</h2><p class="hint">How long each slide stays up before the big screen moves on to the next one.</p>
+          <div class="slide-secs">${Q.PRESHOW_ALL.filter(([id]) => slides.includes(id)).map(([id, label]) => `<label class="break-len"><b>${esc(label)}</b> <input id="ss-${id}" type="number" inputmode="numeric" min="${Q.SLIDE_MIN}" max="${Q.SLIDE_MAX}" step="1" value="${Q.slideSecs(last.live.slideSecs, id)}"> sec</label>`).join('')}
+          <button class="btn sm" data-h="slsecs">Save</button></div></section>` : ''}
         <section class="panel"><h2>KaraFun community songs</h2><p class="hint">Songs the helper found among KaraFun's community versions, for every event so far.</p><button class="btn" data-h="kftxt">Download the list (.txt)</button></section>
         ${ev.testing ? '<section class="panel"><h2>Test mode</h2><p class="hint">Clears every song, check-in, vote, score, photo and feedback answer from this test, and closes requests.</p><button class="btn danger" data-h="clear">Clear test data</button></section>' : ''}`;
     }
@@ -881,7 +884,7 @@ export function night(c) {
       if (!last || tab !== 'live') return;
       const seg = main.querySelector('[data-seg="slide"]');
       if (seg && Q.liveSection(last.live) === 'preshow') {
-        const on = Q.slideNow(slides, Date.now(), last.live.slide);
+        const on = Q.slideNow(slides, Date.now(), last.live.slide, last.live.slideSecs);
         const b = on && seg.querySelector(`button[data-id="${on.id}"]`);
         if (b && !b.classList.contains('on')) { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); placeSegs(seg.parentElement); }
         const bar = seg.querySelector('[data-ps-bar]');
@@ -906,8 +909,8 @@ export function night(c) {
           <div id="runTabs"></div><div id="hostView"></div><section class="panel" id="hostAdd"></section>`;
       }
       const E = encodeURIComponent(eid), tb = (t, label) => `<button role="tab" aria-selected="${tab === t}" class="${tab === t ? 'on' : ''}" data-h="tab" data-t="${t}">${label}</button>`;
-      $('runTabs').innerHTML = `<div class="tabs run-tabs" role="tablist">${tb('live', 'Live')}${tb('queue', `Queue <span class="count">${order.length || ''}</span>`)}${tb('people', 'Performers')}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || ''}</span>`)}${tb('setup', 'Setup')}
-          <span class="tablinks"><a class="tablink" href="#checkin/${E}">Check-in desk <span class="count">${st.here.length || ''}</span></a><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink gold" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>`;
+      $('runTabs').innerHTML = `<div class="tabs run-tabs" role="tablist">${tb('live', 'Live')}${tb('queue', `Queue <span class="count">${order.length || ''}</span>`)}${tb('people', `Audience <span class="count">${st.here.length || ''}</span>`)}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || ''}</span>`)}${tb('setup', 'Setup')}
+          <span class="tablinks"><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink gold" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>`;
       $('hostAdd').hidden = tab !== 'queue';
       if (!$('hostAdd').dataset.drawn) drawAdd();
       else drawWho();
@@ -960,21 +963,29 @@ export function night(c) {
       return c.toDataURL('image/jpeg', 0.8);
     }
     // Performers: everyone in tonight's queue, with their details and songs
+    // Audience: everyone checked in (and anyone who sang without being checked in), with their songs
     function peopleHtml(st) {
-      const uids = [...new Set(st.reqs.flatMap((r) => r.performers))];
+      const uids = [...new Set([...st.here.map((h) => h.uid), ...st.reqs.flatMap((r) => r.performers)])];
       const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-') && !L.isDeletedId(x));
       if (need.length) {
-        Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((s) => members.set(x, s.data() || {})).catch(() => members.set(x, {})))).then(draw);
-        return '<p class="loading"><i></i><i></i><i></i><span>Loading the performers…</span></p>';
+        need.forEach((x) => members.set(x, null));
+        Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((d) => members.set(x, d.data() || {})).catch(() => members.set(x, {})))).then(draw);
+        return '<p class="loading"><i></i><i></i><i></i><span>Loading the audience…</span></p>';
       }
+      if (uids.some((x) => members.get(x) === null)) return '<p class="loading"><i></i><i></i><i></i><span>Loading the audience…</span></p>';
       const order = Q.queueOrder(st.reqs);
-      return `<section class="panel"><h2>Performers (${uids.length})</h2><ul class="people">${uids.map((x) => {
-        const h = st.here.find((y) => y.uid === x) || {}, m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h.first, last: h.last, ...(members.get(x) || {}) }, songs = st.reqs.filter((r) => r.performers.includes(x));
-        const photo = m.photo ? `<img class="avatar" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar none">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
-        return `<li>${photo}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b>
-          <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>
-          <ul>${songs.map((r) => { const i = order.findIndex((o) => o.id === r.id); return `<li>${esc(r.song)} <span class="muted">· ${esc(r.artist)}${r.performers.length > 1 ? ` · with ${esc(r.names.filter((n, k) => r.performers[k] !== x).join(', '))}` : ''} · ${r.status === 'now' ? 'on stage' : r.status === 'sung' ? 'sung' : `#${i + 1}`}</span></li>`; }).join('')}</ul></div></li>`;
-      }).join('') || '<li class="muted">No one has requested a song yet.</li>'}</ul></section>`;
+      const rows = uids.map((x) => {
+        const h = st.here.find((y) => y.uid === x), m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h?.first, last: h?.last, ...(members.get(x) || {}) };
+        return { x, h, m, songs: st.reqs.filter((r) => r.performers.includes(x)) };
+      }).sort((a, b) => `${a.m.first} ${a.m.last}`.localeCompare(`${b.m.first} ${b.m.last}`));
+      const singers = rows.filter((r) => r.songs.length).length;
+      return `<section class="panel"><h2>Audience (${st.here.length} checked in)</h2><p class="hint">${singers} of them ${singers === 1 ? 'has' : 'have'} requested a song.${rows.some((r) => !r.h) ? ' Anyone marked “not checked in” was added to a song by a host.' : ''}</p>
+        <ul class="people">${rows.map(({ x, h, m, songs }) => {
+          const photo = m.photo ? `<img class="avatar md" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar md">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
+          return `<li>${photo}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">${h ? `· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}` : '· not checked in'}${x.startsWith('test-') ? ' · test' : ''}</span>
+            <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>
+            ${songs.length ? `<ul>${songs.map((r) => { const i = order.findIndex((o) => o.id === r.id); return `<li>🎤 ${esc(r.song)} <span class="muted">· ${esc(r.artist)}${r.performers.length > 1 ? ` · with ${esc(r.names.filter((n, k) => r.performers[k] !== x).join(', '))}` : ''} · ${r.status === 'now' ? 'on stage' : r.status === 'sung' ? 'sung' : `#${i + 1} in the queue`}</span></li>`; }).join('')}</ul>` : ''}</div></li>`;
+        }).join('') || '<li class="muted">No one has checked in yet.</li>'}</ul></section>`;
     }
 
     // Results finale: lock in the results as they are now (organizers only can read them), then the big screen steps
@@ -1041,7 +1052,7 @@ export function night(c) {
             ...(to !== 'show' && st.live.screen?.kf ? { screen: Q.screenState(false) } : {}) }, { merge: true });
         } else if (b.dataset.h === 'slgo') await lf.setDoc(liveRef(), { slide: { id: b.dataset.id, at: Date.now(), paused: !!st.live.slide?.paused } }, { merge: true });
         else if (b.dataset.h === 'slpause') {
-          const on = Q.slideNow(slides, Date.now(), st.live.slide);
+          const on = Q.slideNow(slides, Date.now(), st.live.slide, st.live.slideSecs);
           if (on) await lf.setDoc(liveRef(), { slide: { id: on.id, at: Date.now(), paused: !st.live.slide?.paused } }, { merge: true });
         } else if (b.dataset.h === 'inext' || b.dataset.h === 'iback') {
           const it = st.live.intro || {}, m = Q.introMove(isteps(), jlist.length, it.step, it.shown, b.dataset.h === 'inext' ? 1 : -1);
@@ -1059,7 +1070,16 @@ export function night(c) {
           if (!Number.isFinite(n) || n < 0 || n > 600) { toast('Type 0 to 600 seconds.', 'bad'); return; }
           await lf.setDoc(liveRef(), { vote: { endsAt: n ? lf.Timestamp.fromMillis(Date.now() + n * 1000) : null } }, { merge: true });
         } else if (b.dataset.h === 'vtimer') { timerOn = !timerOn; draw(); }
-        else if (b.dataset.h === 'qshow') await lf.setDoc(liveRef(), { queueShown: st.live.queueShown === false }, { merge: true });
+        else if (b.dataset.h === 'slsecs') {
+          const secs = {};
+          for (const id of slides) {
+            const n = Math.round(Number($(`ss-${id}`)?.value));
+            if (!Number.isFinite(n) || n < Q.SLIDE_MIN || n > Q.SLIDE_MAX) { toast(`Each slide: ${Q.SLIDE_MIN} to ${Q.SLIDE_MAX} seconds.`, 'bad'); return; }
+            secs[id] = n;
+          }
+          await lf.setDoc(liveRef(), { slideSecs: secs }, { merge: true });
+          toast('Saved: the big screen uses the new times now.');
+        } else if (b.dataset.h === 'qshow') await lf.setDoc(liveRef(), { queueShown: st.live.queueShown === false }, { merge: true });
         else if (b.dataset.h === 'mu') await lf.setDoc(liveRef(), { musicCmd: { cmd: b.dataset.c, seconds: b.dataset.c === 'next' ? 1 : 3, at: lf.serverTimestamp() } }, { merge: true });
         else if (b.dataset.h === 'dshort') {
           const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
@@ -1191,7 +1211,7 @@ export function night(c) {
     const photoOf = (uid) => {
       if (photos.has(uid)) return photos.get(uid);
       photos.set(uid, '');
-      if (!uid.startsWith('test-') && !L.isDeletedId(uid)) {
+      if (!uid.startsWith('test-') && !uid.startsWith('judge-') && !L.isDeletedId(uid)) {
         fs.getDoc(fs.doc(db, 'members', uid)).then((d) => { const p = d.data()?.photo; if (p) { photos.set(uid, L.bigPhoto(p)); shown = ''; draw(); } }).catch(() => {});
       }
       return '';
@@ -1208,9 +1228,79 @@ export function night(c) {
     };
     const logo = (cls) => (ev.logo ? `<img class="${cls}" src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : `<h1 class="${cls} scr-title">${esc(ev.name)}</h1>`);
     const T = (k) => esc(S.screenText(ev, k)); // the event's wording for a heading, else today's
-    const nameSize = (r) => (Q.nameVh(r.names.join(' & ')) * S.screenScale(ev, 'name')).toFixed(2);
-    const nextHtml = (r) => (r ? `<div class="scr-next"><span class="k">${T('next')}</span>${pics(r, 'sm')}<b>${names(r)}</b><span class="scr-song">${esc(r.song)} · ${esc(r.artist)}</span></div>` : '');
     const qrBox = (big, title = 'Request a song', sub = 'Check in at the door, then scan') => (qr ? `<aside class="scr-qr${big === true ? ' big' : big ? ` ${big}` : ''}"><div class="qr">${qr}</div><div><b>${title}</b><span>${sub}</span></div></aside>` : '');
+    // ---- The Voice's big screen, in this event's look: "SUO Karaoke Club presents…" over the event's logo, the QR code
+    // in the top corner, the logo in the other, and a singer's slide with "Vote now on your phone" when voting opens
+    const KC_LINE = '/assets/logos/general/kc-line-white-1000.png';
+    const CAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.4"/></svg>';
+    const presents = () => `<p class="vs-presents"><img src="${KC_LINE}" alt="SUO Karaoke Club"><span>presents…</span></p>`;
+    const bigLogo = () => `<h1 class="vs-logo">${ev.logo ? `<img src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : esc(ev.name)}</h1>`;
+    const brand = () => `<header class="vs-top">${ev.logo ? `<img class="vs-brand" src="${esc(ev.logo)}" alt="${esc(ev.name)}">` : `<b class="vs-brand">${esc(ev.name)}</b>`}</header>`;
+    const joinBox = () => (qr ? `<aside class="vs-join"><div class="qr">${qr}</div><div><span class="k">Scan to request<br>a song</span><div class="jb-count" data-here>${last.here.length} checked in</div></div></aside>` : '');
+    const follow = () => `<div class="slide-follow">Follow <img class="logo" src="${KC_LINE}" alt="SUO Karaoke Club"> : <span class="ig">${CAMERA}karaokeclub_suo</span></div>`;
+    // "Vote now on your phone" as a wave of hopping letters, its timing from the clock so a redraw doesn't restart it
+    const wave = (text) => { const t = (Date.now() % 2200) / 1000; return [...text].map((ch, i) => (ch === ' ' ? '<span class="sp"> </span>' : `<span aria-hidden="true" style="animation-delay:${(i * 0.045 - t).toFixed(3)}s">${esc(ch)}</span>`)).join(''); };
+    const amp = (t) => t.replace(/&amp;/g, '<span class="amp">&amp;</span>'); // t: already escaped
+    // The singer's number tonight (Performance #3)
+    const perfNo = (r) => { const at = (x) => msOf(x.startedAt) || msOf(x.sungAt) || Infinity; return Math.max(1, last.reqs.filter((x) => (x.status === 'sung' || x.status === 'now') && at(x) <= at(r)).length); };
+    const circle = (uid, name, cls = '') => { const p = photoOf(uid); return `<div class="slide-photo${cls}">${p ? `<img src="${esc(p)}" alt="" referrerpolicy="no-referrer">` : `<span>${initials(name)}</span>`}</div>`; };
+    function singerSlide(r, phase, n) {
+      const voteLayout = phase !== 'performing', duo = r.performers.length > 1;
+      const lines = duo ? [`${r.names.slice(0, -1).join(', ')} &`, r.names[r.names.length - 1]] : [r.names[0]];
+      const len = Math.max(...lines.map((x) => x.length));
+      const size = (voteLayout ? 0.7 : 1) * Math.min(9.5, Math.max(7, 145 / Math.max(8, len))) * S.screenScale(ev, 'name');
+      const call = phase === 'voting'
+        ? `<div class="slide-vote"><span class="pulse vote-wave" aria-label="${esc(T('vote'))}">${wave(S.screenText(ev, 'vote'))}</span>
+          <div class="vote-sub"><span class="countdown" data-left></span><span class="votes-in" data-votes>${n} vote${n === 1 ? '' : 's'} in</span></div></div>`
+        : phase === 'closed' ? `<div class="slide-vote quiet"><span>Voting closed · thanks for voting!</span><span class="vote-total" data-votes-total>${n} total</span></div>` : follow();
+      return `<div class="slide${voteLayout ? ' singer' : ''}">
+        <h2 class="slide-num">${T('now').replace('{n}', perfNo(r))}</h2>
+        ${voteLayout ? `<div class="slide-call">${call}</div>` : ''}
+        <div class="slide-body">
+          ${duo ? `<div class="slide-duo">${circle(r.performers[0], r.names[0], ' duo-cap')}${circle(r.performers[1], r.names[1], ' duo-mate')}</div>` : circle(r.performers[0], r.names[0])}
+          <div class="slide-info"><div class="slide-name" style="font-size:calc(${size.toFixed(2)}vh * var(--fit))">${lines.map(esc).join('<br>')}</div>
+            <ul><li>${ICON.note}<span class="dash">-</span><span>${esc(r.song)}</span></li><li>${ICON.person}<span class="dash">-</span><span>${esc(r.artist)}</span></li></ul></div>
+        </div>
+        ${voteLayout ? '<div class="np-room"></div>' : `<div class="slide-foot">${call}</div>`}</div>`;
+    }
+    // A long name shrinks until the singer's details fit beside the photo
+    function fitSlide() {
+      const info = $('scrScene')?.querySelector('.slide-info');
+      if (!info) return;
+      const body = info.parentElement;
+      let f = 1;
+      info.style.setProperty('--fit', '1');
+      for (let k = 0; k < 24 && (info.scrollHeight > body.clientHeight + 2 || info.scrollWidth > info.clientWidth + 2); k++) { f *= 0.94; info.style.setProperty('--fit', f.toFixed(3)); }
+    }
+    const circles = (items) => { const n = items.length, d = n <= 3 ? 34 : n <= 6 ? 27 : n <= 10 ? 22 : n <= 16 ? 17 : 13;
+      return `<ul class="circles" style="--d:${d}vh">${items.map(([uid, name, extra = ''], i) => `<li style="--i:${i}"${extra}>${circle(uid, name, ' circle')}<b>${esc(name)}</b></li>`).join('')}</ul>`; };
+    const prizeList = () => [ev.prizes?.performance && ['🎤', 'Best performance', 'Voted by you and our judges'], ev.prizes?.bestDressed && ['✨', 'Best dressed', 'Voted by you after the show']].filter(Boolean);
+    // The pre-show slides and the show intro's (the Voice's cycle slides)
+    function cycSlide(id) {
+      if (id === 'welcome') return `<div class="vs-center">${presents()}${bigLogo()}<p class="lede">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p></div>`;
+      if (id === 'prizes') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span>${esc(T('prizes'))}</span></h1>
+        <ul class="vs-prizes">${prizeList().map(([e, t, s], i) => `<li style="--i:${i}"><span class="e">${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul><div class="slide-foot">${follow()}</div></div>`;
+      return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>${amp(T('scan'))}</span></h1>
+        <div class="scan-body">${qr ? `<div class="qr scan-qr">${qr}</div>` : ''}<ol class="scan-steps">
+          <li><b>1</b><span>Point your phone's camera at the code</span></li><li><b>2</b><span>Sign in with Google</span></li>
+          <li><b>3</b><span>Check in at the door</span></li><li><b>4</b><span>Request a song${voting ? ', and vote after every singer' : ''}</span></li></ol></div>
+        <div class="slide-foot">${follow()}</div></div>`;
+    }
+    // The show intro (the host steps through it): welcome, tonight's singers, the prizes, the judges one at a time, how to vote
+    const judgesList = V.cleanJudges(ev.judges);
+    function introMain(st) {
+      const steps = Q.introSteps(ev, judgesList.length), it = st.live.intro || {}, i = Math.min(it.step || 0, Math.max(0, steps.length - 1)), id = steps[i] || 'intro';
+      if (id === 'intro') return ['welcome', cycSlide('welcome')];
+      if (id === 'prizes' || id === 'scan') return [id, cycSlide(id)];
+      if (id === 'singers') {
+        const seen = new Map();
+        st.reqs.forEach((r) => r.performers.forEach((uid, k) => { if (!seen.has(uid)) seen.set(uid, r.names[k]); }));
+        const list = [...seen].slice(0, 24);
+        return ['singers', `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span><span class="sing-num">${list.length} amazing</span> singer${list.length === 1 ? '' : 's'}</span></h1>${circles(list)}</div>`];
+      }
+      const k = it.shown || 0; // judges: one more each click
+      return ['judges', `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span>Featuring judges:</span></h1>${circles(judgesList.map((j, n) => [`judge-${n}`, j.name, n < k ? (n === k - 1 ? ' class="pop"' : '') : ' class="hidden"']))}</div>`];
+    }
     // Votes in on the song being voted on (organizers read them all)
     const voting = !!ev.prizes?.performance;
     let votes = [];
@@ -1270,33 +1360,6 @@ export function night(c) {
           ${k && r ? `${pics(r, 'lg')}<span class="rev-name">${names(r)}</span><span class="rev-song">${esc(r.song)} · ${esc(r.artist)}</span>` : '<span class="rev-q">?</span>'}</div>
         ${k && (n === 1 || fresh) ? `<i class="confetti-mark" data-level="${n}" hidden></i>` : ''}</div>`;
     }
-    // The show intro (the host steps through it): welcome, tonight's singers, the prizes, the judges one at a time, how to vote
-    const judgesList = V.cleanJudges(ev.judges);
-    function introHtml(st) {
-      const steps = Q.introSteps(ev, judgesList.length), it = st.live.intro || {}, i = Math.min(it.step || 0, Math.max(0, steps.length - 1)), id = steps[i];
-      if (!id) return `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}</div></div>`;
-      if (id === 'intro') return `<div class="scr scr-pre scr-welcome">${slideHtml('welcome')}</div>`;
-      if (id === 'prizes') return `<div class="scr scr-pre scr-prizes">${logo('scr-corner')}${slideHtml('prizes')}</div>`;
-      if (id === 'scan') return `<div class="scr scr-pre scr-scan">${logo('scr-corner')}${slideHtml('scan')}</div>`;
-      if (id === 'singers') {
-        const seen = new Map();
-        st.reqs.forEach((r) => r.performers.forEach((uid, k) => { if (!seen.has(uid)) seen.set(uid, r.names[k]); }));
-        const list = [...seen].slice(0, 24);
-        return `<div class="scr scr-intro">${logo('scr-corner')}<h1 class="scr-head">Tonight's singers</h1>
-          <div class="rev-grid n${Math.min(list.length, 24)}">${list.map(([uid, nm]) => `<div class="rev-cell">${pics({ performers: [uid], names: [nm] }, 'md')}<span class="rev-cell-name">${esc(nm)}</span></div>`).join('') || '<p class="scr-lede">Request a song to join them!</p>'}</div></div>`;
-      }
-      const k = it.shown || 0; // judges: one more each click
-      return `<div class="scr scr-intro">${logo('scr-corner')}<h1 class="scr-head">Your judges</h1>
-        <div class="rev-grid n${judgesList.length}">${judgesList.map((j, n) => `<div class="rev-cell${n < k ? (n === k - 1 ? ' pop' : '') : ' hidden'}"><span class="scr-pics md n1"><span class="scr-pic" style="--i:0"><b>${initials(j.name)}</b></span></span><span class="rev-cell-name">${esc(j.name)}</span></div>`).join('')}</div></div>`;
-    }
-    function slideHtml(id) {
-      if (id === 'welcome') return `<div class="scr-center">${logo('scr-logo')}<p class="scr-when">${esc(L.eventWhen(ev))}${ev.location ? ` · ${esc(ev.location)}` : ''}</p>${ev.short ? `<p class="scr-lede">${esc(ev.short)}</p>` : ''}</div>`;
-      if (id === 'prizes') {
-        const list = [ev.prizes?.performance && ['🎤', 'Best performance', 'Voted by you (and our judges)'], ev.prizes?.bestDressed && ['✨', 'Best dressed', 'Voted by you after the show']].filter(Boolean);
-        return `<div class="scr-center"><h1 class="scr-head">${T('prizes')}</h1><ul class="scr-prizes">${list.map(([e, t, s]) => `<li><span>${e}</span><b>${t}</b><small>${s}</small></li>`).join('')}</ul></div>`;
-      }
-      return `<div class="scr-center scr-scan"><h1 class="scr-head">${T('scan')}</h1>${qrBox(true)}<p class="scr-lede">Check in at the door, then scan to request songs${ev.prizes?.performance ? ' and vote' : ''}.</p></div>`;
-    }
     let last = null, shown = '', w = null;
     // ---- Now playing (The Voice's, exactly): the helper on this Mac (events/tools/karafun-helper.py, with The Voice's
     // Music code) says what the Music app is playing; the card shows only while a song really plays. The host's
@@ -1311,13 +1374,12 @@ export function night(c) {
       let el = $('nowPlaying');
       if (!el) { el = Object.assign(document.createElement('aside'), { id: 'nowPlaying', className: 'np' }); document.body.append(el); }
       const rv = last?.live.reveal, rstep = rv?.on ? V.revealSteps(lock)[Math.min(rv.step || 0, V.revealSteps(lock).length - 1)] : null;
-      const intro = s.kind === 'intro' ? Q.introSteps(ev, judgesList.length)[last.live.intro?.step || 0] : null;
       // Where it goes: the big card between songs and on the welcome slides; a small strip on the other pre-show slides,
       // the intro's voting slide and the finale's first and last slides; a wide bar under a singer while the audience
       // votes; never over a singer, the intro's singers, prizes or judges, or the results
       const where = rv?.on ? (rstep === 'soon' || rstep === 'thanks' ? 'top' : null)
-        : s.kind === 'vote' ? 'wide' : s.kind === 'between' ? '' : s.kind === 'preshow' ? (sl === 'welcome' ? '' : 'compact')
-          : s.kind === 'intro' ? (intro === 'intro' ? '' : intro === 'scan' ? 'compact' : null) : null;
+        : s.kind === 'vote' || s.phase === 'closed' ? 'wide' : s.kind === 'between' ? '' : s.kind === 'preshow' ? (sl === 'welcome' ? '' : 'compact')
+          : s.kind === 'intro' ? (sl === 'welcome' ? '' : sl === 'scan' ? 'compact' : null) : null;
       const on = !!np?.playing && where !== null;
       el.classList.toggle('on', on);
       el._compact = where === 'wide' ? 'wide' : where === 'compact' || where === 'top' ? 'compact' : '';
@@ -1379,7 +1441,7 @@ export function night(c) {
       if (src) art.decode().then(show, show); else show();
     }
     // 1.3x, shrunk step by step (down to 1x) while it would cover the logo, words or the QR code
-    const NP_BLOCKERS = '#scrStage img, #scrStage h1, #scrStage p, #scrStage .scr-qr, #scrStage .scr-next, #scrStage .scr-prizes';
+    const NP_BLOCKERS = '#scrScene img, #scrScene h1, #scrScene h2, #scrScene p, #scrScene .vs-join, #scrScene .scan-steps, #scrScene .vs-prizes, #scrScene .slide-foot';
     function npFit(el = $('nowPlaying')) {
       if (!el?.classList.contains('on')) return;
       if ((el.classList.contains('wide') ? 'wide' : el.classList.contains('compact') ? 'compact' : '') !== el._compact) return;
@@ -1453,45 +1515,59 @@ export function night(c) {
       let sc = voting ? V.withVote(Q.screenScene(last.reqs, last.live, slides), last.live, last.reqs, now) : Q.screenScene(last.reqs, last.live, slides);
       if (dressing) sc = V.withDressed(sc, last.live, shortlist(), now);
       const short = sc.kind === 'dressed' ? shortlist() : [];
-      const slide = sc.kind === 'preshow' ? Q.slideNow(slides, now, last.live.slide)?.id || '' : '', n = sc.kind === 'vote' ? votesIn(sc.r.id) : sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : 0;
+      const slide = sc.kind === 'preshow' ? Q.slideNow(slides, now, last.live.slide, last.live.slideSecs)?.id || '' : '';
+      // A singer: performing, voting (open), or closed (their vote is over and they're still on stage)
+      const r = sc.kind === 'vote' ? sc.r : sc.kind === 'now' ? sc.cur : null;
+      const phase = sc.kind === 'vote' ? 'voting' : r && voting && last.live.vote?.rid === r.id ? 'closed' : 'performing';
+      sc = { ...sc, phase };
+      const n = sc.kind === 'dressed' ? [...V.dressedCounts(dvotes, short, new Set(last.here.map((h) => h.uid))).values()].reduce((a, b) => a + b, 0) : r ? votesIn(r.id) : 0;
       const rv = last.live.reveal;
+      const intro = sc.kind === 'intro' ? introMain(last) : null;
       const key = rv?.on ? JSON.stringify(['reveal', rv.step, rv.shown, lock.places, lock.dressed, !!outfits.find((o) => o.uid === lock.dressed)])
-        : JSON.stringify([sc.kind, slide, sc.kind === 'intro' && [last.live.intro, last.reqs.length], sc.cur && [sc.cur.id, sc.cur.names], sc.next && [sc.next.id, sc.next.names], qr.length, sc.r && [sc.r.id, sc.r.names], sc.left, n, short.map((o) => o.uid)]);
+        : JSON.stringify([sc.kind, phase, slide, intro && [last.live.intro, intro[0]], r && [r.id, r.names], sc.next && [sc.next.id, sc.next.names], qr.length, short.map((o) => o.uid), sc.kind === 'dressed' && [n, sc.left]]);
       music();
-      showNowPlaying(sc, slide);
-      if (key === shown) return;
-      shown = key;
-      let html;
-      if (rv?.on) {
-        $('scrStage').innerHTML = revealSlide(rv);
-        startConfetti($('scrStage'));
-        return;
+      showNowPlaying(sc, intro ? intro[0] : slide);
+      const scene = $('scrScene');
+      if (key !== shown) {
+        shown = key;
+        if (rv?.on) {
+          scene.innerHTML = revealSlide(rv);
+          startConfetti(scene);
+          return;
+        }
+        lastRev = null;
+        let html;
+        if (sc.kind === 'dressed') {
+          html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">${T('dressed')}</h1>
+            <div class="scr-body"><div class="scr-outfits n${Math.min(short.length, 12)}">${short.slice(0, 12).map((o) => `<figure><img src="${esc(o.photo)}" alt=""><figcaption>${esc(o.name)}</figcaption></figure>`).join('')}</div>
+              <div class="scr-dress-side">${qrBox('vote', 'Pick your favourite', 'Scan, or open the event page')}<p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div></div></div>`;
+        } else {
+          // The Voice's frame: the logo in one top corner and the QR code in the other, around the slide
+          let mainHtml, mode, corner, join;
+          if (r) { mainHtml = singerSlide(r, phase, n); mode = 'slide-mode'; corner = true; join = true; }
+          else if (intro) { mainHtml = intro[1]; mode = `cycle-mode cyc-${intro[0]}`; corner = intro[0] !== 'welcome'; join = false; }
+          else if (sc.kind === 'preshow') { mainHtml = cycSlide(slide); mode = `cycle-mode cyc-${slide}`; corner = slide !== 'welcome'; join = slide !== 'scan'; }
+          else { mainHtml = `<div class="vs-center">${presents()}${bigLogo()}<p class="lede${sc.next ? ' next-up' : ''}">${sc.next ? `${esc(T('next'))} <b>${names(sc.next)}</b>` : esc(T('start'))}</p></div>`; mode = 'between'; corner = false; join = true; }
+          html = `<div class="vs ${mode}">${corner ? brand() : ''}<main class="vs-main">${mainHtml}</main>${join ? joinBox() : ''}</div>`;
+        }
+        scene.innerHTML = html;
+        fitSlide();
       }
-      lastRev = null;
-      if (sc.kind === 'now') {
-        const r = sc.cur;
-        html = `<div class="scr scr-now">${logo('scr-corner')}<h1 class="scr-head">${T('now')}</h1>
-          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${nameSize(r)}vh">${names(r)}</div>
-            <ul><li>${ICON.note}<span>${esc(r.song)}</span></li><li>${ICON.person}<span>${esc(r.artist)}</span></li></ul></div></div>
-          ${nextHtml(sc.next)}</div>`;
-      } else if (sc.kind === 'vote') {
-        const r = sc.r;
-        html = `<div class="scr scr-vote">${logo('scr-corner')}<h1 class="scr-head">${T('vote')}</h1>
-          <div class="scr-body">${pics(r, 'lg')}<div class="scr-info"><div class="scr-name" style="font-size:${nameSize(r)}vh">${names(r)}</div>
-            <ul><li>${ICON.note}<span>${esc(r.song)}</span></li></ul>
-            <p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div>${qrBox('vote', 'Vote 1 to 10', 'Scan, or open the event page')}</div>
-          ${nextHtml(sc.next)}</div>`;
-      } else if (sc.kind === 'dressed') {
-        html = `<div class="scr scr-dressed">${logo('scr-corner')}<h1 class="scr-head">${T('dressed')}</h1>
-          <div class="scr-body"><div class="scr-outfits n${Math.min(short.length, 12)}">${short.slice(0, 12).map((o) => `<figure><img src="${esc(o.photo)}" alt=""><figcaption>${esc(o.name)}</figcaption></figure>`).join('')}</div>
-            <div class="scr-dress-side">${qrBox('vote', 'Pick your favourite', 'Scan, or open the event page')}<p class="scr-count">${sc.left != null ? `<b>${V.clock(sc.left)}</b> left · ` : ''}${n} vote${n === 1 ? '' : 's'} in</p></div></div></div>`;
-      } else if (sc.kind === 'intro') html = introHtml(last);
-      else if (sc.kind === 'preshow') html = `<div class="scr scr-pre scr-${slide}">${slide !== 'welcome' ? logo('scr-corner') : ''}${slideHtml(slide)}</div>`;
-      else html = `<div class="scr scr-between"><div class="scr-center">${logo('scr-logo')}${sc.next ? '' : `<p class="scr-lede">${T('start')}</p>`}</div>${nextHtml(sc.next)}${qrBox(false)}</div>`;
-      $('scrStage').innerHTML = html;
+      // The clock, the votes and the check-ins change in place (the slide's animations don't replay)
+      scene.querySelectorAll('[data-left]').forEach((x) => { x.textContent = sc.left != null ? V.clock(sc.left) : ''; });
+      scene.querySelectorAll('[data-votes]').forEach((x) => { x.textContent = `${n} vote${n === 1 ? '' : 's'} in`; });
+      scene.querySelectorAll('[data-votes-total]').forEach((x) => { x.textContent = `${n} total`; });
+      scene.querySelectorAll('[data-here]').forEach((x) => { x.textContent = `${last.here.length} checked in`; });
     }
-    main.innerHTML = `<div id="scrStage" class="scr-stage ${esc(S.screenClasses(ev))}"></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
+    main.innerHTML = `<div id="scrStage" class="scr-stage ${esc(S.screenClasses(ev))}">${c.decorHtml(ev)}<div id="scrScene" class="scr-scene"></div></div><div class="scr-tools"><button class="btn sm" data-s="fs">⛶ Full screen</button><a class="btn sm" href="#host/${encodeURIComponent(eid)}">← Host view</a></div><p class="night-err bad"></p>`;
     Object.entries(S.screenVars(ev)).forEach(([k, v]) => $('scrStage').style.setProperty(k, v)); // its text sizes
+    const refit = () => fitSlide();
+    addEventListener('resize', refit);
+    document.fonts?.addEventListener?.('loadingdone', refit);
+    stops.push(() => { removeEventListener('resize', refit); document.fonts?.removeEventListener?.('loadingdone', refit); });
+    const onFs = () => document.body.classList.toggle('scr-full', !!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs); onFs();
+    stops.push(() => { document.removeEventListener('fullscreenchange', onFs); document.body.classList.remove('scr-full'); });
     main.onclick = (e) => {
       const b = e.target.closest('[data-s="fs"]');
       if (b) document.documentElement.requestFullscreen?.().catch(() => {});

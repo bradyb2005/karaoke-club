@@ -4,13 +4,13 @@
 
 // [key, what it's for, the wording when it's left blank]
 export const TEXTS = [
-  ['now', 'While someone sings', 'Now playing:'],
-  ['next', 'The bar along the bottom', 'Up next:'],
-  ['vote', 'While the audience votes', 'Vote now!'],
+  ['now', 'Heading over a singer ({n} is their number)', 'Performance #{n}:'],
+  ['next', 'Between songs: who\'s next', 'Next up:'],
+  ['vote', 'While the audience votes', 'Vote now on your phone'],
   ['dressed', 'Best dressed voting', 'Vote for best dressed!'],
   ['start', 'Between songs, before anyone has requested', 'Request a song to get the night started!'],
-  ['scan', 'Pre-show: scan to request', 'Sing with us!'],
-  ['prizes', 'Pre-show: the prizes', 'Prizes tonight'],
+  ['scan', 'Pre-show: scan to request', 'Scan to request & vote'],
+  ['prizes', 'Pre-show: the prizes', 'Prize pool:'],
   ['soon', 'Winner reveal: first slide', 'Results coming shortly'],
   ['thanks', 'Winner reveal: last slide', 'Thank you for coming!'],
 ];
@@ -26,9 +26,10 @@ export const SIZE_MIN = 50, SIZE_MAX = 200;
 // [key, label, [[value, label]…]]; the first value is today's look
 export const LAYOUTS = [
   ['photo', "Singer's photo", [['left', 'On the left'], ['right', 'On the right'], ['none', 'Hidden']]],
-  ['head', 'Headings', [['left', 'Left'], ['center', 'Centred']]],
-  ['logo', 'Corner logo', [['right', 'Top right'], ['left', 'Top left'], ['none', 'Hidden']]],
-  ['upnext', 'Up next bar', [['show', 'Shown'], ['hide', 'Hidden']]],
+  ['head', 'Headings', [['center', 'Centred'], ['left', 'Left']]],
+  ['logo', 'Corner logo (the QR code takes the other corner)', [['left', 'Top left'], ['right', 'Top right'], ['none', 'Hidden']]],
+  ['upnext', 'Next up between songs', [['show', 'Shown'], ['hide', 'Hidden']]],
+  ['decor', 'Decorations around the edges', [['none', 'None'], ['winter', 'Winter: snowflakes and music notes']]],
 ];
 export const TEXT_MAX = 80;
 

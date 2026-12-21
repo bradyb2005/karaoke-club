@@ -260,14 +260,23 @@ export const SLIDE_SECS = 10;
 export const slideAt = (list, now) => (list.length ? list[Math.floor(now / (SLIDE_SECS * 1000)) % list.length] : null);
 // Every pre-show slide a regular night can show, for the host's slide switch (the ones not ticked are greyed out)
 export const PRESHOW_ALL = [['welcome', 'Welcome'], ['prizes', 'Prize pool'], ['scan', 'Request a song']];
+// How long each pre-show slide stays up, in seconds (Setup → Pre-show slides; clubEventLive.slideSecs { welcome: 12, … })
+export const SLIDE_MIN = 3, SLIDE_MAX = 300;
+export function slideSecs(secs, id) {
+  const n = Math.round(Number(secs?.[id]));
+  return Number.isFinite(n) && n >= SLIDE_MIN ? Math.min(SLIDE_MAX, n) : SLIDE_SECS;
+}
 // The pre-show slide right now: { id, into (0-1 of its time), paused }. slide: clubEventLive.slide { id, at, paused },
-// where the host jumped to (and paused on); without it, the slides go round by the clock.
-export function slideNow(list, now, slide) {
+// where the host jumped to (and paused on); without it, the slides go round by the clock. secs: each slide's seconds.
+export function slideNow(list, now, slide, secs) {
   if (!list.length) return null;
-  const ms = SLIDE_SECS * 1000, i0 = slide?.id ? list.indexOf(slide.id) : -1;
+  const i0 = slide?.id ? list.indexOf(slide.id) : -1;
   if (i0 >= 0 && slide.paused) return { id: slide.id, into: 0, paused: true };
-  const t = i0 >= 0 ? Math.max(0, now - Number(slide.at || now)) : now, k = Math.floor(t / ms);
-  return { id: list[((i0 >= 0 ? i0 : 0) + k) % list.length], into: (t % ms) / ms, paused: false };
+  const start = i0 >= 0 ? i0 : 0, order = list.map((_, k) => list[(start + k) % list.length]);
+  const lens = order.map((id) => slideSecs(secs, id) * 1000), total = lens.reduce((a, b) => a + b, 0);
+  let t = (i0 >= 0 ? Math.max(0, now - Number(slide.at || now)) : now) % total, k = 0;
+  while (t >= lens[k]) { t -= lens[k]; k++; }
+  return { id: order[k], into: t / lens[k], paused: false };
 }
 // The singer's name on the big screen: long names start smaller (in vh)
 export const nameVh = (text) => Math.min(11, Math.max(5, 150 / Math.max(10, String(text || '').length)));
