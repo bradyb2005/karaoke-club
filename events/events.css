@@ -1041,3 +1041,9 @@ body.desk-mode .desk-confirm .desk-note { max-width: min(760px, 80vw); margin-to
 body.run-mode .people > li { position: relative; }
 body.run-mode .people > li > div { flex: 1; min-width: 0; }
 body.run-mode .people .checkout { order: 3; flex: none; align-self: center; }
+
+/* Desk search mode (accounts.js searchMode): the welcome, logo and prompt fade, the name box slides up (--lift) */
+body.desk-mode .desk-main > :not(.desk-find):not(.desk-new), body.desk-mode .desk-side { transition: opacity .35s ease, filter .35s ease; }
+body.desk-searching .desk-main > :not(.desk-find):not(.desk-new), body.desk-searching .desk-side { opacity: 0; filter: blur(4px); pointer-events: none; }
+body.desk-mode .desk-find { --lift: 0px; transform: translateY(var(--lift)); transition: transform .55s cubic-bezier(.3, 1.25, .4, 1); }
+@media (prefers-reduced-motion: reduce) { body.desk-mode .desk-find, body.desk-mode .desk-main > * { transition: none; } }

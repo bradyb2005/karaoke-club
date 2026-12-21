@@ -53,7 +53,8 @@ export function accounts(c) {
     drawDesk();
   }
   // Moving between the desk's screens (welcome, Is this you?, You're checked in, the QR code): a soft cross-fade
-  const smooth = (fn) => {
+  const smooth = (fn0) => {
+    const fn = () => { document.body.classList.remove('desk-searching'); fn0(); }; // a new screen: out of search mode
     if (!main.querySelector('.desk') || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { fn(); return; }
     document.startViewTransition(fn);
   };
@@ -62,7 +63,7 @@ export function accounts(c) {
     const d = desk;
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
-    document.body.classList.remove('desk-qr');
+    document.body.classList.remove('desk-qr', 'desk-searching'); clicked = false;
     // The club's logo top left, how many are checked in top right; in the middle "Welcome to", the event's logo (big), the name search and "I'm new here"
     main.innerHTML = `<div class="desk desk-split">
       <div class="desk-side"><img class="desk-kc" src="/assets/logos/general/kc-line-white-1000.png" alt="SUO Karaoke Club">
@@ -183,9 +184,45 @@ export function accounts(c) {
     };
     desk.timer = setTimeout(poll, 2000);
   }
-  main.addEventListener('input', (e) => { if (e.target.id === 'deskSearch') drawHits(); });
+  main.addEventListener('input', (e) => { if (e.target.id === 'deskSearch') { drawHits(); searchMode(); } });
+  // Search mode: once someone clicks the name box or starts typing, everything but the box, "I'm new here" and the
+  // background fades away and the box slides up near the top, so the names have room. Empty and left: back again.
+  let clicked = false;
+  function searchMode() {
+    const box = $('deskSearch'), find = box?.closest('.desk-find');
+    if (!find) return;
+    const on = !!box.value.trim() || (clicked && document.activeElement === box);
+    if (on === document.body.classList.contains('desk-searching')) { if (on) fitHits(); return; }
+    document.body.classList.toggle('desk-searching', on);
+    if (on) {
+      const top = main.querySelector('.desk-main').getBoundingClientRect().top + Math.max(16, innerHeight * 0.04);
+      find.style.setProperty('--lift', `${Math.min(0, top - (find.getBoundingClientRect().top - (parseFloat(find.dataset.lift) || 0)))}px`);
+      find.dataset.lift = find.style.getPropertyValue('--lift');
+      fitHits();
+    } else { find.style.setProperty('--lift', '0px'); find.dataset.lift = '0'; }
+  }
+  // The names fill the room between the box and "I'm new here"
+  function fitHits() {
+    const hits = $('deskHits'), find = hits?.closest('.desk-find'), btn = main.querySelector('.desk-new');
+    if (!hits || !btn) return;
+    const lift = parseFloat(find.dataset.lift) || 0, boxBottom = find.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(find).transform.split(',')[5]) || 0) + lift;
+    hits.style.maxHeight = `${Math.max(160, btn.getBoundingClientRect().top - boxBottom - 24)}px`;
+  }
+  main.addEventListener('pointerdown', (e) => { if (e.target.id === 'deskSearch') { clicked = true; setTimeout(searchMode); } });
+  main.addEventListener('focusout', (e) => { if (e.target.id === 'deskSearch') setTimeout(() => { if (!$('deskSearch')?.value.trim() && document.activeElement?.id !== 'deskSearch') { clicked = false; searchMode(); } }); });
+  // Typing anywhere on the desk types into the name box
+  document.addEventListener('keydown', (e) => {
+    const box = $('deskSearch');
+    if (!box || !desk || !location.hash.startsWith('#checkin/') || document.activeElement === box || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.length !== 1 || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || (e.key === ' ' && document.activeElement?.tagName === 'BUTTON')) return;
+    e.preventDefault();
+    box.focus();
+    box.value += e.key;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   // The name results: ↓ and ↑ move through them, Enter picks one
   main.addEventListener('keydown', (e) => {
+    if (desk && e.key === 'Escape' && e.target.id === 'deskSearch') { e.target.value = ''; drawHits(); clicked = false; e.target.blur(); searchMode(); return; }
     if (desk && e.key === 'Enter' && e.target.id === 'deskSearch') { // Enter: the first result
       e.preventDefault();
       main.querySelector('#deskHits .desk-hit')?.click();
