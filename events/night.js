@@ -28,6 +28,8 @@ import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FB from './feedback.js?v=2';
 import * as S from './screen-logic.js?v=2';
+import * as T from './test-data.js?v=1';
+import * as FL from './feedback-logic.js?v=2';
 
 let songsP = null;
 // KaraFun's main list plus the songs the KaraFun helper has found (community versions)
@@ -501,6 +503,8 @@ export function night(c) {
     const dressedRank = () => V.dressedRanking(shortlist(), V.dressedCounts(sc.dvotes, shortlist(), voters()));
     const dressVs = (st) => { const d = st.live.dressed || {}; return V.voteState(d.open ? { rid: 'dressed', ...d } : null, Date.now()); };
     const revealRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'reveal');
+    const savedRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'testSaved'); // test data: the real setup
+    let testSaved = false;
     const nameOfRid = (rid) => { const r = last.reqs.find((x) => x.id === rid); return r ? r.names.join(' & ') : '?'; };
     const votesOf = (rid) => V.voteCounts(sc.votes, rid, new Set(last.here.map((h) => h.uid))).reduce((a, b) => a + b, 0);
     const scoreOf = (rid) => V.scoreFor(rid, { ...sc, judges, voting: ev.voting, voters: new Set(last.here.map((h) => h.uid)) });
@@ -661,6 +665,7 @@ export function night(c) {
 
     live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); sendScreen().catch((e) => console.warn(e)); });
     tick = setInterval(() => last && draw(), 30000);
+    stops.push(live.lf.onSnapshot(savedRef(), (d) => { testSaved = d.exists(); if (last) draw(); }, (e) => console.warn(e)));
     stops.push(live.lf.onSnapshot(live.lf.collection(live.ldb, 'clubEvents', eid, 'feedback'), (q) => { sc.feedback = q.docs.map((d) => d.data()); if (last) draw(); }, (e) => console.warn(e)));
     if (voting || dressing) {
       const { lf, ldb } = live, warn = (e) => console.warn(e);
@@ -873,7 +878,15 @@ export function night(c) {
           <div class="slide-secs">${Q.PRESHOW_ALL.filter(([id]) => slides.includes(id)).map(([id, label]) => `<label class="break-len"><b>${esc(label)}</b> <input id="ss-${id}" type="number" inputmode="numeric" min="${Q.SLIDE_MIN}" max="${Q.SLIDE_MAX}" step="1" value="${Q.slideSecs(last.live.slideSecs, id)}"> sec</label>`).join('')}
           <button class="btn sm" data-h="slsecs">Save</button></div></section>` : ''}
         ${kfHtml(order, cur)}
-        ${ev.testing ? '<section class="panel"><h2>Test mode</h2><p class="hint">Clears every song, check-in, vote, score, photo and feedback answer from this test, and closes requests.</p><button class="btn danger" data-h="clear">Clear test data</button></section>' : ''}`;
+        <section class="panel"><h2>Reset</h2><p class="hint">Use this after a rehearsal. It deletes every audience vote and judge score, and clears the stage's voting and the results finale. Songs stay.</p>
+          <label class="check"><input type="checkbox" id="resetHere"> Also remove everyone who checked in</label>
+          <div class="row"><button class="btn danger" data-h="reset">Reset votes and scores</button></div>
+          <p class="hint" style="margin-top:16px">To practise the night: <b>Load test data</b> adds pretend guests (marked 🧪), songs, audience votes${judges.length ? ', judges\' scores' : ''} and feedback for where the night is. Your real check-ins, songs and votes stay, but guests on the event page see the test data too while it's loaded. Pick where the night is:</p>
+          <ul class="test-states">${T.TEST_STATES.map(([, label, what]) => `<li><b>${esc(label)}</b><small>${esc(what)}</small></li>`).join('')}</ul>
+          <p class="hint">What's on the big screen and the feedback form's open/closed are saved first, and <b>Put my setup back</b> restores them and removes every bit of test data.${voting && !judges.length ? ' (This event has no judges, so there are no judges\' scores.)' : ''}</p>
+          <div class="row">${T.TEST_STATES.map(([id, label]) => `<button class="btn launch" data-h="tload" data-s="${id}">🧪 ${esc(label)}</button>`).join('')}
+            ${testSaved ? '<button class="btn primary" data-h="trestore">Put my setup back</button>' : ''}</div>
+          ${ev.testing ? '<p class="hint" style="margin-top:16px">Test mode: <b>Clear everything</b> deletes every song, check-in, vote, score, photo and feedback answer, real or test, and closes requests.</p><button class="btn danger" data-h="clear">Clear everything</button>' : ''}</section>`;
     }
     // Inputs keep what's being typed across redraws (live updates redraw the tab)
     function keepInputs(root, fn) {
@@ -1033,6 +1046,75 @@ export function night(c) {
 
     // Results finale: lock in the results as they are now (organizers only can read them), then the big screen steps
     // through the event's ticked finale slides
+    // ---- Test data (test-data.js): load one of four points in the night, or put the real setup back ----
+    async function writeAll(ops) { // [(batch) => void]
+      for (let i = 0; i < ops.length; i += 400) { const b = live.lf.writeBatch(live.ldb); ops.slice(i, i + 400).forEach((op) => op(b)); await b.commit(); }
+    }
+    async function clearTest(st) {
+      const lf = live.lf, D = (...p) => lf.doc(live.ldb, 'clubEvents', eid, ...p);
+      const fb = await lf.getDocs(lf.collection(live.ldb, 'clubEvents', eid, 'feedback')).catch(() => ({ docs: [] }));
+      await writeAll([
+        ...st.here.filter((h) => T.isTestId(h.uid)).map((h) => (b) => b.delete(D('checkins', h.uid))),
+        ...st.reqs.filter((r) => r.test || r.performers.some(T.isTestId)).map((r) => (b) => b.delete(ref(r.id))),
+        ...sc.votes.filter((v) => T.isTestId(v.uid)).map((v) => (b) => b.delete(D('votes', `${v.rid}_${v.uid}`))),
+        ...sc.scores.filter((x) => x.uid === 'test').map((x) => (b) => b.delete(D('scores', `${x.rid}_${x.jid}`))),
+        ...sc.outfits.filter((o) => T.isTestId(o.uid)).map((o) => (b) => b.delete(D('outfits', o.uid))),
+        ...sc.dvotes.filter((v) => T.isTestId(v.uid)).map((v) => (b) => b.delete(D('dressedVotes', v.uid))),
+        ...fb.docs.filter((d) => d.data().test).map((d) => (b) => b.delete(d.ref)),
+      ]);
+    }
+    async function loadTest(st, state) {
+      const lf = live.lf, D = (...p) => lf.doc(live.ldb, 'clubEvents', eid, ...p), TS = (ms) => lf.Timestamp.fromMillis(ms);
+      const label = T.TEST_STATES.find(([id]) => id === state)[1];
+      if (!await ask(`Load the “${label}” test data? Pretend guests, songs and votes are added beside your real ones${ev.published ? ', and guests on the event page see them' : ''}. Put my setup back removes them.`, { ok: 'Load test data' })) return;
+      const saved = await lf.getDoc(savedRef());
+      if (!saved.exists()) { // the real setup, saved once (loading another state keeps the first save)
+        const [lv, rv] = await Promise.all([lf.getDoc(liveRef()), lf.getDoc(revealRef())]);
+        await lf.setDoc(savedRef(), { live: lv.data() || {}, reveal: rv.data() || null, feedbackOpen: !!ev.feedbackOpen, at: lf.serverTimestamp() });
+      }
+      await clearTest(st);
+      const d = T.buildTestData({ state, now: Date.now(), ev, judges, taken: new Set(st.reqs.filter((r) => !r.test).map((r) => r.id)), testAnswers: (rand) => FL.testAnswers(ev, rand) });
+      const t = (r) => ({ ...r, at: TS(r.at), ...(r.startedAt ? { startedAt: TS(r.startedAt) } : {}), ...(r.sungAt ? { sungAt: TS(r.sungAt) } : {}) });
+      await writeAll([
+        ...d.checkins.map((h) => (b) => b.set(D('checkins', h.uid), { first: h.first, last: h.last, at: TS(h.at), by: 'test', test: true })),
+        ...d.requests.map(({ id, ...r }) => (b) => b.set(ref(id), { ...t(r), by: c.user().uid })),
+        ...d.votes.map((v) => (b) => b.set(D('votes', `${v.rid}_${v.uid}`), t(v))),
+        ...d.scores.map((x) => (b) => b.set(D('scores', `${x.rid}_${x.jid}`), t(x))),
+        ...d.feedback.map((f) => (b) => b.set(lf.doc(lf.collection(live.ldb, 'clubEvents', eid, 'feedback')), { ...f, at: lf.serverTimestamp() })),
+      ]);
+      const lv = { ...d.live, ...(d.live.vote ? { vote: { ...d.live.vote, at: TS(d.live.vote.at) } } : {}) };
+      await lf.setDoc(liveRef(), { reveal: { on: false }, vote: { open: false }, screen: Q.screenState(false), ...lv }, { merge: true });
+      if (d.reveal) await lf.setDoc(revealRef(), { ...d.reveal, at: lf.serverTimestamp() }); else await lf.deleteDoc(revealRef()).catch(() => {});
+      if (!!ev.feedbackOpen !== d.feedbackOpen) { await fs.updateDoc(fs.doc(db, 'clubEvents', eid), { feedbackOpen: d.feedbackOpen }); ev.feedbackOpen = d.feedbackOpen; }
+      testSaved = true;
+      toast(`Loaded the “${label}” test data.`);
+    }
+    async function restoreTest(st) {
+      const lf = live.lf, saved = await lf.getDoc(savedRef());
+      if (!await ask('Put your setup back? Every bit of test data is removed, and the big screen, voting, finale and feedback form go back to how they were.', { ok: 'Put it back' })) return;
+      await clearTest(st);
+      if (saved.exists()) {
+        const s = saved.data();
+        await lf.setDoc(liveRef(), s.live || {}); // as it was, whole
+        if (s.reveal) await lf.setDoc(revealRef(), s.reveal); else await lf.deleteDoc(revealRef()).catch(() => {});
+        if (!!ev.feedbackOpen !== !!s.feedbackOpen) { await fs.updateDoc(fs.doc(db, 'clubEvents', eid), { feedbackOpen: !!s.feedbackOpen }); ev.feedbackOpen = !!s.feedbackOpen; }
+        await lf.deleteDoc(savedRef());
+      }
+      testSaved = false;
+      toast('Your setup is back.');
+    }
+    async function resetVotes(st, alsoHere) {
+      if (!await ask(`Delete every audience vote and judge score${alsoHere ? ', and remove everyone who checked in' : ''}? This can't be undone.`, { ok: 'Reset' })) return;
+      const lf = live.lf, D = (...p) => lf.doc(live.ldb, 'clubEvents', eid, ...p);
+      await writeAll([
+        ...sc.votes.map((v) => (b) => b.delete(D('votes', `${v.rid}_${v.uid}`))),
+        ...sc.scores.map((x) => (b) => b.delete(D('scores', `${x.rid}_${x.jid}`))),
+        ...(alsoHere ? st.here.flatMap((h) => [(b) => b.delete(D('checkins', h.uid)), ...(T.isTestId(h.uid) || h.uid.startsWith('inv-') ? [] : [(b) => b.delete(lf.doc(live.ldb, 'members', h.uid, 'attended', eid))])]) : []),
+      ]);
+      await lf.setDoc(liveRef(), { voted: [], vote: { open: false, rid: lf.deleteField() }, reveal: { on: false } }, { merge: true });
+      await lf.deleteDoc(revealRef()).catch(() => {});
+      toast(alsoHere ? 'Votes, scores and check-ins are cleared.' : 'Votes and scores are cleared.');
+    }
     async function startFinale(st) {
       const lf = live.lf, ranked = V.ranking(st.live.voted || [], st.reqs, scoreOf), places = V.revealPlaces(ranked);
       if (!places.length) { toast('No one has votes or scores yet.', 'bad'); return; }
@@ -1181,6 +1263,9 @@ export function night(c) {
           if ((st.live.voted || []).includes(id) && st.live.vote?.rid !== id) batch.set(liveRef(), { voted: lf.arrayRemove(id) }, { merge: true }); // not sung after all
           await batch.commit();
         }
+        else if (b.dataset.h === 'tload') { b.disabled = true; try { await loadTest(st, b.dataset.s); } finally { b.disabled = false; } }
+        else if (b.dataset.h === 'trestore') { b.disabled = true; try { await restoreTest(st); } finally { b.disabled = false; } }
+        else if (b.dataset.h === 'reset') await resetVotes(st, !!$('resetHere')?.checked);
         else if (b.dataset.h === 'clear') {
           if (!await ask('Clear everything from this test? All songs, check-ins (and the event in those people\'s profiles), votes, judges\' scores and best dressed photos and feedback are deleted, and requests close.', { ok: 'Clear it all' })) return;
           b.disabled = true;

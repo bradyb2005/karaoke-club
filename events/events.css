@@ -1051,3 +1051,7 @@ body.desk-mode .desk-find { --lift: 0px; transform: translateY(var(--lift)); tra
 .aud-filter { display: flex; gap: 8px; margin-bottom: 12px; }
 .aud-filter input { flex: 1; min-width: 0; }
 .aud-filter select { flex: none; width: auto; max-width: 48%; }
+/* Host → Setup → Reset: the test data states (The Voice's list) */
+.test-states { margin: 8px 0 12px; padding-left: 20px; }
+.test-states li { margin: 6px 0; }
+.test-states small { display: block; opacity: .75; }
