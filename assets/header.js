@@ -80,17 +80,26 @@ async function startAuth() {
       const last = m?.exists() ? m.data().lastActive?.toMillis?.() || 0 : null;
       if (last !== null && Date.now() - last > 30 * 60 * 1000) fs.updateDoc(fs.doc(db, 'members', u.uid), { lastActive: fs.serverTimestamp() }).catch(() => {});
       ({ owner: ownerNow, admin: isAdmin } = r);
+      // Someone an organizer added who signed in but never finished their profile: take them to finish it
+      if (m && !m.exists() && !ownerNow && !isAdmin && profileHere()) {
+        const inv = await fs.getDoc(fs.doc(db, 'invitedMembers', (u.email || '').toLowerCase())).catch(() => null);
+        if (inv?.exists()) { location.href = '/profile/'; return; }
+      }
     }
     drawMe();
   });
 }
 
+// Whether this page may send someone to /profile/ to make their profile: not the profile page itself, and not a new
+// guest's sign-up from the check-in desk (?join=CODE), which makes the profile on its own page
+const profileHere = () => location.pathname !== '/profile/' && !new URLSearchParams(location.search).has('join');
+
 async function signIn() {
   try {
     await startAuth();
     const { user: u } = await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
-    // On the home page, someone with no club profile yet goes to make one (organizers stay)
-    if (location.pathname !== '/') return;
+    // Someone with no club profile yet goes to make one (organizers stay)
+    if (!profileHere()) return;
     const m = await fs.getDoc(fs.doc(db, 'members', u.uid)).catch(() => null);
     if (!m || m.exists()) return;
     const r = await clubRoles(u);
