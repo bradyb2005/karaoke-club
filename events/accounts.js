@@ -626,7 +626,11 @@ export function accounts(c) {
     main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading…</span></p>';
     const back = '<p><a class="btn sm" href="#members">← All members</a></p>';
     if (id.startsWith('invite/')) {
-      const email = id.slice(7), i = await inviteFor(email);
+      const email = id.slice(7);
+      // They've since signed in and made their profile: the invite is done, so go to their real profile
+      const made = (await fs.getDocs(fs.query(fs.collection(db, 'members'), fs.where('email', '==', email))).catch(() => null))?.docs[0];
+      if (made) { fs.deleteDoc(fs.doc(db, 'invitedMembers', email)).catch(() => {}); location.replace(`#member/${encodeURIComponent(made.id)}`); return; }
+      const i = await inviteFor(email);
       if (!i) { main.innerHTML = `<div class="narrow">${back}<h1>Not found</h1><p class="muted">${esc(email)} isn't waiting to sign in any more. If they've made their profile, find them in All members.</p></div>`; return; }
       document.title = `${i.first} ${i.last} | SUO Karaoke Club`;
       main.innerHTML = `<div class="narrow profile">${back}
