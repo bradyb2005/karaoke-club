@@ -992,3 +992,7 @@ body.desk-mode .desk-main .desk-logo { height: clamp(120px, 34cqh, 420px); max-w
 body.desk-mode .desk-main > h1 { margin: 0 0 2cqh; }
 body.desk-mode .desk-main .desk-confirm { flex: 1 1 auto; }
 @media (max-width: 760px) { body.desk-mode .desk.desk-split { flex-direction: column-reverse; } .desk-split .desk-here { flex: 0 0 26cqh; } }
+/* (the desk's general ".desk > * { flex: none }" and ".desk-here { width: 100% }" made the list as wide as the screen) */
+body.desk-mode .desk.desk-split > .desk-here { flex: 0 0 clamp(220px, 24vw, 360px); width: auto; }
+body.desk-mode .desk.desk-split > .desk-main { flex: 1 1 0; width: auto; min-width: 0; }
+body.desk-mode .desk.desk-split { overflow: hidden; }
