@@ -1022,3 +1022,7 @@ body.desk-mode .desk-find .desk-hit .avatar { flex: none; width: clamp(44px, 7.5
 :root:has(body.desk-mode)::view-transition-new(root) { animation: desk-in .32s ease both; }
 @keyframes desk-out { to { opacity: 0; } }
 @keyframes desk-in { from { opacity: 0; transform: translateY(1.2vh); } }
+/* Desk: "Welcome to" and "Type your name…" half the size, the event's logo bigger */
+body.desk-mode .desk-main .desk-welcome { font-size: clamp(14px, 3cqh, 32px); }
+body.desk-mode .desk-main > .desk-lede { font-size: clamp(12px, 2cqh, 20px); margin-bottom: 2cqh; }
+body.desk-mode .desk-main .desk-logo { height: clamp(160px, 46cqh, 600px); max-width: 70vw; }
