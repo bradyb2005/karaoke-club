@@ -474,6 +474,7 @@ export function night(c) {
       drawAdd();
     }
     main.oninput = (e) => {
+      if (e.target.id === 'histSearch' || e.target.id === 'histSort') { hist[e.target.id === 'histSearch' ? 'q' : 'sort'] = e.target.value; draw(); return; }
       if (e.target.id === 'attSearch' || e.target.id === 'attSort') { att[e.target.id === 'attSearch' ? 'q' : 'sort'] = e.target.value; draw(); return; }
       if (e.target.id === 'voteSeconds') { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n >= 0 && n <= 600) voteSeconds = n; return; }
       const fm = e.target.closest('#hostAddForm');
@@ -623,9 +624,8 @@ export function night(c) {
           <button class="btn sm" data-h="kfon">Connect to KaraFun on this computer</button>`;
       } else if (!kf.ok) {
         body = `<p class="${kf.ok === false ? 'bad' : 'muted'}">${kf.ok === false ? 'The KaraFun helper isn\'t running on this computer.' : 'Looking for the KaraFun helper…'}</p>
-          <p class="hint">Open Terminal on this Mac, paste this and press Return. The first time, switch on Terminal in System Settings › Privacy & Security › Accessibility. If the browser asks to reach devices on your local network, allow it.</p>
-          <pre class="cmd"><code>${esc(helperCmd())}</code></pre>
-          <div class="row"><button class="btn sm" data-h="kfcopy">Copy command</button><button class="linkish" data-h="kfoff">Not this computer</button></div>`;
+          <p class="hint">Start it with the helper command above.</p>
+          <div class="row"><button class="linkish" data-h="kfoff">Not this computer</button></div>`;
       } else {
         const st = kf.st;
         body = `<p class="muted">✓ Connected${st.fake ? ' (fake KaraFun, for testing)' : ''}. ${st.running ? '' : '<b class="bad">KaraFun isn\'t open.</b> '}${st.busy ? `Working on “${esc(st.busy.song)}”${st.todo.length ? ` (${st.todo.length} more)` : ''}…` : ''}</p>
@@ -843,11 +843,28 @@ export function night(c) {
             <div class="row"><button class="btn sm" data-h="up" data-id="${esc(r.id)}">Start</button>
               ${kfOne(r)}${r.pinAfter != null ? `<button class="linkish" data-h="unpin" data-id="${esc(r.id)}" title="Let the rules place it again">Unpin</button>` : ''}
               <button class="linkish danger" data-h="remove" data-id="${esc(r.id)}">Remove</button></div></li>`).join('') || '<li class="muted">No songs waiting.</li>'}</ol></section>
-        ${sung.length ? `<details class="panel"><summary><b>Sung tonight (${sung.length})</b></summary><ol class="q-list">${sung.map((r) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(r.names.join(' & '))}${r.sungAt ? ` · ${Q.fmtClock(msOf(r.sungAt))}` : ''}</small></li>`).join('')}</ol></details>` : ''}
-        ${kfHtml(order, cur)}`;
+        ${historyHtml(sung)}`;
     }
     // ---- Setup: links, the helper, community songs, test data
-    function setupHtml() {
+    // Queue history: the songs sung tonight, searchable and sortable like Attendees, in a dropdown that stays open
+    const hist = { q: '', sort: 'sung-desc', open: false };
+    function historyHtml(sung) {
+      if (!sung.length) return '';
+      const avg = (rid) => { const v = sc.votes.filter((y) => y.rid === rid && Number.isInteger(y.score) && y.score >= 1 && y.score <= 10); return v.length ? v.reduce((a, y) => a + y.score, 0) / v.length : null; };
+      const all = sung.map((r) => ({ r, at: r.sungAt ? msOf(r.sungAt) : 0, avg: voting ? avg(r.id) : null, who: r.names.join(' & ') }));
+      const q = hist.q.trim().toLowerCase(), [key, dir] = hist.sort.split('-'), sign = dir === 'asc' ? 1 : -1;
+      const rows = all.filter((x) => !q || `${x.r.song} ${x.r.artist} ${x.who}`.toLowerCase().includes(q)).sort((a, b) =>
+        key === 'song' ? sign * a.r.song.localeCompare(b.r.song)
+          : key === 'singer' ? sign * a.who.localeCompare(b.who)
+            : key === 'avg' ? ((a.avg == null) - (b.avg == null)) || sign * ((a.avg || 0) - (b.avg || 0)) || b.at - a.at // no votes: last
+              : sign * (a.at - b.at));
+      const opt = (v, t) => `<option value="${v}"${hist.sort === v ? ' selected' : ''}>${t}</option>`;
+      return `<details class="panel q-history"${hist.open ? ' open' : ''}><summary><b>Queue history (${sung.length})</b></summary>
+        <div class="filter aud-filter"><input id="histSearch" placeholder="Search by song, artist or singer" aria-label="Search the queue history" value="${esc(hist.q)}">
+          <select id="histSort" aria-label="Sort the queue history">${opt('sung-desc', 'Sung (latest first)')}${opt('sung-asc', 'Sung (first first)')}${voting ? `${opt('avg-desc', 'Average (highest first)')}${opt('avg-asc', 'Average (lowest first)')}` : ''}${opt('song-asc', 'Song (A–Z)')}${opt('song-desc', 'Song (Z–A)')}${opt('singer-asc', 'Singer (A–Z)')}${opt('singer-desc', 'Singer (Z–A)')}</select></div>
+        <ol class="q-list">${rows.map(({ r, at, avg: a, who }) => `<li><b>${esc(r.song)}</b> <span>${esc(r.artist)}</span><small>${esc(who)}${at ? ` · ${Q.fmtClock(at)}` : ''}${a != null ? ` · average vote ${a.toFixed(1)}` : ''}</small></li>`).join('') || '<li class="muted">No song matches that.</li>'}</ol></details>`;
+    }
+    function setupHtml(order, cur) {
       const E = encodeURIComponent(eid);
       return `<section class="panel"><h2>Links</h2><div class="row"><a class="btn" href="./?e=${E}" target="_blank" rel="noopener">Guest page ↗</a><a class="btn" href="#checkin/${E}">Check-in desk</a><a class="btn" href="#screen/${E}" target="_blank" rel="noopener">Big screen ↗</a><a class="btn" href="#edit/${E}">Edit event</a></div></section>
         <section class="panel"><h2>Helper on the KaraFun Mac</h2><p class="hint">One helper does KaraFun (queue, song lengths, community songs, the projector switch) and the Music app (the big screen's Now playing card, Fade out / Fade in / Skip song). On the Mac with KaraFun and the big screen, open Terminal, paste this and press Return. The first time, switch on Terminal in System Settings › Privacy &amp; Security › Accessibility and Automation (Music). If the browser asks to reach devices on your local network, allow it.</p>
@@ -855,7 +872,7 @@ export function night(c) {
         ${slides.length ? `<section class="panel"><h2>Pre-show slides</h2><p class="hint">How long each slide stays up before the big screen moves on to the next one.</p>
           <div class="slide-secs">${Q.PRESHOW_ALL.filter(([id]) => slides.includes(id)).map(([id, label]) => `<label class="break-len"><b>${esc(label)}</b> <input id="ss-${id}" type="number" inputmode="numeric" min="${Q.SLIDE_MIN}" max="${Q.SLIDE_MAX}" step="1" value="${Q.slideSecs(last.live.slideSecs, id)}"> sec</label>`).join('')}
           <button class="btn sm" data-h="slsecs">Save</button></div></section>` : ''}
-        <section class="panel"><h2>KaraFun community songs</h2><p class="hint">Songs the helper found among KaraFun's community versions, for every event so far.</p><button class="btn" data-h="kftxt">Download the list (.txt)</button></section>
+        ${kfHtml(order, cur)}
         ${ev.testing ? '<section class="panel"><h2>Test mode</h2><p class="hint">Clears every song, check-in, vote, score, photo and feedback answer from this test, and closes requests.</p><button class="btn danger" data-h="clear">Clear test data</button></section>' : ''}`;
     }
     // Inputs keep what's being typed across redraws (live updates redraw the tab)
@@ -918,7 +935,7 @@ export function night(c) {
       const view = $('hostView');
       keepInputs(view, () => {
         view.innerHTML = `<p class="night-err bad"></p>${tab === 'live' ? liveHtml(st, order, cur) : tab === 'queue' ? queueHtml(st, order, cur, times, tier, sung, voteTag, why)
-          : tab === 'setup' ? setupHtml() : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
+          : tab === 'setup' ? setupHtml(order, cur) : tab === 'scores' && voting ? scoresHtml(st) : tab === 'dressed' && dressing ? dressedHtml(st) : tab === 'feedback' ? FB.hostTabHtml({ ev, list: sc.feedback, esc, eid }) : peopleHtml(st)}`;
       });
       placeSegs();
     }
@@ -1027,6 +1044,8 @@ export function night(c) {
     }
     const err = (e) => { const el = main.querySelector('.night-err'); if (el) el.textContent = `Couldn't save: ${e.code || e.message}`; };
     main.onclick = async (e) => {
+      const hs = e.target.closest('.q-history > summary');
+      if (hs) { hist.open = !hs.parentElement.open; return; } // (it opens or closes after this)
       const li = e.target.closest('#hostSuggest li');
       if (li) {
         const x = li.parentElement._items[li.dataset.k], fm = $('hostAddForm');
