@@ -49,6 +49,7 @@ export function accounts(c) {
     const d = desk;
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
+    document.body.classList.remove('desk-qr');
     const hereList = [...d.here.entries()].sort((x, y) => (y[1].at?.toMillis?.() || 0) - (x[1].at?.toMillis?.() || 0))
       .map(([uid, h]) => `<li data-uid="${esc(uid)}"><span>${esc(`${h.first} ${h.last}`)}</span> <span class="muted">${h.at?.toDate ? esc(h.at.toDate().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span>
         <button class="linkish" data-d="undo">Undo</button></li>`).join('') || '<li class="muted">No one yet.</li>';
@@ -110,11 +111,12 @@ export function accounts(c) {
       })]);
     } catch (e) { drawDesk({ text: `Couldn't make a code: ${e.code || e.message}`, bad: true }); return; }
     const url = L.joinUrl(token, location.origin);
+    document.body.classList.add('desk-qr'); // just the code: no logo or Who's here in the corners (Esc goes back)
     box.innerHTML = `<div class="desk-confirm"><h1>${esc(title)}</h1>
       <div class="qr">${qrSvg(url) || `<p class="bad">The QR code didn't load. Type this on your phone: ${esc(url)}</p>`}</div>
       <ol class="desk-steps"><li>Open your phone's camera and point it at the code.</li><li>Sign in with Google and fill in a few details.</li><li>You're checked in, and this screen will say so.</li></ol>
       <p class="muted">The code works once and expires in ${L.TOKEN_MINUTES} minutes.</p>
-      <button class="btn big" data-d="back">Cancel</button></div>`;
+      <button class="btn big" data-d="back">Back</button></div>`;
     const until = Date.now() + L.TOKEN_MINUTES * 60000;
     const poll = async () => {
       if (!main.querySelector('.qr')) return; // they left
@@ -135,6 +137,10 @@ export function accounts(c) {
     desk.timer = setTimeout(poll, 2000);
   }
   main.addEventListener('input', (e) => { if (e.target.id === 'deskSearch') drawHits(); });
+  // Esc on the QR code screen: back to the desk
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && desk && document.body.classList.contains('desk-qr') && location.hash.startsWith('#checkin/')) { clearTimeout(desk.timer); drawDesk(); }
+  });
   main.addEventListener('click', async (e) => {
     if (!desk || !main.querySelector('.desk')) return;
     const b = e.target.closest('[data-d], .desk-hit');
