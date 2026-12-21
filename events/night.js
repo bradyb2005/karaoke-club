@@ -909,7 +909,7 @@ export function night(c) {
           <div id="runTabs"></div><div id="hostView"></div><section class="panel" id="hostAdd"></section>`;
       }
       const E = encodeURIComponent(eid), tb = (t, label) => `<button role="tab" aria-selected="${tab === t}" class="${tab === t ? 'on' : ''}" data-h="tab" data-t="${t}">${label}</button>`;
-      $('runTabs').innerHTML = `<div class="tabs run-tabs" role="tablist">${tb('live', 'Live')}${tb('queue', `Queue <span class="count">${order.length || ''}</span>`)}${tb('people', `Audience <span class="count">${st.here.length || ''}</span>`)}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || ''}</span>`)}${tb('setup', 'Setup')}
+      $('runTabs').innerHTML = `<div class="tabs run-tabs" role="tablist">${tb('live', 'Live')}${tb('queue', `Queue <span class="count">${order.length || ''}</span>`)}${tb('people', `Attendees <span class="count">${st.here.length || ''}</span>`)}${voting ? tb('scores', 'Scores') : ''}${dressing ? tb('dressed', `Best dressed <span class="count">${sc.outfits.length || ''}</span>`) : ''}${tb('feedback', `Feedback <span class="count">${sc.feedback.length || ''}</span>`)}${tb('setup', 'Setup')}
           <span class="tablinks"><a class="tablink" href="#edit/${E}">Edit event</a><a class="tablink gold" href="#screen/${E}" target="_blank" rel="noopener" title="Open it on the KaraFun Mac, on the projector">Open big screen ↗</a></span></div>`;
       $('hostAdd').hidden = tab !== 'queue';
       if (!$('hostAdd').dataset.drawn) drawAdd();
@@ -963,28 +963,41 @@ export function night(c) {
       return c.toDataURL('image/jpeg', 0.8);
     }
     // Performers: everyone in tonight's queue, with their details and songs
-    // Audience: everyone checked in (and anyone who sang without being checked in), with their songs
+    // Attendees: everyone checked in, with their details (their songs are in Queue and Scores). Someone an organizer added
+    // who hasn't signed in yet is checked in as inv-…: their details come from invitedMembers, through inviteCheckins.
+    let invById = null, invLoading = false; const invTried = new Set();
+    function loadInvites(st) {
+      if (invLoading) return;
+      invLoading = true;
+      Promise.all([fs.getDocs(fs.collection(db, 'inviteCheckins')), fs.getDocs(fs.collection(db, 'invitedMembers'))]).then(([ic, im]) => {
+        const byEmail = new Map(im.docs.map((d) => [d.id, d.data()]));
+        invById = new Map(ic.docs.map((d) => [d.data().events?.[eid]?.id, { email: d.id, ...(byEmail.get(d.id) || {}) }]).filter(([k]) => k));
+      }).catch(() => { invById = new Map(); }).finally(() => { invLoading = false; draw(); });
+    }
     function peopleHtml(st) {
-      const uids = [...new Set([...st.here.map((h) => h.uid), ...st.reqs.flatMap((r) => r.performers)])];
-      const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-') && !L.isDeletedId(x));
+      const uids = st.here.map((h) => h.uid);
+      const need = uids.filter((x) => !members.has(x) && !x.startsWith('test-') && !x.startsWith('inv-') && !L.isDeletedId(x));
+      const invs = uids.filter((x) => x.startsWith('inv-'));
+      // (load again when someone new was checked in at the desk; once per new id, so a missing one doesn't loop)
+      const fresh = invs.filter((x) => !invTried.has(x));
+      if (fresh.length && !invLoading) { fresh.forEach((x) => invTried.add(x)); loadInvites(st); }
+      if (invs.length && !invById) return '<p class="loading"><i></i><i></i><i></i><span>Loading the attendees…</span></p>';
       if (need.length) {
         need.forEach((x) => members.set(x, null));
         Promise.all(need.map((x) => fs.getDoc(fs.doc(db, 'members', x)).then((d) => members.set(x, d.data() || {})).catch(() => members.set(x, {})))).then(draw);
-        return '<p class="loading"><i></i><i></i><i></i><span>Loading the audience…</span></p>';
+        return '<p class="loading"><i></i><i></i><i></i><span>Loading the attendees…</span></p>';
       }
-      if (uids.some((x) => members.get(x) === null)) return '<p class="loading"><i></i><i></i><i></i><span>Loading the audience…</span></p>';
-      const order = Q.queueOrder(st.reqs);
-      const rows = uids.map((x) => {
-        const h = st.here.find((y) => y.uid === x), m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h?.first, last: h?.last, ...(members.get(x) || {}) };
-        return { x, h, m, songs: st.reqs.filter((r) => r.performers.includes(x)) };
+      if (uids.some((x) => members.get(x) === null)) return '<p class="loading"><i></i><i></i><i></i><span>Loading the attendees…</span></p>';
+      const rows = st.here.map((h) => {
+        const x = h.uid, inv = x.startsWith('inv-') ? invById?.get(x) : null;
+        const m = L.isDeletedId(x) ? { first: L.DELETED_NAME } : { first: h.first, last: h.last, ...(inv || members.get(x) || {}) };
+        return { x, h, m, inv: x.startsWith('inv-') };
       }).sort((a, b) => `${a.m.first} ${a.m.last}`.localeCompare(`${b.m.first} ${b.m.last}`));
-      const singers = rows.filter((r) => r.songs.length).length;
-      return `<section class="panel"><h2>Audience (${st.here.length} checked in)</h2><p class="hint">${singers} of them ${singers === 1 ? 'has' : 'have'} requested a song.${rows.some((r) => !r.h) ? ' Anyone marked “not checked in” was added to a song by a host.' : ''}</p>
-        <ul class="people">${rows.map(({ x, h, m, songs }) => {
+      return `<section class="panel"><h2>Attendees (${st.here.length} checked in)</h2>
+        <ul class="people">${rows.map(({ x, h, m, inv }) => {
           const photo = m.photo ? `<img class="avatar md" src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar md">${esc(((m.first || '?')[0] + ((m.last || '')[0] || '')).toUpperCase())}</span>`;
-          return `<li>${photo}${h ? `<button class="btn sm ghost checkout" data-h="checkout" data-id="${esc(x)}">Check out</button>` : ''}<div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">${h ? `· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}` : '· not checked in'}${x.startsWith('test-') ? ' · test' : ''}</span>
-            <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div>
-            ${songs.length ? `<ul>${songs.map((r) => { const i = order.findIndex((o) => o.id === r.id); return `<li>🎤 ${esc(r.song)} <span class="muted">· ${esc(r.artist)}${r.performers.length > 1 ? ` · with ${esc(r.names.filter((n, k) => r.performers[k] !== x).join(', '))}` : ''} · ${r.status === 'now' ? 'on stage' : r.status === 'sung' ? 'sung' : `#${i + 1} in the queue`}</span></li>`; }).join('')}</ul>` : ''}</div></li>`;
+          return `<li>${photo}<button class="btn sm ghost checkout" data-h="checkout" data-id="${esc(x)}">Check out</button><div><b>${esc(m.first || '')} ${esc(m.last || '')}</b> <span class="muted">· checked in ${h.at ? Q.fmtClock(msOf(h.at)) : ''}${x.startsWith('test-') ? ' · test' : ''}${inv ? ' · account not activated yet' : ''}</span>
+            <div class="muted">${[m.phone, m.instagram && `@${m.instagram}`, m.email].filter(Boolean).map(esc).join(' · ')}</div></div></li>`;
         }).join('') || '<li class="muted">No one has checked in yet.</li>'}</ul></section>`;
     }
 
