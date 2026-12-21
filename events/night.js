@@ -665,7 +665,7 @@ export function night(c) {
 
     live = await watch(eid, (st) => { last = st; trackGone(st); draw(); fillLens(st); sendScreen().catch((e) => console.warn(e)); });
     tick = setInterval(() => last && draw(), 30000);
-    stops.push(live.lf.onSnapshot(savedRef(), (d) => { testSaved = d.exists(); if (last) draw(); }, (e) => console.warn(e)));
+    stops.push(live.lf.onSnapshot(savedRef(), (d) => { testSaved = d.exists() ? (d.data().state || true) : false; if (last) draw(); }, (e) => console.warn(e)));
     stops.push(live.lf.onSnapshot(live.lf.collection(live.ldb, 'clubEvents', eid, 'feedback'), (q) => { sc.feedback = q.docs.map((d) => d.data()); if (last) draw(); }, (e) => console.warn(e)));
     if (voting || dressing) {
       const { lf, ldb } = live, warn = (e) => console.warn(e);
@@ -878,14 +878,14 @@ export function night(c) {
           <div class="slide-secs">${Q.PRESHOW_ALL.filter(([id]) => slides.includes(id)).map(([id, label]) => `<label class="break-len"><b>${esc(label)}</b> <input id="ss-${id}" type="number" inputmode="numeric" min="${Q.SLIDE_MIN}" max="${Q.SLIDE_MAX}" step="1" value="${Q.slideSecs(last.live.slideSecs, id)}"> sec</label>`).join('')}
           <button class="btn sm" data-h="slsecs">Save</button></div></section>` : ''}
         ${kfHtml(order, cur)}
-        <section class="panel"><h2>Reset</h2><p class="hint">Use this after a rehearsal. It deletes every audience vote and judge score, and clears the stage's voting and the results finale. Songs stay.</p>
-          <label class="check"><input type="checkbox" id="resetHere"> Also remove everyone who checked in</label>
+        <section class="panel"><h2>Reset</h2>${testSaved ? `<p class="test-note">Test data is loaded: test guests, songs, votes${judges.length ? ', judges\' scores' : ''}${testSaved === 'after' ? ' and feedback' : ''}.</p>` : ''}<p class="hint">Use this after a rehearsal. It deletes every audience vote and judge score, and clears the stage's voting and the results finale. Songs stay.</p>
+          <label class="check reset-here"><input type="checkbox" id="resetHere"> Also remove everyone who checked in</label>
           <div class="row"><button class="btn danger" data-h="reset">Reset votes and scores</button></div>
           <p class="hint" style="margin-top:16px">To practise the night: <b>Load test data</b> adds pretend guests (marked 🧪), songs, audience votes${judges.length ? ', judges\' scores' : ''} and feedback for where the night is. Your real check-ins, songs and votes stay, but guests on the event page see the test data too while it's loaded. Pick where the night is:</p>
           <ul class="test-states">${T.TEST_STATES.map(([, label, what]) => `<li><b>${esc(label)}</b><small>${esc(what)}</small></li>`).join('')}</ul>
-          <p class="hint">What's on the big screen and the feedback form's open/closed are saved first, and <b>Put my setup back</b> restores them and removes every bit of test data.${voting && !judges.length ? ' (This event has no judges, so there are no judges\' scores.)' : ''}</p>
-          <div class="row">${T.TEST_STATES.map(([id, label]) => `<button class="btn launch" data-h="tload" data-s="${id}">🧪 ${esc(label)}</button>`).join('')}
-            ${testSaved ? '<button class="btn primary" data-h="trestore">Put my setup back</button>' : ''}</div>
+          <p class="hint">What's on the big screen and the feedback form's open/closed are saved first, and <b>Put my setup back</b> restores them and removes every bit of test data.${testSaved ? ` Loaded now: <b>${esc(T.TEST_STATES.find(([id]) => id === testSaved)?.[1] || 'test data')}</b>.` : ''}${voting && !judges.length ? ' (This event has no judges, so there are no judges\' scores.)' : ''}</p>
+          <div class="row">${T.TEST_STATES.map(([id, label]) => `<button class="btn${testSaved === id ? ' primary' : ''}" data-h="tload" data-s="${id}">🧪 ${esc(label)}</button>`).join('')}
+            ${testSaved ? '<button class="btn" data-h="trestore">Put my setup back</button>' : ''}</div>
           ${ev.testing ? '<p class="hint" style="margin-top:16px">Test mode: <b>Clear everything</b> deletes every song, check-in, vote, score, photo and feedback answer, real or test, and closes requests.</p><button class="btn danger" data-h="clear">Clear everything</button>' : ''}</section>`;
     }
     // Inputs keep what's being typed across redraws (live updates redraw the tab)
@@ -1072,6 +1072,7 @@ export function night(c) {
         const [lv, rv] = await Promise.all([lf.getDoc(liveRef()), lf.getDoc(revealRef())]);
         await lf.setDoc(savedRef(), { live: lv.data() || {}, reveal: rv.data() || null, feedbackOpen: !!ev.feedbackOpen, at: lf.serverTimestamp() });
       }
+      await lf.setDoc(savedRef(), { state }, { merge: true }); // which one is loaded
       await clearTest(st);
       const d = T.buildTestData({ state, now: Date.now(), ev, judges, taken: new Set(st.reqs.filter((r) => !r.test).map((r) => r.id)), testAnswers: (rand) => FL.testAnswers(ev, rand) });
       const t = (r) => ({ ...r, at: TS(r.at), ...(r.startedAt ? { startedAt: TS(r.startedAt) } : {}), ...(r.sungAt ? { sungAt: TS(r.sungAt) } : {}) });
@@ -1086,7 +1087,7 @@ export function night(c) {
       await lf.setDoc(liveRef(), { reveal: { on: false }, vote: { open: false }, screen: Q.screenState(false), ...lv }, { merge: true });
       if (d.reveal) await lf.setDoc(revealRef(), { ...d.reveal, at: lf.serverTimestamp() }); else await lf.deleteDoc(revealRef()).catch(() => {});
       if (!!ev.feedbackOpen !== d.feedbackOpen) { await fs.updateDoc(fs.doc(db, 'clubEvents', eid), { feedbackOpen: d.feedbackOpen }); ev.feedbackOpen = d.feedbackOpen; }
-      testSaved = true;
+      testSaved = state;
       toast(`Loaded the “${label}” test data.`);
     }
     async function restoreTest(st) {

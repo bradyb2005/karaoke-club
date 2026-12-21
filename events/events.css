@@ -1055,3 +1055,8 @@ body.desk-mode .desk-find { --lift: 0px; transform: translateY(var(--lift)); tra
 .test-states { margin: 8px 0 12px; padding-left: 20px; }
 .test-states li { margin: 6px 0; }
 .test-states small { display: block; opacity: .75; }
+/* Setup → Reset: The Voice's "Test data is loaded" note; the checkbox lined up with its text; gold buttons stay readable on hover */
+body.run-mode .test-note { margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--v-line, rgba(255,255,255,.15)); border-left: 4px solid var(--v-gold); border-radius: 10px; background: rgba(255,255,255,.04); }
+body.run-mode .check.reset-here { align-items: center; margin: 4px 0 12px; }
+body.run-mode .check.reset-here input { margin: 0; }
+body.run-mode #hostView .btn.launch:hover:not(:disabled) { background: color-mix(in srgb, var(--v-gold) 85%, #fff); border-color: var(--v-gold); color: var(--ev-on-secondary, #000); }
