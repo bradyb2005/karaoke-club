@@ -49,18 +49,23 @@ export function accounts(c) {
     const d = desk;
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
-    main.innerHTML = `<div class="desk">
-      <div class="desk-top">${d.ev.format === 'voice' ? '<a href="#" class="linkish">← Events</a>' : `<a href="#host/${encodeURIComponent(d.id)}" class="linkish">← Run the night</a>`}<span class="muted">${esc(d.ev.name)} · <b>${d.here.size}</b> checked in</span></div>
-      ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : ''}<h1>Welcome! 🎤</h1>
+    const hereList = [...d.here.entries()].sort((x, y) => (y[1].at?.toMillis?.() || 0) - (x[1].at?.toMillis?.() || 0))
+      .map(([uid, h]) => `<li data-uid="${esc(uid)}"><span>${esc(`${h.first} ${h.last}`)}</span> <span class="muted">${h.at?.toDate ? esc(h.at.toDate().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span>
+        <button class="linkish" data-d="undo">Undo</button></li>`).join('') || '<li class="muted">No one yet.</li>';
+    // Who's here down the left; on the right "Welcome to", the event's logo (big), the name search and "I'm new here"
+    main.innerHTML = `<div class="desk desk-split">
+      <aside class="desk-here"><h2>Who's here <span class="count">${d.here.size}</span></h2><ul>${hereList}</ul></aside>
+      <div class="desk-main">
+      ${d.ev.format === 'voice' ? '<div class="desk-top"><a href="#" class="linkish">← Events</a></div>' : ''}
+      <img class="desk-kc" src="/assets/logos/general/kc-line-white-1000.png" alt="SUO Karaoke Club">
+      <p class="desk-welcome">Welcome to</p>
+      ${d.ev.logo ? `<img class="desk-logo" src="${esc(d.ev.logo)}" alt="${esc(d.ev.name)}">` : `<h1>${esc(d.ev.name)}</h1>`}
       <p class="desk-lede">Type your name to check in.</p>
       ${msg ? `<p class="desk-msg ${msg.bad ? 'bad' : ''}">${esc(msg.text)}</p>` : ''}
       <input type="search" id="deskSearch" class="desk-search" placeholder="Your first or last name" autocomplete="off" autocapitalize="words" spellcheck="false">
       <div class="desk-hits" id="deskHits"></div>
       <div class="desk-new"><button class="btn launch big" data-d="new">I'm new here (or can't find my name)</button></div>
-      <details class="desk-here"><summary>Who's here (${d.here.size})</summary>
-        <ul>${[...d.here.entries()].sort((a, b) => (b[1].at?.toMillis?.() || 0) - (a[1].at?.toMillis?.() || 0))
-          .map(([uid, h]) => `<li data-uid="${esc(uid)}">${esc(`${h.first} ${h.last}`)} <span class="muted">${h.at?.toDate ? esc(h.at.toDate().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : ''}${h.by === 'qr' ? ' · new sign-up' : ''}</span>
-            <button class="linkish" data-d="undo">Undo</button></li>`).join('') || '<li class="muted">No one yet.</li>'}</ul></details>
+      </div>
     </div>`;
     $('deskSearch').focus();
   }
@@ -76,7 +81,7 @@ export function accounts(c) {
   function confirmHit(m) {
     if (desk.here.has(m.uid)) { drawDesk({ text: `${L.shortName(m)} is already checked in. Enjoy the show!` }); return; }
     if (!L.memberComplete(m)) { showQr(`Hi ${m.first}! Scan this to finish your profile`); return; }
-    main.querySelector('.desk').innerHTML = `<div class="desk-confirm">${avatar(m, 'avatar big')}<h1>Is this you?</h1><p class="desk-lede"><b>${esc(m.first)} ${esc(m.last)}</b></p>
+    main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm">${avatar(m, 'avatar big')}<h1>Is this you?</h1><p class="desk-lede"><b>${esc(m.first)} ${esc(m.last)}</b></p>
       <div class="row center"><button class="btn primary big" data-d="yes" data-uid="${esc(m.uid)}">Yes, check me in</button><button class="btn big" data-d="back">No, go back</button></div></div>`;
   }
   async function checkIn(m) {
@@ -90,12 +95,12 @@ export function accounts(c) {
     } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
   }
   function welcome(first) {
-    main.querySelector('.desk').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p></div>`;
+    main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p></div>`;
     desk.timer = setTimeout(() => drawDesk(), 3500);
   }
   // A one-time code for a new guest: they scan it, sign up on their phone, and this screen says when they're in
   async function showQr(title = 'Scan with your phone camera') {
-    const box = main.querySelector('.desk');
+    const box = main.querySelector('.desk-main');
     box.innerHTML = '<p class="muted">Making your code…</p>';
     const token = L.newToken();
     try {
