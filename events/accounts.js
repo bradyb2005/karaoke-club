@@ -45,7 +45,13 @@ export function accounts(c) {
     c.theme(desk.ev); // the desk in the event's own colours, fonts and logo
     drawDesk();
   }
-  function drawDesk(msg) {
+  // Moving between the desk's screens (welcome, Is this you?, You're checked in, the QR code): a soft cross-fade
+  const smooth = (fn) => {
+    if (!main.querySelector('.desk') || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { fn(); return; }
+    document.startViewTransition(fn);
+  };
+  function drawDesk(msg) { smooth(() => drawDeskNow(msg)); }
+  function drawDeskNow(msg) {
     const d = desk;
     if (!location.hash.startsWith('#checkin/') || !d) return; // they left the desk
     document.body.classList.add('desk-mode'); // one screen, no scrolling
@@ -102,8 +108,8 @@ export function accounts(c) {
   function confirmHit(m) {
     if (desk.here.has(m.uid)) { drawDesk({ text: `${L.shortName(m)} is already checked in. Enjoy the show!` }); return; }
     if (!L.memberComplete(m)) { showQr(`Hi ${m.first}! Scan this to finish your profile`); return; }
-    main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm">${avatar(m, 'avatar big')}<h1>Is this you?</h1><p class="desk-lede"><b>${esc(m.first)} ${esc(m.last)}</b></p>
-      <div class="row center"><button class="btn primary big" data-d="yes" data-uid="${esc(m.uid)}">Yes, check me in</button><button class="btn big" data-d="back">No, go back</button></div></div>`;
+    smooth(() => { main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm">${avatar(m, 'avatar big')}<h1>Is this you?</h1><p class="desk-lede"><b>${esc(m.first)} ${esc(m.last)}</b></p>
+      <div class="row center"><button class="btn primary big" data-d="yes" data-uid="${esc(m.uid)}">Yes, check me in</button><button class="btn big" data-d="back">No, go back</button></div></div>`; });
   }
   async function checkIn(m) {
     const batch = fs.writeBatch(db);
@@ -116,13 +122,13 @@ export function accounts(c) {
     } catch (e) { drawDesk({ text: `Couldn't check in: ${e.code || e.message}`, bad: true }); }
   }
   function welcome(first) {
-    main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p></div>`;
-    desk.timer = setTimeout(() => drawDesk(), 3500);
+    smooth(() => { main.querySelector('.desk-main').innerHTML = `<div class="desk-confirm"><div class="desk-big">🎉</div><h1>You're checked in, ${esc(first)}!</h1><p class="desk-lede">Enjoy the show.</p></div>`; });
+    desk.timer = setTimeout(() => drawDesk(), 2000);
   }
   // A one-time code for a new guest: they scan it, sign up on their phone, and this screen says when they're in
   async function showQr(title = 'Scan with your phone camera') {
     const box = main.querySelector('.desk-main');
-    box.innerHTML = '<p class="muted">Making your code…</p>';
+    smooth(() => { box.innerHTML = '<p class="muted">Making your code…</p>'; });
     const token = L.newToken();
     try {
       await Promise.all([loadQr(), fs.setDoc(fs.doc(db, 'checkinTokens', token), {
@@ -131,12 +137,14 @@ export function accounts(c) {
       })]);
     } catch (e) { drawDesk({ text: `Couldn't make a code: ${e.code || e.message}`, bad: true }); return; }
     const url = L.joinUrl(token, location.origin);
+    smooth(() => {
     document.body.classList.add('desk-qr'); // just the code: no logo or Who's here in the corners (Esc goes back)
     box.innerHTML = `<div class="desk-confirm"><h1>${esc(title)}</h1>
       <div class="qr">${qrSvg(url) || `<p class="bad">The QR code didn't load. Type this on your phone: ${esc(url)}</p>`}</div>
       <ol class="desk-steps"><li>Open your phone's camera and point it at the code.</li><li>Sign in with Google and fill in a few details.</li><li>You're checked in, and this screen will say so.</li></ol>
       <p class="muted">The code works once and expires in ${L.TOKEN_MINUTES} minutes.</p>
       <button class="btn big" data-d="back">Back</button></div>`;
+    });
     const until = Date.now() + L.TOKEN_MINUTES * 60000;
     const poll = async () => {
       if (!main.querySelector('.qr')) return; // they left
