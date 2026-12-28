@@ -21,9 +21,14 @@ export function prizeProblems(p) {
   return size > PICS_MAX ? ['The prize pictures are too big together. Remove one or two.'] : [];
 }
 export const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? 0 : n % 10]}`;
-// The slide: a group per prize this event has, each with its prizes. place: '' when there's only one, so nothing to rank
-export function prizeGroups(ev = {}) {
-  const c = cleanPrizes(ev.prizes);
-  return GROUPS.filter((g) => c[g.key]).map((g) => ({ key: g.key, title: g.title,
-    prizes: c[g.list].map((x, i, all) => ({ ...x, n: i + 1, place: all.length > 1 ? ordinal(i + 1) : '' })) }));
+// The slide's lines, laid out like The Voice's: "1st: JBL Speaker", …, then "Best dressed: Hoodie". tone colours the line
+// (1, 2, 3: gold, silver, bronze; '' the rest). One with no prizes typed in yet is just its name.
+export function prizeLines(ev = {}) {
+  const c = cleanPrizes(ev.prizes), on = GROUPS.filter((g) => c[g.key]);
+  return on.flatMap((g) => {
+    const list = c[g.list], perf = g.key === 'performance';
+    if (!list.length) return [{ label: g.title, name: '', pic: '', tone: '' }];
+    return list.map((x, i) => ({ ...x, tone: perf && i < 3 ? i + 1 : '',
+      label: list.length === 1 ? g.title : perf || on.length === 1 ? ordinal(i + 1) : `${g.title} ${ordinal(i + 1)}` }));
+  });
 }

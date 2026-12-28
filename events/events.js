@@ -12,10 +12,10 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import * as P from './prize-logic.js?v=1';
+import * as P from './prize-logic.js?v=2';
 import { VOICE_EVENT } from './history-logic.js?v=1';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=27';
-import { night } from './night.js?v=35';
+import { night } from './night.js?v=36';
 import * as V from './vote-logic.js?v=6';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';

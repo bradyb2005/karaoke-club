@@ -5,15 +5,19 @@ import * as P from '../events/prize-logic.js';
 
 const pic = 'data:image/webp;base64,AAAA';
 
-test('three best performance prizes and one best dressed', () => {
-  const g = P.prizeGroups({ prizes: { performance: true, bestDressed: true, performanceList: [{ name: ' Speaker ' }, { name: 'Gift card', pic }, { name: 'Mug' }], bestDressedList: [{ name: 'Hoodie' }] } });
-  assert.deepEqual(g.map((x) => x.title), ['Best performance', 'Best dressed']);
-  assert.deepEqual(g[0].prizes.map((x) => [x.place, x.name]), [['1st', 'Speaker'], ['2nd', 'Gift card'], ['3rd', 'Mug']]);
-  assert.deepEqual(g[1].prizes, [{ name: 'Hoodie', pic: '', n: 1, place: '' }]); // only one: nothing to rank
+test('three best performance prizes, then best dressed, a line each', () => {
+  const lines = P.prizeLines({ prizes: { performance: true, bestDressed: true, performanceList: [{ name: ' Speaker ' }, { name: 'Gift card', pic }, { name: 'Mug' }], bestDressedList: [{ name: 'Hoodie' }] } });
+  assert.deepEqual(lines.map((x) => [x.label, x.name, x.tone]), [['1st', 'Speaker', 1], ['2nd', 'Gift card', 2], ['3rd', 'Mug', 3], ['Best dressed', 'Hoodie', '']]);
+  assert.equal(lines[1].pic, pic);
 });
-test('events saved before prizes had names still show what there is to win', () => {
-  assert.deepEqual(P.prizeGroups({ prizes: { performance: true, bestDressed: false } }), [{ key: 'performance', title: 'Best performance', prizes: [] }]);
-  assert.deepEqual(P.prizeGroups({}), []);
+test('more than one best dressed prize says which is which', () => {
+  const two = { bestDressed: true, bestDressedList: [{ name: 'A' }, { name: 'B' }] };
+  assert.deepEqual(P.prizeLines({ prizes: { ...two, performance: true, performanceList: [{ name: 'C' }] } }).map((x) => x.label), ['Best performance', 'Best dressed 1st', 'Best dressed 2nd']);
+  assert.deepEqual(P.prizeLines({ prizes: two }).map((x) => x.label), ['1st', '2nd']);
+});
+test('events with no prizes typed in still show what there is to win', () => {
+  assert.deepEqual(P.prizeLines({ prizes: { performance: true, bestDressed: false } }), [{ label: 'Best performance', name: '', pic: '', tone: '' }]);
+  assert.deepEqual(P.prizeLines({}), []);
 });
 test('empty rows, bad pictures and too many are left out when saving', () => {
   const c = P.cleanPrizes({ performance: true, performanceList: [{ name: '' }, { name: 'A', pic: 'javascript:x' }, { pic }, null] });

@@ -814,7 +814,7 @@ body.run-mode pre.cmd { background: var(--v-card2); border: 1px solid var(--v-li
    --ev-legible-c (events.js theme()) is dark behind light text, light behind dark text. Text with its own shadow adds it. */
 body.themed { --ev-legible: 0 1px 3px var(--ev-legible-c), 0 0 12px var(--ev-legible-c); }
 .scr-stage { --ev-legible: 0 .2vh .5vh var(--ev-legible-c), 0 0 1.8vh var(--ev-legible-c); text-shadow: var(--ev-legible); }
-.scr-stage :is(.pz-place, .scan-steps b, .slide-photo, .scr-pic, .scr-qr) { text-shadow: none; } /* on a solid colour already */
+.scr-stage :is(.scan-steps b, .slide-photo, .scr-pic, .scr-qr) { text-shadow: none; } /* on a solid colour already */
 .slide-follow .logo, .slide-follow .ig svg, .vs-presents img { filter: drop-shadow(0 .2vh .4vh var(--ev-legible-c)) drop-shadow(0 0 1vh var(--ev-legible-c)); }
 .vs { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 3vh 4vw; animation: scr-in .6s ease both; }
 .vs-main { flex: 1; min-height: 0; display: grid; place-items: center; }
@@ -924,25 +924,18 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .circles b { font-family: var(--ev-heading, inherit); font-size: calc(min(3.2vh, var(--d) * .16) * var(--scr-info, 1)); text-align: center; line-height: 1.15; }
 @keyframes cyc-pop { from { opacity: 0; transform: scale(.6); } }
 .cyc-slide { display: flex; flex-direction: column; align-items: center; height: 100%; }
-.vs-prizes { --fit: 1; flex: 1; min-height: 0; width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); justify-content: center; align-content: safe center; align-items: start; gap: 5vw; }
-.pz-group { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.pz-group h2 { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: calc(5vh * var(--fit) * var(--scr-info, 1)); line-height: 1.1; color: var(--ev-secondary); }
-.pz-group p { margin: .6vh 0 0; font-size: calc(2.6vh * var(--fit) * var(--scr-info, 1)); color: color-mix(in srgb, var(--ev-text) 80%, transparent); }
-.pz-group ol { list-style: none; margin: calc(3.5vh * var(--fit)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(2.4vh * var(--fit)); max-width: 100%; }
-.pz-group li { display: flex; align-items: center; gap: 1.6vw; min-width: 0; color: var(--ev-text); animation: cyc-pop .45s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(.15s + var(--i) * 120ms); }
-.pz-place { flex: none; min-width: 2.3em; padding: .28em .4em; border-radius: .35em; text-align: center; font-family: var(--ev-heading, inherit); font-weight: 900; text-transform: uppercase;
-  font-size: calc(4.4vh * var(--fit) * var(--scr-info, 1)); line-height: 1; color: #14204f; background: #dfe6f5; }
-.place-1 .pz-place { background: #ffd34d; } .place-2 .pz-place { background: #dbe2ec; } .place-3 .pz-place { background: #e79a5b; }
-.pz-group li b { flex: 0 1 auto; min-width: 0; text-align: left; font-family: var(--ev-heading, inherit); font-weight: 800; font-size: calc(5.6vh * var(--fit) * var(--scr-info, 1)); line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; }
-.pz-group li img { flex: none; width: calc(20vh * var(--fit)); height: calc(14vh * var(--fit)); object-fit: contain; filter: drop-shadow(0 1vh 2vh rgba(0, 0, 0, .4)); }
-/* Places, prizes and pictures line up in columns */
-.pz-group.ranked ol { display: grid; grid-template-columns: auto minmax(0, auto) auto; column-gap: 1.6vw; }
-.pz-group.ranked li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
-.pz-group.ranked li b { grid-column: 2; } .pz-group.ranked li img { grid-column: 3; }
-/* Just one prize: its picture big, the name under it */
-.pz-group:not(.ranked) li { flex-direction: column-reverse; gap: calc(2vh * var(--fit)); }
-.pz-group:not(.ranked) li b { text-align: center; }
-.pz-group:not(.ranked) li img { width: calc(40vh * var(--fit)); max-width: 100%; height: calc(28vh * var(--fit)); }
+/* Prize pool, using the space like The Voice's: a bigger heading, then a big centred line per prize, spread down the slide */
+.pz-head { font-size: calc(min(10.5vh, 5.2vw) * var(--scr-head, 1)); }
+.vs-prizes { --fit: 1; --row: min(8.6vh, calc(34vh / var(--n))); list-style: none; margin: 0; padding: 1.5vh 0 0; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; justify-content: space-evenly; }
+.vs-prizes li { display: flex; align-items: center; justify-content: center; gap: 1.6vw; min-width: 0; color: var(--ev-text); font-family: var(--ev-heading, inherit); font-weight: 800;
+  font-size: calc(var(--row) * var(--fit) * var(--scr-info, 1)); line-height: 1.1; letter-spacing: .02em;
+  animation: pz-in .6s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(.15s + var(--i) * .2s); }
+.pz-place { flex: none; white-space: nowrap; }
+.vs-prizes li[class^="place-"] .pz-place { text-transform: uppercase; }
+.vs-prizes li.place-1 { color: #ffdc5c; } .vs-prizes li.place-2 { color: #fff; } .vs-prizes li.place-3 { color: #ffb27a; }
+.vs-prizes li b { flex: 0 1 auto; min-width: 0; font-weight: inherit; text-wrap: balance; overflow-wrap: break-word; }
+.vs-prizes li img { flex: none; height: min(18vh, calc(56vh / var(--n))); width: auto; max-width: 22vw; margin-left: 1vw; object-fit: contain; filter: drop-shadow(0 1vh 2vh rgba(0, 0, 0, .45)); }
+@keyframes pz-in { from { opacity: 0; transform: translateY(2vh); } }
 .scan-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 5vw; width: 100%; }
 .qr.scan-qr { width: 52vh; height: 52vh; flex-shrink: 0; background: #fff; border-radius: 2.5vh; padding: 1.8vh;
   box-shadow: 0 0 0 .6vh var(--ev-secondary), 0 0 8vh color-mix(in srgb, var(--ev-primary) 50%, transparent); }
@@ -952,7 +945,7 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .scan-steps li:nth-child(2) { animation-delay: 60ms; } .scan-steps li:nth-child(3) { animation-delay: 120ms; } .scan-steps li:nth-child(4) { animation-delay: 180ms; }
 .scan-steps b { flex-shrink: 0; width: 7vh; height: 7vh; border-radius: 50%; display: grid; place-items: center; background: var(--ev-primary); color: var(--ev-on-primary, #fff);
   font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 3.8vh; box-shadow: 0 0 3vh color-mix(in srgb, var(--ev-primary) 60%, transparent); }
-@media (prefers-reduced-motion: reduce) { .vs, .cyc-head, .circles > li, .scan-steps li, .pz-group li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vs, .cyc-head, .circles > li, .scan-steps li, .vs-prizes li { animation: none; } }
 
 /* ---------- Decorations around the edges (Big screen look → Decorations): behind everything on the event's pages,
    between the background and the slide on the big screen. Each piece drifts a little. */

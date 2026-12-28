@@ -21,7 +21,7 @@
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
 import * as Q from './queue-logic.js?v=7';
 import * as V from './vote-logic.js?v=6';
-import * as P from './prize-logic.js?v=1';
+import * as P from './prize-logic.js?v=2';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -1445,9 +1445,12 @@ export function night(c) {
     function fitSlide() {
       const pz = $('scrScene')?.querySelector('.vs-prizes'); // many prizes, or long names: smaller until they all fit
       if (pz) {
+        // Every line the same size: smaller (to 70%) while a name wraps onto a second line, then until they all fit
+        pz.querySelectorAll('img').forEach((im) => { if (!im.complete) im.onload = fitSlide; }); // its width counts too
+        const wraps = () => [...pz.querySelectorAll('b')].some((b) => b.offsetHeight > parseFloat(getComputedStyle(b).fontSize) * 1.7);
         let f = 1;
         pz.style.setProperty('--fit', '1');
-        for (let k = 0; k < 30 && (pz.scrollHeight > pz.clientHeight + 2 || pz.scrollWidth > pz.clientWidth + 2); k++) { f *= 0.94; pz.style.setProperty('--fit', f.toFixed(3)); }
+        for (let k = 0; k < 40 && ((f > 0.7 && wraps()) || pz.scrollHeight > pz.clientHeight + 2 || pz.scrollWidth > pz.clientWidth + 2); k++) { f *= 0.96; pz.style.setProperty('--fit', f.toFixed(3)); }
       }
       const info = $('scrScene')?.querySelector('.slide-info');
       if (!info) return;
@@ -1458,12 +1461,10 @@ export function night(c) {
     }
     const circles = (items) => { const n = items.length, d = n <= 3 ? 34 : n <= 6 ? 27 : n <= 10 ? 22 : n <= 16 ? 17 : 13;
       return `<ul class="circles" style="--d:${d}vh">${items.map(([uid, name, extra = ''], i) => `<li style="--i:${i}"${extra}>${circle(uid, name, ' circle')}<b>${esc(name)}</b></li>`).join('')}</ul>`; };
-    // Prize pool: a column for best performance and one for best dressed, a line per place with its prize and picture
-    function prizeCols() {
-      const by = { performance: judgesList.length ? 'Voted by you and our judges' : 'Voted by you', bestDressed: 'Voted by you after the show' };
-      let i = 0;
-      return `<div class="vs-prizes">${P.prizeGroups(ev).map((g) => `<section class="pz-group${g.prizes.length > 1 ? ' ranked' : ''}"><h2>${g.title}</h2><p>${by[g.key]}</p>
-        ${g.prizes.length ? `<ol>${g.prizes.map((x) => `<li class="place-${x.n}" style="--i:${i++}">${x.place ? `<span class="pz-place">${x.place}</span>` : ''}${x.name ? `<b>${esc(x.name)}</b>` : ''}${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}</li>`).join('')}</ol>` : ''}</section>`).join('')}</div>`;
+    // Prize pool, laid out like The Voice's: a big centred line per prize with its picture beside it, filling the slide
+    function prizeRows() {
+      const lines = P.prizeLines(ev);
+      return `<ul class="vs-prizes" style="--n:${lines.length}">${lines.map((x, i) => `<li class="${x.tone ? `place-${x.tone}` : ''}" style="--i:${i}"><span class="pz-place">${esc(x.label)}${x.name ? ':' : ''}</span>${x.name ? `<b>${esc(x.name)}</b>` : ''}${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}</li>`).join('')}</ul>`;
     }
     // The pre-show slides and the show intro's (the Voice's cycle slides)
     function cycSlide(id) {
@@ -1475,8 +1476,8 @@ export function night(c) {
           : `<p class="lede cd-line">${cd.to ? `${cd.label}: <b class="cd-time" data-cd="${cd.to}">${S.untilText(cd.to, Date.now())}</b>` : cd.label}</p>`;
         return `<div class="vs-center vs-welcome">${presents()}${bigLogo()}${line}</div>`;
       }
-      if (id === 'prizes') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head"><span>${esc(T('prizes'))}</span></h1>
-        ${prizeCols()}<div class="slide-foot">${follow()}</div></div>`;
+      if (id === 'prizes') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head pz-head"><span>${esc(T('prizes'))}</span></h1>
+        ${prizeRows()}<div class="slide-foot">${follow()}</div></div>`;
       return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>${amp(T('scan'))}</span></h1>
         <div class="scan-body">${qr ? `<div class="qr scan-qr">${qr}</div>` : ''}<ol class="scan-steps">
           <li><b>1</b><span>Point your phone's camera at the code</span></li><li><b>2</b><span>Sign in with Google</span></li>
