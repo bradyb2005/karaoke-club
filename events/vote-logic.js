@@ -25,6 +25,20 @@ export function weightShares(voting = {}, judges = []) {
   return { audience: pct(v.audience), ...Object.fromEntries(js.map((j) => [j.id, pct(j.weight)])) };
 }
 
+// A share typed as a percent: that weight changes so it comes to pct of the total, and the others keep their weights (all
+// are scaled down together if it would go over 10). key: 'audience' or a judge's id. Returns { audience, [judge id]: weight }.
+export function weightsForShare(voting = {}, judges = [], key, pct) {
+  const v = cleanVoting(voting), out = { audience: v.audience, ...Object.fromEntries(cleanJudges(judges).map((j) => [j.id, j.weight])) };
+  const n = Number(pct);
+  if (!(key in out) || String(pct ?? '').trim() === '' || !Number.isFinite(n)) return out;
+  const p = Math.min(99, Math.max(0, n)), rest = Object.entries(out).reduce((s, [k, w]) => (k === key ? s : s + w), 0);
+  if (!rest) return out; // it's the only one that counts: always 100%
+  out[key] = (p / (100 - p)) * rest;
+  const scale = Math.min(1, 10 / out[key]);
+  for (const k of Object.keys(out)) out[k] = weight(out[k] * scale);
+  return out;
+}
+
 // Is this song voted on? 'ok', 'duet' (more than one singer) or 'repeat' (the singer's voted song was another one)
 export function voteFor(req, reqs = [], voted = []) {
   if (!req || req.performers?.length !== 1) return 'duet';
@@ -151,6 +165,13 @@ export function revealNext(lock, step, shown, nameOf) {
 export function winnerOut(lock, step, shown) {
   const steps = revealSteps(lock), i = steps.includes('p1') ? steps.indexOf('p1') : steps.indexOf('bd');
   return i >= 0 && ((step || 0) > i || ((step || 0) === i && (shown || 0) > 0));
+}
+// The results are out, so they can go on the winners' profiles: 1st has been revealed, or it's the last slide
+export const resultsOut = (lock, step, shown) => lockOf(lock).places.length > 0 && (winnerOut(lock, step, shown) || (step || 0) >= revealSteps(lock).length - 1);
+// Who won what, from the locked-in places: [{ uid, place }] (test and deleted people left out)
+export function placeWinners(lock, reqs = []) {
+  return lockOf(lock).places.flatMap((rid, i) => (reqs.find((r) => r.id === rid)?.performers || []).map((uid) => ({ uid, place: i + 1 })))
+    .filter((x) => !/^(test|deleted)-/.test(x.uid));
 }
 // What the host is warned about before locking in the results (ranked: from ranking(); voteOpen: a vote is still open)
 export function revealWarnings(ranked = [], voteOpen = false, nameOf = (r) => r.names?.join(' & ')) {

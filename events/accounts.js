@@ -2,9 +2,10 @@
 //   #checkin/ID   the check-in desk: a tablet signed in as an organizer. Guests type their name and tap themselves;
 //                 new guests get a one-time QR code to sign up on their own phone (and are checked in when they finish).
 //   ?join=CODE    a new guest's phone: sign in with Google, fill in the profile, checked in
-//   /profile/     your profile: your details, the events you've been to, your Voice UBCO history
+//   /profile/     your profile: your details, the events you've been to with your songs and prizes, your Voice UBCO history
 // Firestore: members/{uid} (+ attended/{eventId}), clubEvents/{id}/checkins/{uid}, checkinTokens/{code}, pastRecords/{email}
 import * as L from './events-logic.js?v=9';
+import * as H from './history-logic.js?v=1';
 import { cropImage } from '../assets/crop.js?v=1';
 import { ask, askText } from '../assets/ui.js?v=1';
 import * as R from '../assets/roles-logic.js?v=1';
@@ -28,6 +29,17 @@ export function accounts(c) {
   const { fs, db, main, $, esc } = c;
   const initials = (m) => esc(`${(m.first || '?')[0]}${(m.last || '')[0] || ''}`.toUpperCase());
   const avatar = (m, cls = 'avatar') => (m.photo ? `<img class="${cls}" src="${esc(L.bigPhoto(m.photo))}" alt="" referrerpolicy="no-referrer">` : `<span class="${cls} none" aria-hidden="true">${initials(m)}</span>`);
+  // Each club night they checked in to, with the songs they sang (none if the songs can't be read, e.g. the event is gone)
+  const withSongs = (attended, uid) => Promise.all(attended.map(async (a) => {
+    const ids = [uid, a.was].filter(Boolean);
+    try {
+      const q = await fs.getDocs(fs.query(fs.collection(db, 'clubEvents', a.id, 'requests'), fs.where('performers', 'array-contains-any', ids)));
+      return { ...a, songs: H.songsSung(q.docs.map((d) => d.data()), ids) };
+    } catch (e) { console.warn('Songs did not load for', a.id, e); return a; }
+  }));
+  const historyHtml = (list) => `<ul class="history">${list.map((x) => `<li><b>${esc(x.name)}</b><span class="muted">${esc(L.fmtDate(x.date) || day(x.at))}</span>
+    ${x.songs.map((s) => `<span>🎤 “${esc(s.song)}”${s.artist ? ` by ${esc(s.artist)}` : ''}${s.with.length ? ` <span class="muted">with ${esc(s.with.join(' & '))}</span>` : ''}</span>`).join('')}
+    ${x.place ? `<b class="prize">🏆 ${L.ordinal(x.place)} place</b>` : ''}${x.dressed ? '<b class="prize">✨ Best dressed</b>' : ''}</li>`).join('')}</ul>`;
   const attendedDoc = (ev, extra) => ({ name: ev.name || '', date: ev.date || '', at: fs.serverTimestamp(), ...extra });
 
   // ---------------------------------------------------------------- the check-in desk
@@ -376,7 +388,7 @@ export function accounts(c) {
       const [ms, as, ps] = await Promise.all([fs.getDoc(fs.doc(db, 'members', u.uid)), fs.getDocs(fs.collection(db, 'members', u.uid, 'attended')),
         fs.getDoc(fs.doc(db, 'pastRecords', email)).catch(() => null)]);
       member = ms.exists() ? ms.data() : null;
-      attended = as.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      attended = await withSongs(as.docs.map((d) => ({ id: d.id, ...d.data() })), u.uid);
       past = ps?.exists() ? ps.data().records || {} : {};
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load your profile: ${esc(e.code || e.message)}</p>`; return; }
     const invite = member ? null : await inviteFor(email);
@@ -394,18 +406,17 @@ export function accounts(c) {
       });
       return;
     }
-    const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const list = H.historyList(attended, past);
     const offer = await transferForMe(u).catch(() => null);
     main.innerHTML = `<div class="narrow profile">
       ${offer ? acceptPanel(offer) : ''}
       <div class="profile-head">${avatar(member, 'avatar big')}<div><h1>${esc(member.first)} ${esc(member.last)}</h1>
         <p class="muted">${esc(member.email)} · ${esc(member.phone)}${member.instagram ? ` · @${esc(member.instagram)}` : ''}</p>
         <button class="btn sm" data-p="edit">Edit details</button></div></div>
-      <section class="panel"><h2>Events you've been to (${attended.length + pastList.length})</h2>
-        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date) || day(a.at))}</span></li>`).join('')}
-          ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
-        ${attended.length + pastList.length ? '' : '<p class="muted">None yet. Check in at the door at your next Karaoke Club event.</p>'}
-        <p class="muted" style="font-size:14px">Songs you sing and prizes you win at club nights will show here too.</p></section>
+      <section class="panel"><h2>Events you've been to (${list.length})</h2>
+        ${historyHtml(list)}
+        ${list.length ? '' : '<p class="muted">None yet. Check in at the door at your next Karaoke Club event.</p>'}
+        <p class="muted" style="font-size:14px">Songs you sing and prizes you win at club nights show here too.</p></section>
       <p class="muted" style="font-size:14px">${member.promo ? "You're getting emails about future events." : "You're not getting emails about future events."} Change this in <a href="#" data-p="edit">Edit details</a>. To delete your profile, email <a href="mailto:karaokeclubsuo@gmail.com">karaokeclubsuo@gmail.com</a>.</p>
     </div>`;
     if (offer) wireAccept(u);
@@ -663,11 +674,11 @@ export function accounts(c) {
       if (!snap.exists()) { main.innerHTML = `<div class="narrow">${back}<h1>Not found</h1><p class="muted">This profile doesn't exist any more.</p></div>`; return; }
       m = snap.data();
       const [as, ps] = await Promise.all([fs.getDocs(fs.collection(db, 'members', id, 'attended')), fs.getDoc(fs.doc(db, 'pastRecords', m.email)).catch(() => null)]);
-      attended = as.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      attended = await withSongs(as.docs.map((d) => ({ id: d.id, ...d.data() })), id);
       past = ps?.exists() ? ps.data().records || {} : {};
     } catch (e) { main.innerHTML = `<p class="bad">Couldn't load this profile: ${esc(e.code || e.message)}</p>`; return; }
     document.title = `${m.first} ${m.last} | SUO Karaoke Club`;
-    const pastList = Object.values(past).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const list = H.historyList(attended, past);
     const me = c.user(), mm = { ...m, uid: id }, theOwner = isOwnerId(id), self = me?.uid === id;
     // Organizers delete anyone's profile but the owner's (and not their own from here); only the owner hands over ownership
     const canDelete = c.isOrganizer() && !theOwner && !self;
@@ -686,10 +697,9 @@ export function accounts(c) {
         <dt>Last updated</dt><dd>${esc(when(m.updatedAt)) || '—'}</dd>
         <dt>Event emails</dt><dd>${m.promo ? 'Yes, they want emails about future events' : 'No'}</dd>
         <dt>Terms accepted</dt><dd>${m.terms ? `Version of ${esc(L.fmtDate(m.terms))}${m.terms === L.TERMS_VERSION ? '' : ' (not the current terms: they\'ll accept again next time)'}` : '—'}</dd></dl></section>
-      <section class="panel"><h2>Events they've been to (${attended.length + pastList.length})</h2>
-        <ul class="history">${attended.map((a) => `<li><b>${esc(a.name || 'Karaoke Club event')}</b><span class="muted">${esc(L.fmtDate(a.date) || day(a.at))}</span></li>`).join('')}
-          ${pastList.map((p) => `<li><b>${esc(p.event)}</b><span class="muted">${esc(L.fmtDate(p.date))}${p.role === 'singer' ? ` · sang “${esc(p.song)}”${p.artist ? ` by ${esc(p.artist)}` : ''}${p.place ? ` · <b class="prize">${L.ordinal(p.place)} place 🏆</b>` : ''}` : ''}</span></li>`).join('')}</ul>
-        ${attended.length + pastList.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
+      <section class="panel"><h2>Events they've been to (${list.length})</h2>
+        ${historyHtml(list)}
+        ${list.length ? '' : '<p class="muted">None yet.</p>'}</section></div>`;
     main.querySelector('[data-admin]')?.addEventListener('change', (e) => flipAdmin(e.target, (text) => showMember(id, text)));
     main.querySelector('[data-mem="canceltransfer"]')?.addEventListener('click', () => doCancelTransfer((text) => showMember(id, text)));
     if (canHandOver) wireHandOver(mm, id);
@@ -824,7 +834,8 @@ export function accounts(c) {
         if (x.id) b.delete(fs.doc(db, 'clubEvents', eid, 'checkins', x.id));
         if (already[k]) continue; // (checked in with a code just now)
         b.set(fs.doc(db, 'clubEvents', eid, 'checkins', uid), { first: who.first, last: who.last, at: fs.serverTimestamp(), by: 'invite' });
-        b.set(fs.doc(db, 'members', uid, 'attended', eid), { name: x.name || '', date: x.date || '', at: fs.serverTimestamp() });
+        b.set(fs.doc(db, 'members', uid, 'attended', eid), { name: x.name || '', date: x.date || '', at: fs.serverTimestamp(),
+          ...(x.id ? { was: x.id } : {}), ...(x.place ? { place: x.place } : {}), ...(x.dressed ? { dressed: true } : {}) }); // (songs and prizes from before they signed in)
       }
       b.delete(d.ref);
       await b.commit();

@@ -227,3 +227,26 @@ test('the results finale: only the ticked slides, in The Voice\'s order, with To
   assert.ok(V.winnerOut(lock, 5, 1) && !V.winnerOut(lock, 5, 0));
   assert.deepEqual(V.revealSteps(['a']), ['soon', 'p1', 'thanks']); // older locked results: as before
 });
+
+test('a typed percent sets the weight, and the others keep theirs', () => {
+  const js = ['a', 'b', 'c', 'd'].map((id) => ({ id, weight: 1 }));
+  const shares = (w) => V.weightShares({ audience: w.audience }, js.map((j) => ({ ...j, weight: w[j.id] })));
+  assert.deepEqual(V.weightsForShare({ audience: 1 }, js, 'audience', 50), { audience: 4, a: 1, b: 1, c: 1, d: 1 });
+  assert.deepEqual(shares(V.weightsForShare({ audience: 1 }, js, 'audience', '40')), { audience: 40, a: 15, b: 15, c: 15, d: 15 });
+  for (const p of [0, 1, 20, 33, 75, 90, 99]) assert.equal(shares(V.weightsForShare({ audience: 1 }, js, 'a', p)).a, p);
+  const big = V.weightsForShare({ audience: 1 }, js, 'audience', 90); // over 10: all scaled down
+  assert.ok(Object.values(big).every((w) => w <= 10 && w > 0));
+  assert.equal(V.weightsForShare({ audience: 2 }, [], 'audience', 40).audience, 2); // the only one: always 100%
+  assert.equal(V.weightsForShare({ audience: 2 }, js, 'audience', '').audience, 2);
+});
+
+test('places go on profiles only once 1st is out', () => {
+  const lock = { places: ['x', 'y', 'z'], slides: V.FINALE_ORDER }, steps = V.revealSteps(lock), p1 = steps.indexOf('p1');
+  assert.equal(V.resultsOut(lock, steps.indexOf('p3'), 1), false);
+  assert.equal(V.resultsOut(lock, p1, 0), false);
+  assert.equal(V.resultsOut(lock, p1, 1), true);
+  assert.equal(V.resultsOut({ places: ['x'], slides: ['soon', 'thanks'] }, 0, 0), false);
+  assert.equal(V.resultsOut({ places: ['x'], slides: ['soon', 'thanks'] }, 1, 0), true);
+  assert.equal(V.resultsOut({}, 9, 1), false);
+  assert.deepEqual(V.placeWinners(lock, [r('x', ['amy']), r('y', ['test-1']), r('z', ['bo'])]), [{ uid: 'amy', place: 1 }, { uid: 'bo', place: 3 }]);
+});

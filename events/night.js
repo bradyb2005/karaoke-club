@@ -20,7 +20,7 @@
 //   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
 import * as Q from './queue-logic.js?v=7';
-import * as V from './vote-logic.js?v=5';
+import * as V from './vote-logic.js?v=6';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -497,12 +497,31 @@ export function night(c) {
     const liveRef = () => live.lf.doc(live.ldb, 'clubEventLive', eid);
     const slides = Q.preshowSlides(ev); // the big screen's pre-show slides
     // Best performance voting (vote-logic.js): every vote and judge score, for the On stage box and the Scores tab
-    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], lock: {}, outfits: [], dvotes: [], feedback: [] };
+    const voting = !!ev.prizes?.performance, judges = V.cleanJudges(ev.judges), sc = { votes: [], scores: [], lock: {}, outfits: [], dvotes: [], feedback: [], prizes: {} };
     const dressing = !!ev.prizes?.bestDressed, voters = () => new Set(last.here.map((h) => h.uid));
     const shortlist = () => sc.outfits.filter((o) => o.shortlisted);
     const dressedRank = () => V.dressedRanking(shortlist(), V.dressedCounts(sc.dvotes, shortlist(), voters()));
     const dressVs = (st) => { const d = st.live.dressed || {}; return V.voteState(d.open ? { rid: 'dressed', ...d } : null, Date.now()); };
     const revealRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'reveal');
+    const prizesRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'prizes'); // { dressed: uid }: whose profile has best dressed
+    // Prizes on profiles (members/{uid}/attended/{eid} place / dressed). list: [{ uid, place? , dressed? }], null takes one
+    // off. Someone who hasn't signed in yet (inv-…) gets theirs with their check-in, when they do. Never while test data is loaded.
+    async function savePrizes(list) {
+      const who = list.filter((x) => last.here.some((h) => h.uid === x.uid) && !/^(test|deleted)-/.test(x.uid));
+      if (!who.length || testSaved) return;
+      const lf = live.lf, batch = lf.writeBatch(live.ldb);
+      const inv = who.some((x) => x.uid.startsWith('inv-')) ? (await lf.getDocs(lf.collection(live.ldb, 'inviteCheckins'))).docs : [];
+      for (const { uid, ...won } of who) {
+        const data = Object.fromEntries(Object.entries(won).map(([k, v]) => [k, v ?? lf.deleteField()]));
+        if (!uid.startsWith('inv-')) { batch.set(lf.doc(live.ldb, 'members', uid, 'attended', eid), { name: ev.name || '', date: ev.date || '', ...data }, { merge: true }); continue; }
+        const d = inv.find((x) => x.data().events?.[eid]?.id === uid);
+        if (d) batch.set(d.ref, { events: { [eid]: data } }, { merge: true });
+      }
+      await batch.commit();
+    }
+    // Once 1st place is out on the big screen, the top 3 go on the winners' profiles
+    const placesOut = (reveal) => (V.resultsOut(sc.lock, reveal.step, reveal.shown) ? savePrizes(V.placeWinners(sc.lock, last.reqs)) : null);
+    const placesOff = () => savePrizes(V.placeWinners(sc.lock, last.reqs).map((x) => ({ ...x, place: null })));
     const savedRef = () => live.lf.doc(live.ldb, 'clubEvents', eid, 'private', 'testSaved'); // test data: the real setup
     let testSaved = false;
     const nameOfRid = (rid) => { const r = last.reqs.find((x) => x.id === rid); return r ? r.names.join(' & ') : '?'; };
@@ -676,6 +695,7 @@ export function night(c) {
       if (dressing) {
         stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'outfits'), (q) => { sc.outfits = q.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => msOf(a.at) - msOf(b.at)); if (last) draw(); }, warn));
         stops.push(lf.onSnapshot(lf.collection(ldb, 'clubEvents', eid, 'dressedVotes'), (q) => { sc.dvotes = q.docs.map((d) => ({ uid: d.id, ...d.data() })); if (last) draw(); }, warn));
+        stops.push(lf.onSnapshot(prizesRef(), (d) => { sc.prizes = d.data() || {}; if (last) draw(); }, warn));
       }
       stops.push(lf.onSnapshot(lf.doc(ldb, 'clubEvents', eid, 'private', 'reveal'), (d) => { sc.lock = d.data() || {}; if (last) draw(); }, warn));
       // The vote's clock, every second; redraw when time's up
@@ -974,12 +994,13 @@ export function night(c) {
         : d.locked ? `<span class="muted">Voting closed: ${total} vote${total === 1 ? '' : 's'}.</span><button class="btn sm" data-h="dopen">Reopen voting</button><button class="linkish" data-h="dunlock">Let guests change photos again</button>`
         : `<button class="btn primary" data-h="dopen"${short.length < 2 ? ' disabled title="Shortlist at least 2 photos first"' : ''}>Open best dressed voting</button>`;
       return `<section class="panel"><h2>Best dressed</h2>
-        <p class="hint">Checked-in guests upload one photo on the event page; only hosts see them. ⭐ the ones for the shortlist (at least 2), then open voting after the show: guests who checked in pick one favourite, not themselves, until you close it. Photos can't change once voting opens. The winner isn't revealed on the big screen: announce it yourself.</p>
+        <p class="hint">Checked-in guests upload one photo on the event page; only hosts see them. ⭐ the ones for the shortlist (at least 2), then open voting after the show: guests who checked in pick one favourite, not themselves, until you close it. Photos can't change once voting opens. The winner isn't revealed on the big screen: announce it yourself, then click <b>🏆 Winner</b> on their photo to put the prize on their profile.</p>
         <div class="vote-ctl">${ctl}${test}</div>
         ${sc.outfits.length ? `<p class="muted">${sc.outfits.length} photo${sc.outfits.length === 1 ? '' : 's'} · ${short.length} on the shortlist</p>
         <ul class="dress-host">${sc.outfits.map((o) => `<li class="${o.shortlisted ? 'on' : ''}"><img src="${esc(o.photo)}" alt="" loading="lazy">
           <div><b>${esc(o.name)}</b>${showCounts && o.shortlisted ? ` · ${counts.get(o.uid) || 0} vote${counts.get(o.uid) === 1 ? '' : 's'}` : ''}</div>
           <div class="row"><button class="btn sm${o.shortlisted ? ' primary' : ''}" data-h="dshort" data-uid="${esc(o.uid)}"${vs.open ? ' disabled' : ''}>${o.shortlisted ? '⭐ Shortlisted' : '☆ Shortlist'}</button>
+            ${d.locked && !vs.open && o.shortlisted ? `<button class="btn sm${sc.prizes.dressed === o.uid ? ' primary' : ''}" data-h="dprize" data-uid="${esc(o.uid)}" aria-pressed="${sc.prizes.dressed === o.uid}">${sc.prizes.dressed === o.uid ? '🏆 Winner: on their profile' : '🏆 Winner'}</button>` : ''}
             <button class="linkish danger" data-h="ddrop" data-uid="${esc(o.uid)}">Remove</button></div></li>`).join('')}</ul>`
           : '<p class="muted">No photos yet.</p>'}</section>`;
     }
@@ -1107,6 +1128,7 @@ export function night(c) {
     async function resetVotes(st, alsoHere) {
       if (!await ask(`Delete every audience vote and judge score${alsoHere ? ', and remove everyone who checked in' : ''}? This can't be undone.`, { ok: 'Reset' })) return;
       const lf = live.lf, D = (...p) => lf.doc(live.ldb, 'clubEvents', eid, ...p);
+      await placesOff();
       await writeAll([
         ...sc.votes.map((v) => (b) => b.delete(D('votes', `${v.rid}_${v.uid}`))),
         ...sc.scores.map((x) => (b) => b.delete(D('scores', `${x.rid}_${x.jid}`))),
@@ -1122,6 +1144,7 @@ export function night(c) {
       const top = ranked.filter((x) => x.s.final != null).slice(0, 10).map((x) => x.r.id);
       const warn = V.revealWarnings(ranked, V.voteState(st.live.vote, Date.now()).open);
       if (!await ask(`Start the results finale? This locks in the top ${places.length} as they are now, closes any open voting and switches the projector to the big screen.${warn.length ? ` ${warn.join(' ')}` : ''}`, { ok: 'Start the finale' })) return;
+      await placesOff(); // (a finale started again: the last one's places come off)
       await lf.setDoc(revealRef(), { places, top, slides: ev.slides?.finale || V.FINALE_ORDER, dressed: null, dressedName: '', at: lf.serverTimestamp() });
       await lf.setDoc(liveRef(), { reveal: { on: true, step: 0, shown: 0, music: null }, section: 'show', preshow: false, vote: { open: false }, screen: Q.screenState(false) }, { merge: true });
     }
@@ -1186,7 +1209,11 @@ export function night(c) {
           const it = st.live.intro || {}, m = Q.introMove(isteps(), jlist.length, it.step, it.shown, b.dataset.h === 'inext' ? 1 : -1);
           if (m) await lf.setDoc(liveRef(), { intro: m }, { merge: true });
         } else if (b.dataset.h === 'igo') await lf.setDoc(liveRef(), { intro: { step: Number(b.dataset.step), shown: 0 } }, { merge: true });
-        else if (b.dataset.h === 'rgo') await lf.setDoc(liveRef(), { reveal: { step: Number(b.dataset.step), shown: 0, music: null } }, { merge: true });
+        else if (b.dataset.h === 'rgo') {
+          const r = { step: Number(b.dataset.step), shown: 0 };
+          await lf.setDoc(liveRef(), { reveal: { ...r, music: null } }, { merge: true });
+          await placesOut(r);
+        }
         else if (b.dataset.h === 'vopen' || b.dataset.h === 'vreopen') { // Song's over: open audience voting (with the timer, or until closed)
           const cur = nowReq(st.reqs);
           if (!cur) return;
@@ -1226,6 +1253,11 @@ export function night(c) {
         } else if (b.dataset.h === 'ddrop') {
           const o = sc.outfits.find((x) => x.uid === b.dataset.uid);
           if (o && await ask(`Remove ${o.name}'s best dressed photo? They can upload another until voting opens.`, { ok: 'Remove' })) await lf.deleteDoc(lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid));
+        } else if (b.dataset.h === 'dprize') { // puts best dressed on their profile (again: takes it off)
+          const uid = b.dataset.uid, was = sc.prizes.dressed || null, now = was === uid ? null : uid;
+          if (testSaved) { toast('Test data is loaded: prizes aren\'t saved to profiles.', 'bad'); return; }
+          await savePrizes([...(was ? [{ uid: was, dressed: null }] : []), ...(now ? [{ uid: now, dressed: true }] : [])]);
+          await lf.setDoc(prizesRef(), { dressed: now });
         } else if (b.dataset.h === 'dopen') await lf.setDoc(liveRef(), { dressed: { open: true, locked: true, endsAt: null } }, { merge: true });
         else if (b.dataset.h === 'dclose') await lf.setDoc(liveRef(), { dressed: { open: false } }, { merge: true });
         else if (b.dataset.h === 'dunlock') await lf.setDoc(liveRef(), { dressed: { open: false, locked: false } }, { merge: true });
@@ -1243,7 +1275,10 @@ export function night(c) {
           await batch.commit();
         } else if (b.dataset.h === 'rnext' || b.dataset.h === 'rback') {
           const rv = st.live.reveal || {}, r = V.revealMove(sc.lock, rv.step, rv.shown, b.dataset.h === 'rnext' ? 1 : -1);
-          if (r) await lf.setDoc(liveRef(), { reveal: { ...r, music: null } }, { merge: true }); // the song plays again if 1st is revealed again
+          if (r) {
+            await lf.setDoc(liveRef(), { reveal: { ...r, music: null } }, { merge: true }); // the song plays again if 1st is revealed again
+            await placesOut(r);
+          }
         } else if (b.dataset.h === 'rmusic') await lf.setDoc(liveRef(), { reveal: { music: st.live.reveal?.music === 'off' ? null : 'off' } }, { merge: true });
         else if (b.dataset.h === 'rend') { if (await ask('End the winner reveal? The big screen goes back to the night.', { ok: 'End it' })) await lf.setDoc(liveRef(), { reveal: { on: false } }, { merge: true }); }
         else if (b.dataset.h === 'vclose') await lf.setDoc(liveRef(), { vote: { open: false } }, { merge: true });
@@ -1274,7 +1309,7 @@ export function night(c) {
           const docs = [...st.reqs.map((r) => ref(r.id)), ...st.lookups.map((l) => lookupRef(l.id)), ...st.here.flatMap((h) => [lf.doc(live.ldb, 'clubEvents', eid, 'checkins', h.uid), lf.doc(live.ldb, 'members', h.uid, 'attended', eid)]),
             ...sc.votes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'votes', `${v.rid}_${v.uid}`)), ...sc.scores.map((x) => lf.doc(live.ldb, 'clubEvents', eid, 'scores', `${x.rid}_${x.jid}`)),
             ...sc.outfits.map((o) => lf.doc(live.ldb, 'clubEvents', eid, 'outfits', o.uid)), ...sc.dvotes.map((v) => lf.doc(live.ldb, 'clubEvents', eid, 'dressedVotes', v.uid)),
-            ...(sc.lock.at ? [revealRef()] : []), ...fbDocs.flat(), lf.doc(live.ldb, 'clubEventLive', eid)];
+            ...(sc.lock.at ? [revealRef()] : []), prizesRef(), ...fbDocs.flat(), lf.doc(live.ldb, 'clubEventLive', eid)];
           for (let i = 0; i < docs.length; i += 400) { const batch = lf.writeBatch(live.ldb); docs.slice(i, i + 400).forEach((d) => batch.delete(d)); await batch.commit(); }
         } else if (b.dataset.h === 'kfon' || b.dataset.h === 'kfoff') {
           kf.on = b.dataset.h === 'kfon';

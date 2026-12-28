@@ -12,9 +12,10 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import { accounts, loadQr, qrSvg } from './accounts.js?v=26';
-import { night } from './night.js?v=33';
-import * as V from './vote-logic.js?v=5';
+import { VOICE_EVENT } from './history-logic.js?v=1';
+import { accounts, loadQr, qrSvg } from './accounts.js?v=27';
+import { night } from './night.js?v=34';
+import * as V from './vote-logic.js?v=6';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FE from './feedback-logic.js?v=2';
@@ -130,7 +131,14 @@ async function loadEvents() {
   const snap = await fs.getDocs(fs.collection(db, 'clubEvents'));
   events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
+// The Voice UBCO: its own page and host tools, so its card only links there
+const voiceCard = (e) => `<article class="ev-card">
+    <img src="${esc(e.logo)}" alt="">
+    <div><h3>${esc(e.name)}<span class="badge live">Published</span></h3>
+      <div class="when">${esc(e.when)}</div><div class="when">Run from its own page</div></div>
+    <div class="row"><a class="btn sm primary" href="${esc(e.href)}" target="_blank" rel="noopener">Open The Voice UBCO ↗</a></div></article>`;
 function evCard(e) {
+  if (e.fixed) return voiceCard(e);
   return `<article class="ev-card" data-id="${esc(e.id)}">
     ${e.logo ? `<img src="${esc(e.logo)}" alt="">` : '<span class="no-logo" aria-hidden="true">🎤</span>'}
     <div><h3>${esc(e.name || 'Untitled event')}<span class="badge ${e.published ? 'live">Published' : e.testing ? 'test">Test mode' : 'draft">Draft'}</span></h3>
@@ -149,7 +157,7 @@ function evCard(e) {
 async function showList(msg) {
   main.innerHTML = '<p class="loading"><i></i><i></i><i></i><span>Loading events…</span></p>';
   try { await loadEvents(); } catch (e) { main.innerHTML = `<p class="bad">Couldn't load the events: ${esc(e.code || e.message)}</p>`; return; }
-  const { upcoming, past } = L.splitEvents(events);
+  const { upcoming, past } = L.splitEvents([...events, VOICE_EVENT]);
   main.innerHTML = `<div class="head-row"><div><h1>Event player</h1><p class="muted" style="margin:0">Create an event here and publish it to list it under Upcoming events on the club's site.</p></div>
       <div class="row"><a class="btn" href="#members">All members</a><a class="btn" href="#look">Site look</a><a class="btn primary" href="#new">＋ Create event</a></div></div>
     ${msg ? `<p class="${msg.bad ? 'bad' : 'muted'}">${esc(msg.text)}</p>` : ''}
@@ -227,18 +235,28 @@ async function loadExecs() {
       .map((m) => ({ id: m.id, name: m.name || '', title: m.title || '', email: L.validEmail(admins?.members?.[m.id]?.email || '') ? admins.members[m.id].email.trim().toLowerCase() : '' }));
   } catch (e) { console.warn(e); execs = []; }
 }
+// A weight's share of the total, as a percent that can be typed instead of the weight
+const pctBox = (key, name, sh) => `<input type="number" min="0" max="99" step="1" data-pct="${esc(key)}" value="${sh[key]}" aria-label="${esc(name)}'s percent of the score"><span class="pct">%</span>`;
+// The weights and percents in the form, after one of them changed (the box being typed in is left alone)
+function syncWeights(typing) {
+  const sh = V.weightShares(draft.voting, draft.judges), set = (el, v) => { if (el !== typing) el.value = v; };
+  main.querySelectorAll('[data-pct]').forEach((el) => set(el, sh[el.dataset.pct] ?? 0));
+  main.querySelectorAll('[data-v="audience"]').forEach((el) => set(el, draft.voting.audience));
+  main.querySelectorAll('[data-jw]').forEach((el) => set(el, draft.judges.find((j) => j.id === el.dataset.jw)?.weight ?? 1));
+}
 // Voting time, the audience's weight and the judges, under Best performance
 function judgingHtml() {
   const d = draft, sh = V.weightShares(d.voting, d.judges), on = new Map(d.judges.map((j) => [j.id, j]));
   const gone = d.judges.filter((j) => execs?.length && !execs.some((x) => x.id === j.id)); // ticked, then taken off Our Team
   return `<div class="judging"><div class="grid2">
       <label class="f">Voting time <small>seconds after each voted song; 0 keeps it open until you close it</small><input type="number" min="0" max="${V.MAX_VOTE_SECS}" step="5" data-v="secs" value="${esc(d.voting.secs)}"></label>
-      <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${esc(d.voting.audience)}"><span class="pct" data-pct="audience">${sh.audience}%</span></span></label></div>
+      <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${esc(d.voting.audience)}">${pctBox('audience', 'The audience', sh)}</span></label></div>
     <p class="hint">Voting opens by itself when the host marks a singer's first solo song Done. Duets and later songs aren't voted on.</p>
+    <p class="hint">Type a weight or a percent: each changes the other. Changing one percent leaves the other weights alone, and they share what's left.</p>
     <h3>Judges <small>optional: club execs score each voted song 0-10 on their phone and can skip any</small></h3>
     ${!execs ? '<p class="muted">Loading the team…</p>' : `<ul class="judge-pick">${execs.map((x) => { const j = on.get(x.id); return `<li>
       <label class="check"><input type="checkbox" data-j="${esc(x.id)}"${j ? ' checked' : ''}${x.email ? '' : ' disabled'}><span>${esc(x.name || 'No name')}<small>${esc(x.title)}${x.email ? '' : `${x.title ? ' · ' : ''}needs their Google email on Our Team first${isOwner() ? '' : ' (the owner adds it)'}`}</small></span></label>
-      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${esc(j.weight)}" aria-label="${esc(x.name)}'s weight"><span class="pct" data-pct="${esc(x.id)}">${sh[x.id]}%</span></span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
+      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${esc(j.weight)}" aria-label="${esc(x.name)}'s weight">${pctBox(x.id, x.name, sh)}</span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
       ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
 }
 function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
@@ -404,8 +422,7 @@ main.addEventListener('input', (e) => {
     if (t.dataset.v) draft.voting[t.dataset.v] = t.value;
     else { const j = draft.judges.find((x) => x.id === t.dataset.jw); if (j) j.weight = t.value; }
     dirty = true;
-    const sh = V.weightShares(draft.voting, draft.judges);
-    main.querySelectorAll('[data-pct]').forEach((el) => { el.textContent = `${sh[el.dataset.pct] ?? 0}%`; });
+    syncWeights(t);
   }
   else if (t.dataset.c) {
     const v = t.value.trim().toLowerCase(), k = t.dataset.c;
@@ -418,7 +435,12 @@ main.addEventListener('input', (e) => {
 main.addEventListener('change', (e) => {
   if (!draft || !$('evForm')) return;
   const t = e.target;
-  if (t.dataset.s) {
+  if (t.dataset.pct) { // a percent, once it's all typed: sets the weight
+    const w = V.weightsForShare(draft.voting, draft.judges, t.dataset.pct, t.value);
+    draft.voting.audience = w.audience;
+    draft.judges.forEach((j) => { j.weight = w[j.id] ?? j.weight; });
+    dirty = true; syncWeights();
+  } else if (t.dataset.s) {
     const g = t.dataset.s, set = new Set(draft.slides[g]);
     if (t.checked) set.add(t.value); else set.delete(t.value);
     draft.slides[g] = L.SLIDE_GROUPS.find(([x]) => x === g)[2].map(([id]) => id).filter((id) => set.has(id));
