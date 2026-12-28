@@ -719,6 +719,8 @@ function decorHtml(ev) {
   const set = DECOR[S.screenLayout(ev, 'decor')];
   return set ? `<div class="decor decor-${S.screenLayout(ev, 'decor')}" aria-hidden="true">${set.map((src, i) => `<img class="d${i + 1}" src="${src}" alt="">`).join('')}</div>` : '';
 }
+// The soft shadow behind all text over the background (events.css): the opposite of the text, so it reads over anything
+const legible = (text) => ({ '--ev-legible-c': L.contrast(text, '#000000') < L.contrast(text, '#ffffff') ? 'rgba(255, 255, 255, .6)' : 'rgba(0, 0, 0, .55)' });
 function theme(ev) {
   const p = { ...L.BRAND, ...ev.palette };
   document.querySelector('body > .decor')?.remove();
@@ -728,7 +730,7 @@ function theme(ev) {
   document.body.classList.add('themed');
   const root = document.body.style;
   Object.entries({ '--ev-primary': p.primary, '--ev-secondary': p.secondary, '--ev-accent': p.accent, '--ev-bg': p.background, '--ev-text': p.text,
-    '--ev-on-primary': L.textOn(p.primary), '--ev-on-secondary': L.textOn(p.secondary), '--ev-on-accent': L.textOn(p.accent) }).forEach(([k, v]) => root.setProperty(k, v));
+    '--ev-on-primary': L.textOn(p.primary), '--ev-on-secondary': L.textOn(p.secondary), '--ev-on-accent': L.textOn(p.accent), ...legible(p.text) }).forEach(([k, v]) => root.setProperty(k, v));
   document.querySelector('meta[name="theme-color"]').content = p.background;
   useFont(ev.fontHeading); useFont(ev.fontBody);
   // set or cleared, so another event's fonts don't stay on
