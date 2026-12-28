@@ -12,9 +12,10 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
+import * as P from './prize-logic.js?v=1';
 import { VOICE_EVENT } from './history-logic.js?v=1';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=27';
-import { night } from './night.js?v=34';
+import { night } from './night.js?v=35';
 import * as V from './vote-logic.js?v=6';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
@@ -260,6 +261,56 @@ function judgingHtml() {
       ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
 }
 function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
+// The prizes for best performance or best dressed: any number, 1st place first, each with a name and an optional picture
+function prizesHtml(key) {
+  if (!draft.prizes[key]) return '';
+  const g = P.GROUPS.find((x) => x.key === key), list = (draft.prizes[g.list] ||= P.blankRows(g.rows));
+  const at = (i) => `data-g="${key}" data-i="${i}"`, name = (i) => (list.length > 1 ? `${P.ordinal(i + 1)} prize` : 'Prize');
+  return `<div class="sub prize-edit" id="pz-${key}"><p class="hint">What ${key === 'performance' ? 'the best performers win' : 'the best dressed win'}, shown on the Prize pool slide. Rows left empty aren't shown.</p>
+    <ol>${list.map((x, i) => `<li><b>${list.length > 1 ? P.ordinal(i + 1) : '🏆'}</b>
+      <input type="text" data-pz="${key}" data-i="${i}" value="${esc(x.name)}" maxlength="${P.NAME_MAX}" placeholder="e.g. $25 gift card" aria-label="${name(i)}">
+      ${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}<button type="button" class="btn sm" data-e="pzpic" ${at(i)} aria-label="${name(i)}: ${x.pic ? 'change' : 'add a'} picture">${x.pic ? 'Change' : '+ Picture'}</button>
+      ${x.pic ? `<button type="button" class="linkish" data-e="pznopic" ${at(i)}>Remove picture</button>` : ''}
+      <button type="button" class="linkish" data-e="pzup" ${at(i)}${i ? '' : ' disabled'} aria-label="Move ${name(i)} up">↑</button>
+      <button type="button" class="linkish" data-e="pzdel" ${at(i)} aria-label="Remove ${name(i)}">✕</button></li>`).join('')}</ol>
+    ${list.length < P.MAX_PRIZES ? `<button type="button" class="btn sm" data-e="pzadd" data-g="${key}">＋ Add prize</button>` : ''} <span id="pzMsg-${key}" role="status"></span></div>`;
+}
+function drawPrizes(key) { const el = $(`pz-${key}`); if (el) el.outerHTML = prizesHtml(key); }
+function prizeClick(b) {
+  const key = b.dataset.g, i = Number(b.dataset.i), list = draft.prizes[`${key}List`], act = b.dataset.e;
+  if (act === 'pzpic') { prizePic(key, list[i]); return; }
+  if (act === 'pzadd') list.push(...P.blankRows(1));
+  else if (act === 'pzdel') list.splice(i, 1);
+  else if (act === 'pznopic') list[i].pic = '';
+  else if (act === 'pzup' && i) list.splice(i - 1, 0, ...list.splice(i, 1));
+  dirty = true; drawPrizes(key);
+  if (act === 'pzadd') $(`pz-${key}`).querySelector('li:last-child input').focus();
+}
+// A prize's picture, made small enough to save with the event (see-through backgrounds are kept)
+function prizePic(key, prize) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      const img = await readImage(f).catch(() => { throw new Error(`Couldn't open ${f.name}. Use a PNG or JPEG, downloaded to this device.`); });
+      const big = Math.max(img.naturalWidth, img.naturalHeight);
+      let url = '';
+      for (const size of [640, 480, 360, 260, 180, 120]) {
+        const k = Math.min(1, size / big), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(img.naturalWidth * k)), height: Math.max(1, Math.round(img.naturalHeight * k)) });
+        const g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+        url = c.toDataURL('image/webp', 0.85); // (a PNG in browsers that can't make WebP)
+        if (url.length <= P.PIC_MAX) break;
+      }
+      URL.revokeObjectURL(img.src);
+      if (url.length > P.PIC_MAX) throw new Error('That picture is too big even after shrinking it.');
+      prize.pic = url; dirty = true;
+      if (draft) drawPrizes(key);
+    } catch (err) { const m = $(`pzMsg-${key}`); if (m) { m.textContent = err.message; m.className = 'bad'; } }
+  };
+  input.click();
+}
 // The celebration song for the winner reveal: The Voice's, or one uploaded for this event
 function songHtml() {
   const s = V.cleanSong(draft.song);
@@ -340,8 +391,10 @@ function drawEditor() {
       <label class="check"><input type="checkbox" data-x="prizes"${hasPrizes ? ' checked' : ''}><span>This event has prizes</span></label>
       <div class="sub"${hasPrizes ? '' : ' hidden'} id="prizeOpts">
         <label class="check"><input type="checkbox" data-x="performance"${d.prizes.performance ? ' checked' : ''}><span>Best performance<small>From the audience's votes (and judges', if there are any).</small></span></label>
+        ${prizesHtml('performance')}
         ${d.prizes.performance ? `<div class="sub" id="judging">${judgingHtml()}</div>` : ''}
         <label class="check"><input type="checkbox" data-x="bestDressed"${d.prizes.bestDressed ? ' checked' : ''}><span>Best dressed<small>Guests upload one photo of themselves; hosts shortlist, and the audience votes after the show.</small></span></label>
+        ${prizesHtml('bestDressed')}
         <div class="song-row" id="songRow">${songHtml()}</div>
       </div>
     </section>
@@ -418,6 +471,7 @@ main.addEventListener('input', (e) => {
     if (r === 'redraw') drawFbEdit();
     drawFbPreview();
   }
+  else if (t.dataset.pz) { draft.prizes[`${t.dataset.pz}List`][t.dataset.i].name = t.value; dirty = true; }
   else if (t.dataset.v || t.dataset.jw) {
     if (t.dataset.v) draft.voting[t.dataset.v] = t.value;
     else { const j = draft.judges.find((x) => x.id === t.dataset.jw); if (j) j.weight = t.value; }
@@ -447,10 +501,10 @@ main.addEventListener('change', (e) => {
     dirty = true;
   } else if (t.dataset.x === 'voice') { draft.format = t.checked ? 'voice' : 'regular'; dirty = true; $('fbPanel').hidden = $('scrPanel').hidden = draft.format === 'voice'; }
   else if (t.dataset.x === 'prizes') {
-    draft.prizes = t.checked ? { performance: true, bestDressed: draft.prizes.bestDressed } : { performance: false, bestDressed: false };
+    draft.prizes = { ...draft.prizes, ...(t.checked ? { performance: true } : { performance: false, bestDressed: false }) };
     dirty = true;
     drawEditor();
-  } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; if (t.dataset.x === 'performance') drawEditor(); }
+  } else if (t.dataset.x === 'performance' || t.dataset.x === 'bestDressed') { draft.prizes[t.dataset.x] = t.checked; dirty = true; drawEditor(); }
   else if (t.dataset.j) {
     const x = execs?.find((m) => m.id === t.dataset.j);
     draft.judges = draft.judges.filter((j) => j.id !== t.dataset.j);
@@ -489,6 +543,7 @@ main.addEventListener('click', async (e) => {
   else if (act === 'fromlogo') coloursFromLogo(draft.logo).then(() => drawEditor());
   else if (act === 'brand') { draft.palette = { ...L.BRAND }; dirty = true; drawEditor(); }
   else if (act === 'publish') save(true);
+  else if (act.startsWith('pz')) prizeClick(b);
   else if (act === 'song') uploadSong();
   else if (act === 'nosong') { draft.song = null; dirty = true; drawSong(); }
   else if (act === 'scrreset') { draft.screen = { text: {}, size: {}, layout: {} }; dirty = true; drawEditor(); }
@@ -497,6 +552,8 @@ main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 
 async function save(publish) {
   const { data, errors } = L.cleanEvent({ ...draft, published: publish || draft.published });
+  data.prizes = P.cleanPrizes(draft.prizes);
+  errors.push(...P.prizeProblems(draft.prizes));
   if (draft.voting.secs !== '' && !(Number(draft.voting.secs) >= 0 && Number(draft.voting.secs) <= V.MAX_VOTE_SECS)) errors.push(`The voting time should be 0 to ${V.MAX_VOTE_SECS} seconds.`);
   if (data.format !== 'voice') errors.push(...questionProblems(draft.feedback).map((x) => `Feedback form: ${x}`), ...S.screenProblems(draft.screen));
   if (errors.length) { say(errors.join(' '), true); return; }

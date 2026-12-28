@@ -377,9 +377,6 @@ h1.scr-logo { font-size: 12vh; line-height: 1.05; }
 .scr-qr b { display: block; font-size: 3vh; } .scr-qr span { display: block; }
 .scr-qr.big { position: static; flex-direction: column; text-align: center; font-size: 3vh; max-width: none; }
 .scr-qr.big .qr { width: 40vh; height: 40vh; } .scr-qr.big b, .scr-qr.big span { display: none; }
-.scr-prizes { list-style: none; margin: 2vh 0 0; padding: 0; display: flex; gap: 4vw; }
-.scr-prizes li { display: grid; justify-items: center; gap: 1vh; padding: 4vh 3vw; border-radius: 3vh; background: color-mix(in srgb, var(--ev-accent) 70%, transparent); color: var(--ev-on-accent, #fff); min-width: 26vw; }
-.scr-prizes span { font-size: 12vh; line-height: 1; } .scr-prizes b { font-size: 5vh; font-family: var(--ev-heading, inherit); } .scr-prizes small { font-size: 2.8vh; opacity: .85; }
 /* The Full screen and Host view buttons: hidden once the mouse stops */
 body.scr-idle { cursor: none; }
 body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; }
@@ -395,6 +392,12 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .w-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .w-row input { width: 84px; }
 .pct { color: var(--muted); font-weight: 700; min-width: 3em; }
+/* The prize list in the event form */
+.prize-edit ol { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.prize-edit li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.prize-edit li > b { min-width: 2.4em; } .prize-edit li > input { flex: 1 1 200px; min-width: 0; }
+.prize-edit li > img { width: 44px; height: 44px; object-fit: contain; }
+.prize-edit .linkish:disabled { opacity: .35; cursor: default; }
 .judge-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .judge-pick li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .judge-pick .check { margin: 0; }
@@ -915,11 +918,22 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .circles b { font-family: var(--ev-heading, inherit); font-size: calc(min(3.2vh, var(--d) * .16) * var(--scr-info, 1)); text-align: center; line-height: 1.15; }
 @keyframes cyc-pop { from { opacity: 0; transform: scale(.6); } }
 .cyc-slide { display: flex; flex-direction: column; align-items: center; height: 100%; }
-.vs-prizes { list-style: none; margin: 0; padding: 0; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4vw; }
-.vs-prizes li { display: grid; justify-items: center; gap: 1.4vh; padding: 5vh 3vw; min-width: 28vw; border-radius: 3vh; text-align: center;
-  background: color-mix(in srgb, var(--ev-bg) 55%, rgba(0, 0, 0, .35)); border: .4vh solid var(--ev-secondary); animation: cyc-pop .45s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * 90ms); }
-.vs-prizes .e { font-size: 13vh; line-height: 1; } .vs-prizes b { font-family: var(--ev-heading, inherit); font-size: 5.4vh; color: var(--ev-secondary); }
-.vs-prizes small { font-size: 2.9vh; opacity: .85; }
+.vs-prizes { --fit: 1; flex: 1; min-height: 0; width: 100%; display: flex; align-items: safe center; justify-content: center; gap: 5vw; }
+.pz-group { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.pz-group + .pz-group { max-width: 34vw; }
+.pz-group h2 { margin: 0; font-family: var(--ev-heading, inherit); font-weight: 900; font-size: calc(5vh * var(--fit) * var(--scr-info, 1)); line-height: 1.1; color: var(--ev-secondary); }
+.pz-group p { margin: .6vh 0 0; font-size: calc(2.6vh * var(--fit) * var(--scr-info, 1)); color: color-mix(in srgb, var(--ev-text) 80%, transparent); }
+.pz-group ol { list-style: none; margin: calc(3.5vh * var(--fit)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(2.4vh * var(--fit)); max-width: 100%; }
+.pz-group li { display: flex; align-items: center; gap: 1.6vw; min-width: 0; color: var(--ev-text); animation: cyc-pop .45s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(.15s + var(--i) * 120ms); }
+.pz-place { flex: none; min-width: 2.3em; padding: .28em .4em; border-radius: .35em; text-align: center; font-family: var(--ev-heading, inherit); font-weight: 900; text-transform: uppercase;
+  font-size: calc(4.4vh * var(--fit) * var(--scr-info, 1)); line-height: 1; color: #14204f; background: #dfe6f5; }
+.place-1 .pz-place { background: #ffd34d; } .place-2 .pz-place { background: #dbe2ec; } .place-3 .pz-place { background: #e79a5b; }
+.pz-group li b { flex: 0 1 auto; min-width: 0; text-align: left; font-family: var(--ev-heading, inherit); font-weight: 800; font-size: calc(5.6vh * var(--fit) * var(--scr-info, 1)); line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; }
+.pz-group li img { flex: none; width: calc(20vh * var(--fit)); height: calc(14vh * var(--fit)); object-fit: contain; filter: drop-shadow(0 1vh 2vh rgba(0, 0, 0, .4)); }
+/* Just one prize: its picture big, the name under it */
+.pz-group:not(.ranked) li { flex-direction: column-reverse; gap: calc(2vh * var(--fit)); }
+.pz-group:not(.ranked) li b { text-align: center; }
+.pz-group:not(.ranked) li img { width: calc(40vh * var(--fit)); max-width: 100%; height: calc(28vh * var(--fit)); }
 .scan-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 5vw; width: 100%; }
 .qr.scan-qr { width: 52vh; height: 52vh; flex-shrink: 0; background: #fff; border-radius: 2.5vh; padding: 1.8vh;
   box-shadow: 0 0 0 .6vh var(--ev-secondary), 0 0 8vh color-mix(in srgb, var(--ev-primary) 50%, transparent); }
@@ -929,7 +943,7 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .scan-steps li:nth-child(2) { animation-delay: 60ms; } .scan-steps li:nth-child(3) { animation-delay: 120ms; } .scan-steps li:nth-child(4) { animation-delay: 180ms; }
 .scan-steps b { flex-shrink: 0; width: 7vh; height: 7vh; border-radius: 50%; display: grid; place-items: center; background: var(--ev-primary); color: var(--ev-on-primary, #fff);
   font-family: var(--ev-heading, inherit); font-weight: 900; font-size: 3.8vh; box-shadow: 0 0 3vh color-mix(in srgb, var(--ev-primary) 60%, transparent); }
-@media (prefers-reduced-motion: reduce) { .vs, .cyc-head, .circles > li, .scan-steps li, .vs-prizes li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vs, .cyc-head, .circles > li, .scan-steps li, .pz-group li { animation: none; } }
 
 /* ---------- Decorations around the edges (Big screen look → Decorations): behind everything on the event's pages,
    between the background and the slide on the big screen. Each piece drifts a little. */
