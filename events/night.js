@@ -19,9 +19,9 @@
 //   /outfits, /dressedVotes, /feedback, /feedbackDone.
 //   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
-import * as Q from './queue-logic.js?v=7';
+import * as Q from './queue-logic.js?v=8';
 import * as V from './vote-logic.js?v=6';
-import * as P from './prize-logic.js?v=2';
+import * as P from './prize-logic.js?v=3';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
 import { parseSongList, findSong, suggestFor } from '../the-voice/form-logic.js?v=5';
@@ -1462,9 +1462,9 @@ export function night(c) {
     const circles = (items) => { const n = items.length, d = n <= 3 ? 34 : n <= 6 ? 27 : n <= 10 ? 22 : n <= 16 ? 17 : 13;
       return `<ul class="circles" style="--d:${d}vh">${items.map(([uid, name, extra = ''], i) => `<li style="--i:${i}"${extra}>${circle(uid, name, ' circle')}<b>${esc(name)}</b></li>`).join('')}</ul>`; };
     // Prize pool, laid out like The Voice's: a big centred line per prize with its picture beside it, filling the slide
-    function prizeRows() {
-      const lines = P.prizeLines(ev);
-      return `<ul class="vs-prizes" style="--n:${lines.length}">${lines.map((x, i) => `<li class="${x.tone ? `place-${x.tone}` : ''}" style="--i:${i}"><span class="pz-place">${esc(x.label)}${x.name ? ':' : ''}</span>${x.name ? `<b>${esc(x.name)}</b>` : ''}${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}</li>`).join('')}</ul>`;
+    function prizeRows(key) {
+      const lines = P.prizeLines(ev, key), one = key === 'bestDressed' && lines.length < 2; // the only one: its picture big, its name under it
+      return `<ul class="vs-prizes${one ? ' one' : ''}" style="--n:${lines.length || 1}">${lines.map((x, i) => `<li class="${x.tone ? `place-${x.tone}` : ''}" style="--i:${i}">${x.label ? `<span class="pz-place">${esc(x.label)}${x.name ? ':' : ''}</span>` : ''}${x.name ? `<b>${esc(x.name)}</b>` : ''}${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}</li>`).join('')}</ul>`;
     }
     // The pre-show slides and the show intro's (the Voice's cycle slides)
     function cycSlide(id) {
@@ -1477,7 +1477,9 @@ export function night(c) {
         return `<div class="vs-center vs-welcome">${presents()}${bigLogo()}${line}</div>`;
       }
       if (id === 'prizes') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head pz-head"><span>${esc(T('prizes'))}</span></h1>
-        ${prizeRows()}<div class="slide-foot">${follow()}</div></div>`;
+        ${prizeRows('performance')}<div class="slide-foot">${follow()}</div></div>`;
+      if (id === 'dressprize') return `<div class="slide cyc-slide"><h1 class="jin-head cyc-head pz-head dress"><span>Best dressed:</span></h1>
+        ${prizeRows('bestDressed')}<p class="pz-note">Voted by you after the show</p><div class="slide-foot">${follow()}</div></div>`;
       return `<div class="slide cyc-slide scan"><h1 class="jin-head cyc-head"><span>${amp(T('scan'))}</span></h1>
         <div class="scan-body">${qr ? `<div class="qr scan-qr">${qr}</div>` : ''}<ol class="scan-steps">
           <li><b>1</b><span>Point your phone's camera at the code</span></li><li><b>2</b><span>Sign in with Google</span></li>
@@ -1489,7 +1491,7 @@ export function night(c) {
     function introMain(st) {
       const steps = Q.introSteps(ev, judgesList.length), it = st.live.intro || {}, i = Math.min(it.step || 0, Math.max(0, steps.length - 1)), id = steps[i] || 'intro';
       if (id === 'intro') return ['welcome', cycSlide('welcome')];
-      if (id === 'prizes' || id === 'scan') return [id, cycSlide(id)];
+      if (id === 'prizes' || id === 'dressprize' || id === 'scan') return [id, cycSlide(id)];
       if (id === 'singers') {
         const seen = new Map();
         st.reqs.forEach((r) => r.performers.forEach((uid, k) => { if (!seen.has(uid)) seen.set(uid, r.names[k]); }));

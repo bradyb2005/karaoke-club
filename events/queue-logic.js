@@ -231,12 +231,14 @@ export function liveSection(live = {}) {
   if (live.section === 'preshow' || (live.preshow && !live.section)) return 'preshow';
   return 'show';
 }
+// "Prize pool" in the event form is a slide for best performance (prizes) and one of its own for best dressed (dressprize)
+const PRIZE_OF = { prizes: 'performance', dressprize: 'bestDressed' };
+const slideOn = (ev, on, id) => (PRIZE_OF[id] ? on.includes('prizes') && !!ev.prizes?.[PRIZE_OF[id]] : on.includes(id));
 // The show intro's slides, in order: the event's ticked ones (events-logic.js SLIDE_GROUPS intro) that have something
 // to show. judges: how many judges there are; the judges slide reveals them one click at a time, as The Voice does.
 export function introSteps(ev = {}, judges = 0) {
   const on = ev.slides?.intro || [];
-  return ['intro', 'singers', 'prizes', 'judges', 'scan'].filter((id) => on.includes(id)
-    && (id !== 'prizes' || !!(ev.prizes?.performance || ev.prizes?.bestDressed)) && (id !== 'judges' || judges > 0));
+  return ['intro', 'singers', 'prizes', 'dressprize', 'judges', 'scan'].filter((id) => slideOn(ev, on, id) && (id !== 'judges' || judges > 0));
 }
 // One click on the intro: the next slide, or on the judges slide the next judge. Returns { step, shown } or null at an end.
 export function introMove(steps, judges, step, shown, dir) {
@@ -250,16 +252,16 @@ export function introMove(steps, judges, step, shown, dir) {
   else if (i > 0) { i--; k = items(steps[i]); } else return null;
   return { step: i, shown: k };
 }
-export const INTRO_LABEL = { intro: 'Welcome', singers: 'Singers', prizes: 'Prize pool', judges: 'Judges', scan: 'Voting instructions' };
+export const INTRO_LABEL = { intro: 'Welcome', singers: 'Singers', prizes: 'Prize pool', dressprize: 'Best dressed prize', judges: 'Judges', scan: 'Voting instructions' };
 // The pre-show slides a regular night shows, in order: the event's ticked ones that have something to show
 export function preshowSlides(ev = {}) {
   const on = ev.slides?.preshow || [];
-  return ['welcome', 'prizes', 'scan'].filter((id) => on.includes(id) && (id !== 'prizes' || !!(ev.prizes?.performance || ev.prizes?.bestDressed)));
+  return ['welcome', 'prizes', 'dressprize', 'scan'].filter((id) => slideOn(ev, on, id));
 }
 export const SLIDE_SECS = 10;
 export const slideAt = (list, now) => (list.length ? list[Math.floor(now / (SLIDE_SECS * 1000)) % list.length] : null);
 // Every pre-show slide a regular night can show, for the host's slide switch (the ones not ticked are greyed out)
-export const PRESHOW_ALL = [['welcome', 'Welcome'], ['prizes', 'Prize pool'], ['scan', 'Request a song']];
+export const PRESHOW_ALL = [['welcome', 'Welcome'], ['prizes', 'Prize pool'], ['dressprize', 'Best dressed prize'], ['scan', 'Request a song']];
 // How long each pre-show slide stays up, in seconds (Setup → Pre-show slides; clubEventLive.slideSecs { welcome: 12, … })
 export const SLIDE_MIN = 3, SLIDE_MAX = 300;
 export function slideSecs(secs, id) {

@@ -12,10 +12,10 @@
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
 import { clubRoles } from '../assets/roles.js?v=1';
 import * as L from './events-logic.js?v=9';
-import * as P from './prize-logic.js?v=2';
+import * as P from './prize-logic.js?v=3';
 import { VOICE_EVENT } from './history-logic.js?v=1';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=27';
-import { night } from './night.js?v=36';
+import { night } from './night.js?v=37';
 import * as V from './vote-logic.js?v=6';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
@@ -266,7 +266,7 @@ function prizesHtml(key) {
   if (!draft.prizes[key]) return '';
   const g = P.GROUPS.find((x) => x.key === key), list = (draft.prizes[g.list] ||= P.blankRows(g.rows));
   const at = (i) => `data-g="${key}" data-i="${i}"`, name = (i) => (list.length > 1 ? `${P.ordinal(i + 1)} prize` : 'Prize');
-  return `<div class="sub prize-edit" id="pz-${key}"><p class="hint">What ${key === 'performance' ? 'the best performers win' : 'the best dressed win'}, shown on the Prize pool slide. Rows left empty aren't shown.</p>
+  return `<div class="sub prize-edit" id="pz-${key}"><p class="hint">What ${key === 'performance' ? 'the best performers win' : 'the best dressed win'}, shown on ${key === 'performance' ? 'the Prize pool slide' : 'its own slide after the Prize pool'}. Rows left empty aren't shown.</p>
     <ol>${list.map((x, i) => `<li><b>${list.length > 1 ? P.ordinal(i + 1) : '🏆'}</b>
       <input type="text" data-pz="${key}" data-i="${i}" value="${esc(x.name)}" maxlength="${P.NAME_MAX}" placeholder="e.g. $25 gift card" aria-label="${name(i)}">
       ${x.pic ? `<img src="${esc(x.pic)}" alt="">` : ''}<button type="button" class="btn sm" data-e="pzpic" ${at(i)} aria-label="${name(i)}: ${x.pic ? 'change' : 'add a'} picture">${x.pic ? 'Change' : '+ Picture'}</button>

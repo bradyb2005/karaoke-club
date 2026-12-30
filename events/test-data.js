@@ -2,7 +2,7 @@
 // scores and feedback for one of four points in the night. Host page → Setup → Test data (night.js loadTest).
 // Everything made here is marked: check-ins and votes use test-… ids, songs and feedback have test: true, so
 // "Put my setup back" removes exactly this and nothing real. Pure: tested in tests/test-data.test.js.
-import * as Q from './queue-logic.js?v=7';
+import * as Q from './queue-logic.js?v=8';
 import * as V from './vote-logic.js?v=6';
 
 export const TEST_STATES = [

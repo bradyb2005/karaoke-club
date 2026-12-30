@@ -93,7 +93,8 @@ test('big screen: now playing with up next, the pre-show only before the first s
 test('big screen: pre-show slides are the ticked ones that have something to show, 10 s each', () => {
   const ev = { slides: { preshow: ['scan', 'welcome', 'prizes', 'sponsors'] }, prizes: { performance: false, bestDressed: false } };
   assert.deepEqual(Q.preshowSlides(ev), ['welcome', 'scan']);
-  assert.deepEqual(Q.preshowSlides({ ...ev, prizes: { bestDressed: true } }), ['welcome', 'prizes', 'scan']);
+  assert.deepEqual(Q.preshowSlides({ ...ev, prizes: { bestDressed: true } }), ['welcome', 'dressprize', 'scan']);
+  assert.deepEqual(Q.preshowSlides({ ...ev, prizes: { performance: true, bestDressed: true } }), ['welcome', 'prizes', 'dressprize', 'scan']); // a slide each
   assert.deepEqual(Q.preshowSlides({}), []);
   assert.equal(Q.slideAt(['a', 'b'], 0), 'a');
   assert.equal(Q.slideAt(['a', 'b'], 10000), 'b');
@@ -126,6 +127,7 @@ test('the Live tab\'s sections, the show intro and the pre-show slide switch', (
   assert.equal(Q.screenScene(sung, { section: 'preshow', preshow: true }, ['welcome']).kind, 'preshow'); // the host chose it
   const ev = { slides: { intro: ['intro', 'singers', 'prizes', 'judges', 'scan'] }, prizes: { performance: true } };
   assert.deepEqual(Q.introSteps(ev, 2), ['intro', 'singers', 'prizes', 'judges', 'scan']);
+  assert.deepEqual(Q.introSteps({ ...ev, prizes: { performance: true, bestDressed: true } }, 0), ['intro', 'singers', 'prizes', 'dressprize', 'scan']);
   assert.deepEqual(Q.introSteps({ slides: { intro: ['judges', 'prizes'] } }, 0), []); // no judges, no prizes
   const steps = Q.introSteps(ev, 2);
   assert.deepEqual(Q.introMove(steps, 2, 2, 0, 1), { step: 3, shown: 0 });

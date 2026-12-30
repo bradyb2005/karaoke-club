@@ -935,6 +935,12 @@ b.vs-brand { height: auto; font-family: var(--ev-heading, inherit); font-size: 4
 .vs-prizes li.place-1 { color: #ffdc5c; } .vs-prizes li.place-2 { color: #fff; } .vs-prizes li.place-3 { color: #ffb27a; }
 .vs-prizes li b { flex: 0 1 auto; min-width: 0; font-weight: inherit; text-wrap: balance; overflow-wrap: break-word; }
 .vs-prizes li img { flex: none; height: min(18vh, calc(56vh / var(--n))); width: auto; max-width: 22vw; margin-left: 1vw; object-fit: contain; filter: drop-shadow(0 1vh 2vh rgba(0, 0, 0, .45)); }
+.pz-head.dress { font-size: calc(min(9vh, 4.2vw) * var(--scr-head, 1)); white-space: nowrap; }
+.pz-note { margin: 0 0 1.5vh; font-size: calc(3.4vh * var(--scr-info, 1)); color: color-mix(in srgb, var(--ev-text) 85%, transparent); }
+.vs-prizes.one { justify-content: center; }
+.vs-prizes.one li { flex-direction: column-reverse; gap: 2vh; text-align: center; }
+.vs-prizes.one li b { max-width: 100%; }
+.vs-prizes.one li img { height: calc(38vh * var(--fit)); max-width: 60vw; margin: 0; }
 @keyframes pz-in { from { opacity: 0; transform: translateY(2vh); } }
 .scan-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 5vw; width: 100%; }
 .qr.scan-qr { width: 52vh; height: 52vh; flex-shrink: 0; background: #fff; border-radius: 2.5vh; padding: 1.8vh;
