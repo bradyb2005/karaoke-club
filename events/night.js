@@ -20,7 +20,7 @@
 //   The big screen's look per event (its heading texts, sizes and layout) comes from the event form (screen-logic.js).
 //   Feedback (phase 4 piece 3, feedback.js): #host/ID's Feedback tab opens the form after the night and sums up the answers.
 import * as Q from './queue-logic.js?v=8';
-import * as V from './vote-logic.js?v=6';
+import * as V from './vote-logic.js?v=7';
 import * as P from './prize-logic.js?v=3';
 import { trophySvg, startConfetti, CELEBRATION } from './celebrate.js?v=1';
 import * as L from './events-logic.js?v=9';
@@ -29,7 +29,7 @@ import { fbLive } from '../assets/fb.js?v=2';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FB from './feedback.js?v=2';
 import * as S from './screen-logic.js?v=3';
-import * as T from './test-data.js?v=1';
+import * as T from './test-data.js?v=2';
 import * as FL from './feedback-logic.js?v=2';
 
 let songsP = null;

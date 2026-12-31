@@ -2,7 +2,7 @@
 // tested in a second. Nothing here reads the page, the database or the clock: night.js passes in what each one needs.
 //   Only a singer's first solo song is voted on: songs with more than one performer get no vote. Voting on it opens by
 //   itself when the host marks it Done, for the event's voting time (0: until the host closes it); the host can close it
-//   early or reopen it. The audience scores 1-10; judges (club execs ticked in the event form) score 0-10 with a note and
+//   early or reopen it. The audience scores 1-10; judges (club execs ticked in the event form, or guests added to it) score 0-10 with a note and
 //   may skip any song. Final score = weighted average of each judge's score and the audience's average, which counts as
 //   one judge (like The Voice UBCO).
 // Firestore: clubEvents/{eid} { voting: { secs, audience }, judges: [{ id, name, weight }] },
@@ -18,6 +18,24 @@ const weight = (v) => Math.round(Math.min(10, Math.max(0, num(v, 1))) * 100) / 1
 export const cleanVoting = (v = {}) => ({ secs: Math.round(Math.min(MAX_VOTE_SECS, Math.max(0, num(v?.secs, VOTE_SECS)))), audience: weight(v?.audience) });
 export const cleanJudges = (list = []) => (Array.isArray(list) ? list : []).filter((j) => j && j.id).slice(0, MAX_JUDGES)
   .map((j) => ({ id: String(j.id).slice(0, 40), name: String(j.name || '').trim().slice(0, 80), weight: weight(j.weight) }));
+// Judges added to one event only, by name and Google email (not on Our Team): their id starts with "guest-". The email
+// is never in the event itself (anyone can read that), only in its private judges list.
+export const isGuestJudge = (j) => String(j?.id || '').startsWith('guest-');
+export const guestJudgeId = (rand = Math.random) => `guest-${rand().toString(36).slice(2, 10).padEnd(8, '0')}`;
+// What's wrong with a judge being added, or ''. taken: Map of the emails in use → whose; team: the same for Our Team's
+export function guestJudgeProblem({ name = '', email = '' } = {}, judges = [], taken = new Map(), team = new Map()) {
+  const em = String(email).trim().toLowerCase();
+  if (!String(name).trim()) return "Add the judge's name.";
+  if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(em)) return 'Add the Google email they sign in with.';
+  if (team.has(em)) return `That's ${team.get(em) || 'someone'}'s email on Our Team: tick them in the list instead.`;
+  if (taken.has(em)) return `${taken.get(em) || 'Another judge'} already has that email.`;
+  return judges.length >= MAX_JUDGES ? `An event can have up to ${MAX_JUDGES} judges.` : '';
+}
+// Who may judge, as saved: Map of email → judge. known: Map of judge id → email; have: the saved list [{ email, id }],
+// for the ones whose email isn't known here (the team or the list didn't load), so they keep their access.
+export function judgeAccess(judges = [], known = new Map(), have = []) {
+  return new Map(judges.map((j) => [known.get(j.id) || have.find((h) => h.id === j.id)?.email, j]).filter(([em]) => em));
+}
 // Each weight as a share of the total, in whole percent: { audience, [judge id]: pct }
 export function weightShares(voting = {}, judges = []) {
   const v = cleanVoting(voting), js = cleanJudges(judges), total = v.audience + js.reduce((s, j) => s + j.weight, 0);

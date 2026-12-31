@@ -6,7 +6,7 @@
 // Events: Firestore clubEvents/{id} (events-logic.js cleanEvent says what's in one). Uploaded fonts: Storage clubEvents/{id}/fonts/.
 //   /events/#look         the club site's colours, fonts and background (organizers; site-look.js)
 //   /events/#host/ID, #screen/ID  running the night (queue, KaraFun, voting) and the big screen on the KaraFun Mac (night.js)
-// Best performance voting: the form's voting time and judges (club execs on Our Team with an email), vote-logic.js.
+// Best performance voting: the form's voting time and judges (club execs on Our Team with an email, and guest judges added by name and email), vote-logic.js.
 // Feedback after the night: the form's Feedback form panel edits the questions (feedback-logic.js); guests answer on the
 // event page once a host opens it (feedback.js). The Big screen look panel: the screen's headings, sizes, layout (screen-logic.js).
 import { fb, fbAuth, SDK } from '../assets/fb.js?v=2';
@@ -15,8 +15,8 @@ import * as L from './events-logic.js?v=9';
 import * as P from './prize-logic.js?v=3';
 import { VOICE_EVENT } from './history-logic.js?v=1';
 import { accounts, loadQr, qrSvg } from './accounts.js?v=27';
-import { night } from './night.js?v=37';
-import * as V from './vote-logic.js?v=6';
+import { night } from './night.js?v=38';
+import * as V from './vote-logic.js?v=7';
 import { CELEBRATION } from './celebrate.js?v=1';
 import { toast, ask } from '../assets/ui.js?v=1';
 import * as FE from './feedback-logic.js?v=2';
@@ -217,6 +217,7 @@ async function openEditor(id) {
   }
   draft.voting = V.cleanVoting(draft.voting);
   draft.judges = V.cleanJudges(draft.judges);
+  guestEmails = new Map(); newJudge = { name: '', email: '' };
   hadSong = !!draft.song;
   hadFeedback = Array.isArray(draft.feedback) && draft.feedback.length > 0;
   draft.feedback = structuredClone(FE.questionsOf(draft)); // the questions being edited (its own, or a copy of the defaults)
@@ -224,7 +225,7 @@ async function openEditor(id) {
   draft.screen = { text: { ...draft.screen?.text }, size: { ...draft.screen?.size }, layout: { ...draft.screen?.layout } }; // the look being edited
   dirty = false;
   drawEditor();
-  loadExecs().then(() => { if (draft) drawJudging(); });
+  Promise.all([loadExecs(), loadGuestEmails(draftId)]).then(() => { if (draft) drawJudging(); });
 }
 // The club execs (Our Team cards) and their private emails (site/admins members): who can judge Best performance
 let execs = null;
@@ -235,6 +236,33 @@ async function loadExecs() {
     execs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.name).localeCompare(String(b.name)))
       .map((m) => ({ id: m.id, name: m.name || '', title: m.title || '', email: L.validEmail(admins?.members?.[m.id]?.email || '') ? admins.members[m.id].email.trim().toLowerCase() : '' }));
   } catch (e) { console.warn(e); execs = []; }
+}
+// Guest judges (for this event only): their emails, by judge id, from the event's private judges list; and the one being typed in
+let guestEmails = new Map(), newJudge = { name: '', email: '' };
+async function loadGuestEmails(id) {
+  if (!draft.judges.some(V.isGuestJudge)) return;
+  const map = guestEmails;
+  try { (await fs.getDocs(fs.collection(db, 'clubEvents', id, 'judges'))).forEach((d) => { if (!map.has(d.data().id)) map.set(d.data().id, d.id); }); }
+  catch (e) { console.warn(e); }
+}
+// Adds the guest judge typed in the form. Returns what's wrong, or ''.
+function addGuestJudge() {
+  const taken = new Map(draft.judges.filter((j) => guestEmails.has(j.id)).map((j) => [guestEmails.get(j.id), j.name]));
+  const team = new Map((execs || []).filter((x) => x.email).map((x) => [x.email, x.name]));
+  const bad = V.guestJudgeProblem(newJudge, draft.judges, taken, team);
+  if (bad) return bad;
+  const id = V.guestJudgeId();
+  guestEmails.set(id, newJudge.email.trim().toLowerCase());
+  draft.judges = V.cleanJudges([...draft.judges, { id, name: newJudge.name, weight: 1 }]);
+  newJudge = { name: '', email: '' };
+  dirty = true;
+  return '';
+}
+function addJudgeClick() {
+  const bad = addGuestJudge();
+  if (!bad) drawJudging();
+  $('njMsg').textContent = bad;
+  if (!bad) main.querySelector('[data-nj="name"]').focus();
 }
 // A weight's share of the total, as a percent that can be typed instead of the weight
 const pctBox = (key, name, sh) => `<input type="number" min="0" max="99" step="1" data-pct="${esc(key)}" value="${sh[key]}" aria-label="${esc(name)}'s percent of the score"><span class="pct">%</span>`;
@@ -248,17 +276,27 @@ function syncWeights(typing) {
 // Voting time, the audience's weight and the judges, under Best performance
 function judgingHtml() {
   const d = draft, sh = V.weightShares(d.voting, d.judges), on = new Map(d.judges.map((j) => [j.id, j]));
-  const gone = d.judges.filter((j) => execs?.length && !execs.some((x) => x.id === j.id)); // ticked, then taken off Our Team
+  const gone = d.judges.filter((j) => execs?.length && !V.isGuestJudge(j) && !execs.some((x) => x.id === j.id)); // ticked, then taken off Our Team
+  const weigh = (j) => `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(j.id)}" value="${esc(j.weight)}" aria-label="${esc(j.name)}'s weight">${pctBox(j.id, j.name, sh)}</span>`;
+  const guests = d.judges.filter(V.isGuestJudge);
   return `<div class="judging"><div class="grid2">
       <label class="f">Voting time <small>seconds after each voted song; 0 keeps it open until you close it</small><input type="number" min="0" max="${V.MAX_VOTE_SECS}" step="5" data-v="secs" value="${esc(d.voting.secs)}"></label>
       <label class="f">Audience weight <small>the audience's average counts as one judge</small><span class="w-row"><input type="number" min="0" max="10" step="0.5" data-v="audience" value="${esc(d.voting.audience)}">${pctBox('audience', 'The audience', sh)}</span></label></div>
     <p class="hint">Voting opens by itself when the host marks a singer's first solo song Done. Duets and later songs aren't voted on.</p>
     <p class="hint">Type a weight or a percent: each changes the other. Changing one percent leaves the other weights alone, and they share what's left.</p>
-    <h3>Judges <small>optional: club execs score each voted song 0-10 on their phone and can skip any</small></h3>
+    <details class="judges-box" id="judgesBox"${$('judgesBox')?.open ? ' open' : ''}><summary>Judges (${d.judges.length})<small>${d.judges.length ? d.judges.map((j) => esc(j.name || 'No name')).join(', ') : 'optional: they score each voted song 0-10 on their phone and can skip any'}</small></summary>
     ${!execs ? '<p class="muted">Loading the team…</p>' : `<ul class="judge-pick">${execs.map((x) => { const j = on.get(x.id); return `<li>
       <label class="check"><input type="checkbox" data-j="${esc(x.id)}"${j ? ' checked' : ''}${x.email ? '' : ' disabled'}><span>${esc(x.name || 'No name')}<small>${esc(x.title)}${x.email ? '' : `${x.title ? ' · ' : ''}needs their Google email on Our Team first${isOwner() ? '' : ' (the owner adds it)'}`}</small></span></label>
-      ${j ? `<span class="w-row">Weight <input type="number" min="0" max="10" step="0.5" data-jw="${esc(x.id)}" value="${esc(j.weight)}" aria-label="${esc(x.name)}'s weight">${pctBox(x.id, x.name, sh)}</span>` : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>
-      ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}`}</div>`;
+      ${j ? weigh(j) : ''}</li>`; }).join('') || '<li class="muted">No one is on Our Team yet.</li>'}</ul>`}
+    <h4>Judges for this event only</h4>
+    ${guests.length ? `<ul class="judge-pick">${guests.map((j) => `<li><span class="guest-j">${esc(j.name)}<small>${esc(guestEmails.get(j.id) || '')}</small></span>
+      <span class="w-row">${weigh(j)}<button type="button" class="linkish" data-e="njdel" data-id="${esc(j.id)}" aria-label="Remove ${esc(j.name)}">✕</button></span></li>`).join('')}</ul>` : ''}
+    <div class="nj-row"><input type="text" data-nj="name" value="${esc(newJudge.name)}" maxlength="80" placeholder="Name" aria-label="New judge's name" autocomplete="off">
+      <input type="text" inputmode="email" data-nj="email" value="${esc(newJudge.email)}" maxlength="200" placeholder="Google email" aria-label="New judge's Google email" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="btn sm" data-e="njadd">＋ Add judge</button></div>
+    <p class="bad" id="njMsg" role="status"></p>
+    <p class="hint">They open the event page and sign in with that Google account to score. Their name shows to everyone; only organizers see their email.</p></details>
+      ${gone.length ? `<p class="bad">Not on Our Team any more: ${gone.map((j) => esc(j.name)).join(', ')}. Saving takes them off the judges.</p>` : ''}</div>`;
 }
 function drawJudging() { const el = $('judging'); if (el) el.innerHTML = judgingHtml(); }
 // The prizes for best performance or best dressed: any number, 1st place first, each with a name and an optional picture
@@ -472,6 +510,7 @@ main.addEventListener('input', (e) => {
     drawFbPreview();
   }
   else if (t.dataset.pz) { draft.prizes[`${t.dataset.pz}List`][t.dataset.i].name = t.value; dirty = true; }
+  else if (t.dataset.nj) { newJudge[t.dataset.nj] = t.value; dirty = true; $('njMsg').textContent = ''; }
   else if (t.dataset.v || t.dataset.jw) {
     if (t.dataset.v) draft.voting[t.dataset.v] = t.value;
     else { const j = draft.judges.find((x) => x.id === t.dataset.jw); if (j) j.weight = t.value; }
@@ -543,10 +582,15 @@ main.addEventListener('click', async (e) => {
   else if (act === 'fromlogo') coloursFromLogo(draft.logo).then(() => drawEditor());
   else if (act === 'brand') { draft.palette = { ...L.BRAND }; dirty = true; drawEditor(); }
   else if (act === 'publish') save(true);
+  else if (act === 'njadd') addJudgeClick();
+  else if (act === 'njdel') { draft.judges = draft.judges.filter((j) => j.id !== b.dataset.id); guestEmails.delete(b.dataset.id); dirty = true; drawJudging(); }
   else if (act.startsWith('pz')) prizeClick(b);
   else if (act === 'song') uploadSong();
   else if (act === 'nosong') { draft.song = null; dirty = true; drawSong(); }
   else if (act === 'scrreset') { draft.screen = { text: {}, size: {}, layout: {} }; dirty = true; drawEditor(); }
+});
+main.addEventListener('keydown', (e) => { // Enter in the new judge's boxes adds them, instead of saving the event
+  if (e.key === 'Enter' && !e.isComposing && draft && e.target.dataset?.nj) { e.preventDefault(); addJudgeClick(); }
 });
 main.addEventListener('submit', (e) => { e.preventDefault(); save(false); });
 
@@ -556,10 +600,14 @@ async function save(publish) {
   errors.push(...P.prizeProblems(draft.prizes));
   if (draft.voting.secs !== '' && !(Number(draft.voting.secs) >= 0 && Number(draft.voting.secs) <= V.MAX_VOTE_SECS)) errors.push(`The voting time should be 0 to ${V.MAX_VOTE_SECS} seconds.`);
   if (data.format !== 'voice') errors.push(...questionProblems(draft.feedback).map((x) => `Feedback form: ${x}`), ...S.screenProblems(draft.screen));
+  if (data.prizes.performance && (newJudge.name.trim() || newJudge.email.trim())) { // typed in, but Add wasn't pressed
+    const bad = addGuestJudge();
+    if (bad) { errors.push(`New judge: ${bad}`); $('judgesBox').open = true; } else drawJudging();
+  }
   if (errors.length) { say(errors.join(' '), true); return; }
-  // Judges: only execs still on Our Team with an email (if the team didn't load, keep them as they are)
+  // Judges: guests, and only execs still on Our Team with an email (if the team didn't load, keep them as they are)
   if (data.prizes.performance) await loadExecs();
-  if (execs?.length) draft.judges = draft.judges.filter((j) => execs.some((x) => x.id === j.id && x.email));
+  if (execs?.length) draft.judges = draft.judges.filter((j) => V.isGuestJudge(j) || execs.some((x) => x.id === j.id && x.email));
   // Only events with Best performance (or that had judges to clear) save these, so the rest save as before
   const judging = data.prizes.performance || draft.judges.length > 0;
   if (draft.song || hadSong) data.song = V.cleanSong(draft.song); // only events that have (or had) their own song send it
@@ -573,7 +621,7 @@ async function save(publish) {
     const meta = { updatedAt: fs.serverTimestamp(), updatedBy: user.email };
     if (isNew) Object.assign(meta, { createdAt: fs.serverTimestamp(), createdBy: user.email });
     await fs.setDoc(fs.doc(db, 'clubEvents', draftId), { ...data, ...meta }, { merge: true });
-    if (judging && execs?.length) await saveJudgeAccess(draftId, data.judges);
+    if (judging) await saveJudgeAccess(draftId, data.judges);
     dirty = false;
     const name = data.name;
     draft = null; draftId = null;
@@ -585,7 +633,8 @@ async function save(publish) {
 // Who may judge: clubEvents/{id}/judges/{email} { id, name }, private (judges find theirs when they open the event page)
 async function saveJudgeAccess(id, judges) {
   const col = fs.collection(db, 'clubEvents', id, 'judges'), have = await fs.getDocs(col), batch = fs.writeBatch(db);
-  const want = new Map(judges.map((j) => [execs.find((x) => x.id === j.id)?.email, j]).filter(([em]) => em));
+  const known = new Map([...(execs || []).map((x) => [x.id, x.email]), ...guestEmails]);
+  const want = V.judgeAccess(judges, known, have.docs.map((d) => ({ email: d.id, id: d.data().id })));
   have.docs.forEach((d) => { if (!want.has(d.id)) batch.delete(d.ref); });
   want.forEach((j, em) => batch.set(fs.doc(col, em), { id: j.id, name: j.name }));
   await batch.commit();

@@ -387,8 +387,6 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 /* ---- Best performance voting (phase 3c piece 2) ---- */
 /* Event form: voting time, weights and judges under Best performance */
 .judging { margin: 6px 0 14px; display: grid; gap: 10px; }
-.judging h3 { margin: 6px 0 0; font-size: 15px; color: var(--peach); }
-.judging h3 small { display: block; font-weight: 500; color: var(--muted); font-size: 13px; }
 .w-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .w-row input { width: 84px; }
 .pct { color: var(--muted); font-weight: 700; min-width: 3em; }
@@ -401,6 +399,13 @@ body.screen-mode .night-err { position: fixed; left: 2vw; top: 2vh; z-index: 5; 
 .judge-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .judge-pick li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .judge-pick .check { margin: 0; }
+.judges-box > summary { cursor: pointer; color: var(--peach); font-weight: 700; font-size: 15px; }
+.judges-box > summary small { display: block; font-weight: 500; color: var(--muted); font-size: 13px; }
+.judges-box[open] > summary { margin-bottom: 12px; }
+.judges-box h4 { margin: 18px 0 8px; font-size: 14px; color: var(--peach); }
+.guest-j { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .guest-j small { display: block; font-weight: 500; color: var(--muted); font-size: 13px; }
+.nj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 8px; }
+.nj-row input { flex: 1 1 200px; min-width: 0; }
 /* Host view: the vote under On stage, the queue's vote tag, the Scores tab */
 .vote-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .15); }
 .panel.now-panel > p.hint.vote-ctl { margin: 14px 0 0; }

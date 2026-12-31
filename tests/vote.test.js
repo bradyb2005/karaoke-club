@@ -41,6 +41,22 @@ test('the vote is open until its time runs out or the host closes it', () => {
   assert.equal(V.clock(75), '1:15');
 });
 
+test('judges added for one event: checked, and never saved with their email in the event', () => {
+  const ok = { name: 'Sam', email: ' Sam@Gmail.com ' }, id = V.guestJudgeId();
+  assert.equal(V.guestJudgeProblem(ok), '');
+  assert.match(V.guestJudgeProblem({ ...ok, name: ' ' }), /name/);
+  for (const email of ['', 'sam', 'a/b@gmail.com']) assert.match(V.guestJudgeProblem({ ...ok, email }), /Google email/);
+  assert.match(V.guestJudgeProblem(ok, [], new Map([['sam@gmail.com', 'Bo']])), /Bo already/);
+  assert.match(V.guestJudgeProblem(ok, [], new Map(), new Map([['sam@gmail.com', 'Amy']])), /Amy.*tick them/);
+  assert.match(V.guestJudgeProblem(ok, Array(V.MAX_JUDGES).fill({})), /up to 12/);
+  assert.ok(V.isGuestJudge({ id }) && !V.isGuestJudge({ id: 'team1' }) && !id.includes('_')); // ids join score ids with _
+  assert.deepEqual(V.cleanJudges([{ id, name: 'Sam', email: 'x@y.ca' }]), [{ id, name: 'Sam', weight: 1 }]);
+});
+test('who may judge: known emails win, unknown ones keep the access they had', () => {
+  const js = [{ id: 'a' }, { id: 'guest-1' }, { id: 'none' }];
+  const m = V.judgeAccess(js, new Map([['a', 'new@x.ca']]), [{ email: 'old@x.ca', id: 'a' }, { email: 'g@x.ca', id: 'guest-1' }]);
+  assert.deepEqual([...m].map(([em, j]) => [em, j.id]), [['new@x.ca', 'a'], ['g@x.ca', 'guest-1']]);
+});
 test('scores: the audience counts as one judge, weighted; skipped judges and checked-out voters don\'t count', () => {
   const voters = new Set(['u1', 'u2', 'u3']);
   const votes = [{ rid: 'a', uid: 'u1', score: 8 }, { rid: 'a', uid: 'u2', score: 10 }, { rid: 'a', uid: 'gone', score: 1 }, { rid: 'b', uid: 'u1', score: 5 }, { rid: 'a', uid: 'u3', score: 0 }];

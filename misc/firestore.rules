@@ -307,7 +307,7 @@ service cloud.firestore {
     // song; voting opens when the host marks it Done) and every song that's voted on.
     function eventLive(eid) { return get(/databases/$(database)/documents/clubEventLive/$(eid)).data; }
     function eventVote(eid) { return eventLive(eid).get('vote', {}); }
-    // Judges: club execs ticked in the event form, by their Google email: clubEvents/{eid}/judges/{email} { id, name }
+    // Judges: club execs ticked in the event form and guests added to it, by their Google email: clubEvents/{eid}/judges/{email} { id, name }
     function judgePath(eid) { return /databases/$(database)/documents/clubEvents/$(eid)/judges/$(request.auth.token.email.lower()); }
     function eventJudge(eid) { return signedInEmail() && exists(judgePath(eid)); }
     function judgeOf(eid) { return get(judgePath(eid)).data.id; }
